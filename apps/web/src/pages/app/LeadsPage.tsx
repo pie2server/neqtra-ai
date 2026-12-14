@@ -1,12 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Upload, Download, Users, GitMerge } from 'lucide-react';
+import { Plus, Upload, Download, Users, GitMerge, SlidersHorizontal, Eye } from 'lucide-react';
 import { api, ApiClientError } from '../../lib/api';
 import { useAuthStore } from '../../store/auth';
 import { useToastStore } from '../../store/toast';
 import { Button } from '../../components/ui/Button';
+import { Drawer } from '../../components/ui/Drawer';
 import { Input } from '../../components/ui/Input';
+import { Modal } from '../../components/ui/Modal';
+import { Popover } from '../../components/ui/Popover';
 import { Badge, Card, EmptyState, Skeleton } from '../../components/ui/Primitives';
 import {
   ContactAvatar,
@@ -36,6 +39,30 @@ interface LeadRow {
   stage: { id: string; name: string } | null;
 }
 
+const DEFAULT_VISIBLE_COLS = {
+  company: true,
+  stage: true,
+  dealValue: true,
+  score: true,
+  source: true,
+};
+
+type VisibleColsState = typeof DEFAULT_VISIBLE_COLS;
+
+function sanitizeVisibleCols(raw: unknown): VisibleColsState {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...DEFAULT_VISIBLE_COLS };
+  }
+  const rec = raw as Record<string, unknown>;
+  return {
+    company: typeof rec.company === 'boolean' ? rec.company : DEFAULT_VISIBLE_COLS.company,
+    stage: typeof rec.stage === 'boolean' ? rec.stage : DEFAULT_VISIBLE_COLS.stage,
+    dealValue: typeof rec.dealValue === 'boolean' ? rec.dealValue : DEFAULT_VISIBLE_COLS.dealValue,
+    score: typeof rec.score === 'boolean' ? rec.score : DEFAULT_VISIBLE_COLS.score,
+    source: typeof rec.source === 'boolean' ? rec.source : DEFAULT_VISIBLE_COLS.source,
+  };
+}
+
 export function LeadsPage() {
   const queryClient = useQueryClient();
   const { activeOrgId, activeWorkspaceId, accessToken } = useAuthStore();
@@ -44,6 +71,9 @@ export function LeadsPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedLead, setSelectedLead] = useState<LeadRow | null>(null);
+  const [columnsOpen, setColumnsOpen] = useState(false);
+  const [visibleCols, setVisibleCols] = useState<VisibleColsState>(DEFAULT_VISIBLE_COLS);
   const [createOpen, setCreateOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [csvText, setCsvText] = useState(
@@ -59,6 +89,32 @@ export function LeadsPage() {
     source: 'inbound',
     score: '50',
     dealValueUsd: '5000',
+  });
+
+  const workspaceQuery = useQuery({
+    queryKey: ['workspace-prefs', activeOrgId, activeWorkspaceId],
+    queryFn: () =>
+      api.get<{ id: string; companyProfile?: { leadColumns?: unknown } | null }>(
+        `/workspaces/${activeWorkspaceId}`
+      ),
+    enabled: Boolean(activeOrgId && activeWorkspaceId),
+  });
+
+  useEffect(() => {
+    setVisibleCols(sanitizeVisibleCols(workspaceQuery.data?.companyProfile?.leadColumns));
+  }, [activeWorkspaceId, workspaceQuery.data]);
+
+  const persistColsMutation = useMutation({
+    mutationFn: (nextCols: VisibleColsState) =>
+      api.patch(`/workspaces/${activeWorkspaceId}`, {
+        companyProfile: { leadColumns: nextCols },
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['workspace-prefs', activeOrgId, activeWorkspaceId] });
+    },
+    onError: () => {
+      pushToast({ title: 'Could not save column preferences', variant: 'warning' });
+    },
   });
 
   const leadsQuery = useQuery({
@@ -186,7 +242,49 @@ export function LeadsPage() {
             Track, score, assign, and convert qualified prospects across your workspace.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Popover
+            open={columnsOpen}
+            onClose={() => setColumnsOpen(false)}
+            widthClass="w-52"
+            trigger={
+              <Button variant="secondary" size="sm" onClick={() => setColumnsOpen((v) => !v)}>
+                <SlidersHorizontal className="h-3.5 w-3.5" /> Columns
+              </Button>
+            }
+          >
+            <p className="text-[11px] font-semibold text-[#141414] mb-2">Visible columns</p>
+            <div className="space-y-1.5 text-xs">
+              {(
+                [
+                  ['company', 'Company & Title'],
+                  ['stage', 'Pipeline Stage'],
+                  ['dealValue', 'Deal Value'],
+                  ['score', 'Lead Score'],
+                  ['source', 'Source'],
+                ] as const
+              ).map(([key, label]) => (
+                <label
+                  key={key}
+                  className="flex items-center justify-between gap-2 px-1.5 py-1 rounded hover:bg-[#F5F5F5] cursor-pointer"
+                >
+                  <span className="text-[#374151]">{label}</span>
+                  <input
+                    type="checkbox"
+                    checked={visibleCols[key]}
+                    onChange={(e) => {
+                      const next = { ...visibleCols, [key]: e.target.checked };
+                      setVisibleCols(next);
+                      if (activeWorkspaceId) {
+                        persistColsMutation.mutate(next);
+                      }
+                    }}
+                    className="accent-[#17823E]"
+                  />
+                </label>
+              ))}
+            </div>
+          </Popover>
           <Button variant="secondary" size="sm" onClick={() => setImportOpen(true)}>
             <Upload className="h-3.5 w-3.5" /> Import CSV
           </Button>
@@ -253,7 +351,7 @@ export function LeadsPage() {
           </div>
 
           {selectedIds.length > 0 && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-medium text-[#111827]">
                 {selectedIds.length} selected
               </span>
@@ -313,164 +411,245 @@ export function LeadsPage() {
                 key: 'lead',
                 header: 'Lead',
                 render: (l) => (
-                  <Link
-                    to={`/app/leads/${l.id}`}
-                    className="flex items-center gap-2.5 group"
-                  >
-                    <ContactAvatar
-                      firstName={l.contact.firstName}
-                      lastName={l.contact.lastName}
-                      size="sm"
-                    />
-                    <div>
-                      <p className="font-semibold text-[#111827] group-hover:text-[#2563EB]">
-                        {l.contact.firstName} {l.contact.lastName ?? ''}
-                      </p>
-                      <p className="text-[11px] text-[#6B7280]">{l.contact.email}</p>
-                    </div>
-                  </Link>
+                  <div className="flex items-center justify-between gap-2">
+                    <Link
+                      to={`/app/leads/${l.id}`}
+                      className="flex items-center gap-2.5 group min-w-0"
+                    >
+                      <ContactAvatar
+                        firstName={l.contact.firstName}
+                        lastName={l.contact.lastName}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[#111827] group-hover:text-[#17823E] truncate">
+                          {l.contact.firstName} {l.contact.lastName ?? ''}
+                        </p>
+                        <p className="text-[11px] text-[#6B7280] truncate">{l.contact.email}</p>
+                      </div>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedLead(l)}
+                      title="Quick preview"
+                      className="h-7 w-7 rounded-md text-[#666666] hover:text-[#141414] hover:bg-[#F5F5F5] flex items-center justify-center shrink-0"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 ),
               },
-              { key: 'company', header: 'Company', render: (l) => l.contact.company ?? '—' },
-              { key: 'title', header: 'Title', render: (l) => l.contact.jobTitle ?? '—' },
-              {
-                key: 'status',
-                header: 'Stage',
-                render: (l) => <StatusBadge status={l.stage?.name ?? l.status} />,
-              },
-              {
-                key: 'score',
-                header: 'Score',
-                render: (l) => (
-                  <span className="font-mono font-semibold tabular-nums">{l.score}</span>
-                ),
-              },
-              {
-                key: 'value',
-                header: 'Deal Value',
-                render: (l) => (
-                  <span className="font-mono tabular-nums">
-                    ${(l.dealValueCents / 100).toLocaleString()}
-                  </span>
-                ),
-              },
+              ...(visibleCols.company
+                ? [
+                    { key: 'company', header: 'Company', render: (l: LeadRow) => l.contact.company ?? '—' },
+                    { key: 'title', header: 'Title', render: (l: LeadRow) => l.contact.jobTitle ?? '—' },
+                  ]
+                : []),
+              ...(visibleCols.stage
+                ? [
+                    {
+                      key: 'status',
+                      header: 'Stage',
+                      render: (l: LeadRow) => <StatusBadge status={l.stage?.name ?? l.status} />,
+                    },
+                  ]
+                : []),
+              ...(visibleCols.score
+                ? [
+                    {
+                      key: 'score',
+                      header: 'Score',
+                      render: (l: LeadRow) => (
+                        <span className="font-mono font-semibold tabular-nums">{l.score}</span>
+                      ),
+                    },
+                  ]
+                : []),
+              ...(visibleCols.dealValue
+                ? [
+                    {
+                      key: 'value',
+                      header: 'Deal Value',
+                      render: (l: LeadRow) => (
+                        <span className="font-mono tabular-nums">
+                          ${(l.dealValueCents / 100).toLocaleString()}
+                        </span>
+                      ),
+                    },
+                  ]
+                : []),
               {
                 key: 'owner',
                 header: 'Owner',
                 render: (l) => l.owner?.fullName ?? 'Unassigned',
               },
-              {
-                key: 'source',
-                header: 'Source',
-                render: (l) => <Badge variant="neutral">{l.source ?? 'manual'}</Badge>,
-              },
+              ...(visibleCols.source
+                ? [
+                    {
+                      key: 'source',
+                      header: 'Source',
+                      render: (l: LeadRow) => <Badge variant="neutral">{l.source ?? 'manual'}</Badge>,
+                    },
+                  ]
+                : []),
             ]}
           />
         )}
       </Card>
 
-      {/* Create Lead Modal */}
-      {createOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-[#111827]/35 flex items-center justify-center p-4"
-          onClick={() => setCreateOpen(false)}
-        >
-          <div
-            className="w-full max-w-md bg-white border border-[#E5E7EB] rounded-xl shadow-elevated p-5 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="text-sm font-semibold text-[#111827]">Create Lead</h3>
-            <div className="grid grid-cols-2 gap-3">
-              <Input
-                label="First Name"
-                value={form.firstName}
-                onChange={(e) => setForm({ ...form, firstName: e.target.value })}
-              />
-              <Input
-                label="Last Name"
-                value={form.lastName}
-                onChange={(e) => setForm({ ...form, lastName: e.target.value })}
-              />
-              <div className="col-span-2">
-                <Input
-                  label="Email"
-                  type="email"
-                  value={form.email}
-                  onChange={(e) => setForm({ ...form, email: e.target.value })}
-                />
+      {/* Lead Quick Preview Drawer */}
+      <Drawer
+        open={Boolean(selectedLead)}
+        onClose={() => setSelectedLead(null)}
+        title={
+          selectedLead
+            ? `${selectedLead.contact.firstName} ${selectedLead.contact.lastName ?? ''}`.trim()
+            : 'Lead details'
+        }
+        subtitle={selectedLead?.contact.email}
+      >
+        {selectedLead && (
+          <div className="space-y-4 text-xs">
+            <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-[#FAF8F5] border border-[#E5E5E5]">
+              <div>
+                <p className="text-[11px] text-[#666666]">Stage</p>
+                <p className="font-semibold text-[#141414] mt-0.5">
+                  {selectedLead.stage?.name ?? selectedLead.status}
+                </p>
               </div>
-              <Input
-                label="Company"
-                value={form.company}
-                onChange={(e) => setForm({ ...form, company: e.target.value })}
-              />
-              <Input
-                label="Job Title"
-                value={form.jobTitle}
-                onChange={(e) => setForm({ ...form, jobTitle: e.target.value })}
-              />
-              <Input
-                label="Deal Value (USD)"
-                type="number"
-                value={form.dealValueUsd}
-                onChange={(e) => setForm({ ...form, dealValueUsd: e.target.value })}
-              />
-              <Input
-                label="Lead Score (0–100)"
-                type="number"
-                value={form.score}
-                onChange={(e) => setForm({ ...form, score: e.target.value })}
-              />
+              <div>
+                <p className="text-[11px] text-[#666666]">Score</p>
+                <p className="font-semibold text-[#141414] mt-0.5">{selectedLead.score}/100</p>
+              </div>
+              <div>
+                <p className="text-[11px] text-[#666666]">Deal Value</p>
+                <p className="font-semibold text-[#141414] mt-0.5">
+                  {selectedLead.dealValueCents
+                    ? `$${(selectedLead.dealValueCents / 100).toLocaleString()}`
+                    : 'Not set'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-[#666666]">Company</p>
+                <p className="font-semibold text-[#141414] mt-0.5">
+                  {selectedLead.contact.company || '—'}
+                </p>
+              </div>
             </div>
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" size="sm" onClick={() => setCreateOpen(false)}>
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                loading={createMutation.isPending}
-                disabled={!form.firstName || !form.email}
-                onClick={() => createMutation.mutate()}
+            <div>
+              <p className="text-[11px] font-semibold text-[#141414] mb-1">Title</p>
+              <p className="text-[#4B5563]">{selectedLead.contact.jobTitle || 'No job title recorded'}</p>
+            </div>
+            <div className="flex items-center justify-between pt-2">
+              <div>
+                <p className="text-[11px] font-semibold text-[#141414] mb-1">Lead Source</p>
+                <p className="text-[#4B5563]">{selectedLead.source || 'Manual / CRM'}</p>
+              </div>
+              <Link
+                to={`/app/leads/${selectedLead.id}`}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#17823E] hover:underline"
               >
-                Create Lead
-              </Button>
+                Open Full Record →
+              </Link>
             </div>
           </div>
+        )}
+      </Drawer>
+
+      {/* Create Lead Modal */}
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Create Lead"
+        maxWidthClass="max-w-md"
+        footer={
+          <>
+            <Button variant="secondary" size="sm" onClick={() => setCreateOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              loading={createMutation.isPending}
+              disabled={!form.firstName || !form.email}
+              onClick={() => createMutation.mutate()}
+            >
+              Create Lead
+            </Button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-2 gap-3">
+          <Input
+            label="First Name"
+            value={form.firstName}
+            onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+          />
+          <Input
+            label="Last Name"
+            value={form.lastName}
+            onChange={(e) => setForm({ ...form, lastName: e.target.value })}
+          />
+          <div className="col-span-2">
+            <Input
+              label="Email"
+              type="email"
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+            />
+          </div>
+          <Input
+            label="Company"
+            value={form.company}
+            onChange={(e) => setForm({ ...form, company: e.target.value })}
+          />
+          <Input
+            label="Job Title"
+            value={form.jobTitle}
+            onChange={(e) => setForm({ ...form, jobTitle: e.target.value })}
+          />
+          <Input
+            label="Deal Value (USD)"
+            type="number"
+            value={form.dealValueUsd}
+            onChange={(e) => setForm({ ...form, dealValueUsd: e.target.value })}
+          />
+          <Input
+            label="Lead Score (0–100)"
+            type="number"
+            value={form.score}
+            onChange={(e) => setForm({ ...form, score: e.target.value })}
+          />
         </div>
-      )}
+      </Modal>
 
       {/* CSV Import Modal */}
-      {importOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-[#111827]/35 flex items-center justify-center p-4"
-          onClick={() => setImportOpen(false)}
-        >
-          <div
-            className="w-full max-w-lg bg-white border border-[#E5E7EB] rounded-xl shadow-elevated p-5 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="text-sm font-semibold text-[#111827]">Import Leads via CSV</h3>
-            <textarea
-              rows={6}
-              value={csvText}
-              onChange={(e) => setCsvText(e.target.value)}
-              className="w-full rounded-lg border border-[#E5E7EB] p-3 font-mono text-xs"
-            />
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" size="sm" onClick={() => setImportOpen(false)}>
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                loading={importMutation.isPending}
-                onClick={() => importMutation.mutate()}
-              >
-                Import CSV
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        title="Import Leads via CSV"
+        maxWidthClass="max-w-lg"
+        footer={
+          <>
+            <Button variant="secondary" size="sm" onClick={() => setImportOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              loading={importMutation.isPending}
+              onClick={() => importMutation.mutate()}
+            >
+              Import CSV
+            </Button>
+          </>
+        }
+      >
+        <textarea
+          rows={6}
+          value={csvText}
+          onChange={(e) => setCsvText(e.target.value)}
+          className="w-full rounded-lg border border-[#E5E7EB] p-3 font-mono text-xs"
+        />
+      </Modal>
     </div>
   );
 }

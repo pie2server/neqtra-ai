@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '@neqtra/database';
 import { NotFoundError, sha256 } from '@neqtra/shared';
 import {
+  rejectDuringImpersonation,
   requireAuth,
   requirePermission,
   requireTenantContext,
@@ -41,6 +42,7 @@ apiKeysRouter.get(
 
 apiKeysRouter.post(
   '/',
+  rejectDuringImpersonation,
   requirePermission('apikeys:manage'),
   async (req: AuthenticatedRequest, res, next) => {
     try {
@@ -56,6 +58,7 @@ apiKeysRouter.post(
         data: {
           organizationId: req.tenant!.organizationId,
           workspaceId: req.tenant!.workspaceId ?? null,
+          createdByUserId: req.auth!.userId,
           name: input.name,
           keyPrefix: rawKey.slice(0, 14),
           keyHash: sha256(rawKey),

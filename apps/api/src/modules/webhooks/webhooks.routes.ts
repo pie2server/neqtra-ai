@@ -5,6 +5,7 @@ import { prisma, type Prisma } from '@neqtra/database';
 import { NotFoundError, decryptSecret, encryptSecret } from '@neqtra/shared';
 import { signWebhookPayload } from '@neqtra/integrations';
 import { env } from '../../config/env.js';
+import { assertSafeExternalUrl, safeFetchExternalUrl } from '../../lib/ssrf.js';
 import {
   requireAuth,
   requirePermission,
@@ -66,6 +67,8 @@ webhooksRouter.post(
         })
         .parse(req.body);
 
+      await assertSafeExternalUrl(input.url);
+
       const signingSecret = `whsec_${crypto.randomBytes(24).toString('hex')}`;
       const endpoint = await prisma.webhookEndpoint.create({
         data: {
@@ -100,7 +103,11 @@ webhooksRouter.post(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const endpoint = await prisma.webhookEndpoint.findFirst({
-        where: { id: String(req.params.id), organizationId: req.tenant!.organizationId },
+        where: {
+          id: String(req.params.id),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+        },
       });
       if (!endpoint) throw new NotFoundError('WebhookEndpoint');
 
@@ -123,7 +130,11 @@ webhooksRouter.post(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const endpoint = await prisma.webhookEndpoint.findFirst({
-        where: { id: String(req.params.id), organizationId: req.tenant!.organizationId },
+        where: {
+          id: String(req.params.id),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+        },
       });
       if (!endpoint) throw new NotFoundError('WebhookEndpoint');
 
@@ -143,7 +154,7 @@ webhooksRouter.post(
       let responseBody = '';
       let success = false;
       try {
-        const resp = await fetch(endpoint.url, {
+        const { response: resp } = await safeFetchExternalUrl(endpoint.url, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -151,7 +162,7 @@ webhooksRouter.post(
             'X-Idempotency-Key': idempotencyKey,
           },
           body: payloadStr,
-          signal: AbortSignal.timeout(endpoint.timeoutMs),
+          timeoutMs: endpoint.timeoutMs,
         });
         statusCode = resp.status;
         responseBody = (await resp.text()).slice(0, 500);
@@ -190,6 +201,7 @@ webhooksRouter.get(
         where: {
           endpointId: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { endpoint: { workspaceId: req.tenant!.workspaceId } } : {}),
         },
         orderBy: { createdAt: 'desc' },
         take: 50,
@@ -207,7 +219,11 @@ webhooksRouter.delete(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const endpoint = await prisma.webhookEndpoint.findFirst({
-        where: { id: String(req.params.id), organizationId: req.tenant!.organizationId },
+        where: {
+          id: String(req.params.id),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+        },
       });
       if (!endpoint) throw new NotFoundError('WebhookEndpoint');
       await prisma.webhookEndpoint.delete({ where: { id: endpoint.id } });

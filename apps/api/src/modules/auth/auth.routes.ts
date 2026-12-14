@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
-import { prisma } from '@neqtra/database';
+import { prisma, type Prisma } from '@neqtra/database';
 import {
   ConflictError,
   UnauthorizedError,
@@ -10,8 +10,13 @@ import {
   slugify,
   verifyPassword,
 } from '@neqtra/shared';
+import { hasAdminPermission } from '@neqtra/types';
 import { signAccessToken, signRefreshToken, verifyRefreshToken } from '../../lib/jwt.js';
 import { requireAuth, type AuthenticatedRequest } from '../../middleware/auth.js';
+import {
+  evaluateFeatureFlag,
+  resolveEffectiveAppExperience,
+} from '../studio/experience-resolver.js';
 
 export const authRouter = Router();
 
@@ -35,7 +40,7 @@ const refreshSchema = z.object({
   refreshToken: z.string().min(1),
 });
 
-const DEFAULT_PIPELINE_STAGES = [
+export const DEFAULT_PIPELINE_STAGES = [
   { name: 'New', position: 0, probability: 10, color: '#6B7280', isWon: false, isLost: false },
   { name: 'Contacted', position: 1, probability: 20, color: '#2563EB', isWon: false, isLost: false },
   { name: 'Engaged', position: 2, probability: 35, color: '#7C3AED', isWon: false, isLost: false },
@@ -56,6 +61,7 @@ async function buildAuthUserDTO(userId: string) {
       fullName: true,
       avatarUrl: true,
       isPlatformAdmin: true,
+      adminPermissions: true,
       memberships: {
         where: { organization: { deletedAt: null } },
         include: {
@@ -84,6 +90,7 @@ async function buildAuthUserDTO(userId: string) {
     fullName: user.fullName,
     avatarUrl: user.avatarUrl,
     isPlatformAdmin: user.isPlatformAdmin,
+    adminPermissions: user.adminPermissions,
     organizations: user.memberships.map((m) => ({
       id: m.organization.id,
       name: m.organization.name,
@@ -95,11 +102,14 @@ async function buildAuthUserDTO(userId: string) {
   };
 }
 
-async function issueSessionTokens(
+async function mintSessionTokens(
+  db: Prisma.TransactionClient | typeof prisma,
   user: { id: string; email: string; isPlatformAdmin: boolean },
-  meta: { userAgent?: string; ipAddress?: string }
+  meta: { userAgent?: string; ipAddress?: string },
+  familyId?: string
 ) {
   const jti = crypto.randomUUID();
+  const activeFamilyId = familyId ?? crypto.randomUUID();
   const accessToken = signAccessToken({
     sub: user.id,
     email: user.email,
@@ -108,22 +118,39 @@ async function issueSessionTokens(
   const refreshToken = signRefreshToken({ sub: user.id, jti });
 
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-  await prisma.refreshToken.create({
+  const row = await db.refreshToken.create({
     data: {
       userId: user.id,
       tokenHash: sha256(refreshToken),
+      familyId: activeFamilyId,
       userAgent: meta.userAgent,
       ipAddress: meta.ipAddress,
       expiresAt,
     },
+    select: { id: true },
   });
 
+  return { accessToken, refreshToken, refreshRowId: row.id, familyId: activeFamilyId };
+}
+
+async function issueSessionTokens(
+  user: { id: string; email: string; isPlatformAdmin: boolean },
+  meta: { userAgent?: string; ipAddress?: string }
+) {
+  const { accessToken, refreshToken } = await mintSessionTokens(prisma, user, meta);
   return { accessToken, refreshToken };
 }
 
 authRouter.post('/register', async (req, res, next) => {
   try {
     const input = registerSchema.parse(req.body);
+
+    const signupSetting = await prisma.platformSetting.findUnique({
+      where: { key: 'signups_enabled' },
+    });
+    if (signupSetting && signupSetting.value === false) {
+      throw new ConflictError('New organization signups are temporarily paused by administrator');
+    }
 
     const existing = await prisma.user.findUnique({ where: { email: input.email } });
     if (existing) {
@@ -265,6 +292,35 @@ authRouter.post('/login', async (req, res, next) => {
   }
 });
 
+async function revokeCompromisedRefreshFamily(input: {
+  storedId: string;
+  userId: string;
+  familyId: string | null;
+  ipAddress?: string;
+  userAgent?: string;
+}): Promise<void> {
+  const now = new Date();
+  await prisma.refreshToken.updateMany({
+    where: input.familyId
+      ? { familyId: input.familyId, revokedAt: null }
+      : { userId: input.userId, familyId: null, revokedAt: null },
+    data: { revokedAt: now },
+  });
+  await prisma.auditLog
+    .create({
+      data: {
+        userId: input.userId,
+        action: 'REFRESH_TOKEN_REUSE_DETECTED',
+        resource: 'RefreshToken',
+        resourceId: input.storedId,
+        details: { familyId: input.familyId },
+        ipAddress: input.ipAddress,
+        userAgent: input.userAgent,
+      },
+    })
+    .catch(() => {});
+}
+
 authRouter.post('/refresh', async (req, res, next) => {
   try {
     const { refreshToken } = refreshSchema.parse(req.body);
@@ -272,32 +328,75 @@ authRouter.post('/refresh', async (req, res, next) => {
     const tokenHash = sha256(refreshToken);
 
     const stored = await prisma.refreshToken.findUnique({ where: { tokenHash } });
-    if (!stored || stored.revokedAt || stored.expiresAt < new Date()) {
+    if (!stored) {
       throw new UnauthorizedError('Refresh token is invalid or expired');
     }
 
     const user = await prisma.user.findFirst({
       where: { id: payload.sub, deletedAt: null },
-      select: { id: true, email: true, isPlatformAdmin: true },
+      select: { id: true, email: true, isPlatformAdmin: true, sessionsRevokedAt: true },
     });
-    if (!user) {
-      throw new UnauthorizedError('Account not found');
+    if (!user || (user.sessionsRevokedAt && stored.createdAt <= user.sessionsRevokedAt)) {
+      throw new UnauthorizedError('Refresh token is invalid or expired');
     }
 
-    // Rotate refresh token
-    await prisma.refreshToken.update({
-      where: { id: stored.id },
-      data: { revokedAt: new Date() },
+    if (stored.revokedAt) {
+      await revokeCompromisedRefreshFamily({
+        storedId: stored.id,
+        userId: user.id,
+        familyId: stored.familyId,
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'],
+      });
+      throw new UnauthorizedError('Refresh token reuse detected; session revoked');
+    }
+
+    if (stored.expiresAt < new Date()) {
+      throw new UnauthorizedError('Refresh token is invalid or expired');
+    }
+
+    const rotation = await prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const familyId = stored.familyId ?? crypto.randomUUID();
+      const claimed = await tx.refreshToken.updateMany({
+        where: { id: stored.id, revokedAt: null, expiresAt: { gt: now } },
+        data: { revokedAt: now },
+      });
+      if (claimed.count === 0) {
+        return { reused: true as const };
+      }
+
+      const next = await mintSessionTokens(
+        tx,
+        user,
+        { userAgent: req.headers['user-agent'], ipAddress: req.ip },
+        familyId
+      );
+      await tx.refreshToken.update({
+        where: { id: stored.id },
+        data: { replacedById: next.refreshRowId },
+      });
+
+      return {
+        reused: false as const,
+        tokens: { accessToken: next.accessToken, refreshToken: next.refreshToken },
+      };
     });
 
-    const tokens = await issueSessionTokens(user, {
-      userAgent: req.headers['user-agent'],
-      ipAddress: req.ip,
-    });
+    if (rotation.reused) {
+      await revokeCompromisedRefreshFamily({
+        storedId: stored.id,
+        userId: user.id,
+        familyId: stored.familyId,
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'],
+      });
+      throw new UnauthorizedError('Refresh token reuse detected; session revoked');
+    }
 
     res.json({
       success: true,
-      data: tokens,
+      data: rotation.tokens,
     });
   } catch (err) {
     if (err instanceof UnauthorizedError) {
@@ -326,7 +425,163 @@ authRouter.post('/logout', async (req, res, next) => {
 authRouter.get('/me', requireAuth, async (req: AuthenticatedRequest, res, next) => {
   try {
     const userDto = await buildAuthUserDTO(req.auth!.userId);
-    res.json({ success: true, data: { user: userDto } });
+    res.json({
+      success: true,
+      data: {
+        user: {
+          ...userDto,
+          isPlatformAdmin: req.auth!.isPlatformAdmin,
+          adminPermissions: req.auth!.adminPermissions,
+          impersonation: req.auth!.impersonation ?? null,
+        },
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.post('/impersonation/end', requireAuth, async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const imp = req.auth?.impersonation;
+    if (!imp) {
+      res.json({ success: true, data: { ended: false } });
+      return;
+    }
+    await prisma.impersonationSession.updateMany({
+      where: { id: imp.sessionId, endedAt: null },
+      data: { endedAt: new Date() },
+    });
+    await prisma.auditLog.create({
+      data: {
+        organizationId: imp.organizationId,
+        userId: imp.adminUserId,
+        action: 'ADMIN_IMPERSONATION_ENDED',
+        resource: 'ImpersonationSession',
+        resourceId: imp.sessionId,
+        details: { targetUserId: imp.targetUserId, endedBy: 'session_exit' },
+      },
+    });
+    res.json({ success: true, data: { ended: true, sessionId: imp.sessionId } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.get('/runtime', requireAuth, async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const orgIdHeader = req.headers['x-organization-id'];
+    const requestedOrgId =
+      typeof orgIdHeader === 'string' && orgIdHeader.trim() ? orgIdHeader.trim() : null;
+
+    let organization: {
+      id: string;
+      name: string;
+      slug: string;
+      status: string;
+      subscription: {
+        status: string;
+        creditsRemaining: number;
+        planId: string;
+        plan: { name: string; code: string; features: unknown };
+      } | null;
+    } | null = null;
+
+    // Same scope rules as tenant access: real membership only, impersonation locked to its org.
+    // Suspended orgs are still returned to members so the UI can show the suspension banner.
+    const impersonationOrgId = req.auth!.impersonation?.organizationId;
+    if (requestedOrgId && (!impersonationOrgId || impersonationOrgId === requestedOrgId)) {
+      const membership = await prisma.organizationMember.findUnique({
+        where: {
+          organizationId_userId: { organizationId: requestedOrgId, userId: req.auth!.userId },
+        },
+        select: { id: true },
+      });
+
+      if (membership) {
+        organization = await prisma.organization.findFirst({
+          where: { id: requestedOrgId, deletedAt: null },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            status: true,
+            subscription: {
+              select: {
+                status: true,
+                creditsRemaining: true,
+                planId: true,
+                plan: { select: { name: true, code: true, features: true } },
+              },
+            },
+          },
+        });
+      }
+    }
+
+    const [globalFlags, orgFlags] = await Promise.all([
+      prisma.featureFlag.findMany({ where: { organizationId: null } }),
+      organization
+        ? prisma.featureFlag.findMany({ where: { organizationId: organization.id } })
+        : Promise.resolve([]),
+    ]);
+
+    const planCode = organization?.subscription?.plan.code ?? null;
+    const flags: Record<
+      string,
+      { enabled: boolean; description: string | null; scope: 'global' | 'organization' }
+    > = {};
+    for (const f of globalFlags) {
+      flags[f.key] = {
+        enabled: evaluateFeatureFlag(f, { organizationId: organization?.id, planCode }),
+        description: f.description,
+        scope: 'global',
+      };
+    }
+    for (const f of orgFlags) {
+      flags[f.key] = {
+        enabled: evaluateFeatureFlag(f, { organizationId: organization?.id, planCode }),
+        description: f.description,
+        scope: 'organization',
+      };
+    }
+
+    const rawPreviewId =
+      typeof req.query.previewVersionId === 'string' && req.query.previewVersionId.trim()
+        ? req.query.previewVersionId.trim()
+        : null;
+    const canPreview =
+      Boolean(rawPreviewId) &&
+      !req.auth!.impersonation &&
+      hasAdminPermission(req.auth!.isPlatformAdmin, req.auth!.adminPermissions, 'admin:studio:read');
+
+    const effectiveExperience = await resolveEffectiveAppExperience({
+      organizationId: organization?.id ?? null,
+      planId: organization?.subscription?.planId ?? null,
+      planCode,
+      planFeatures: (organization?.subscription?.plan.features as Record<string, boolean>) ?? {},
+      previewVersionId: canPreview ? rawPreviewId : null,
+    });
+
+    res.json({
+      success: true,
+      data: {
+        flags,
+        effectiveExperience,
+        organization: organization
+          ? {
+              id: organization.id,
+              name: organization.name,
+              slug: organization.slug,
+              status: organization.status,
+              planName: organization.subscription?.plan.name ?? null,
+              planCode: organization.subscription?.plan.code ?? null,
+              subscriptionStatus: organization.subscription?.status ?? null,
+              creditsRemaining: organization.subscription?.creditsRemaining ?? null,
+            }
+          : null,
+      },
+    });
   } catch (err) {
     next(err);
   }

@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '@neqtra/database';
-import { NotFoundError, ValidationError } from '@neqtra/shared';
+import { AppError, NotFoundError, ValidationError } from '@neqtra/shared';
 import { chunkText, rankKnowledgeChunks } from '@neqtra/ai-engine';
+import { safeFetchExternalUrl } from '../../lib/ssrf.js';
 import {
   requireAuth,
   requirePermission,
@@ -93,7 +94,11 @@ knowledgeRouter.delete(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const existing = await prisma.knowledgeDocument.findFirst({
-        where: { id: String(req.params.id), organizationId: req.tenant!.organizationId },
+        where: {
+          id: String(req.params.id),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+        },
       });
       if (!existing) throw new NotFoundError('KnowledgeDocument');
       await prisma.knowledgeDocument.delete({ where: { id: existing.id } });
@@ -145,38 +150,6 @@ knowledgeRouter.post(
   }
 );
 
-function isBlockedHostname(hostname: string): boolean {
-  const lower = hostname.toLowerCase();
-  if (
-    lower === 'localhost' ||
-    lower === '0.0.0.0' ||
-    lower.endsWith('.local') ||
-    lower.endsWith('.internal') ||
-    lower === '::1' ||
-    lower.startsWith('[::1]') ||
-    lower.startsWith('fc') ||
-    lower.startsWith('fd')
-  ) {
-    return true;
-  }
-  const ipv4Match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(lower);
-  if (ipv4Match) {
-    const a = Number(ipv4Match[1]);
-    const b = Number(ipv4Match[2]);
-    if (
-      a === 10 ||
-      a === 127 ||
-      a === 0 ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168)
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-
 function decodeHtmlEntities(text: string): string {
   return text
     .replace(/&amp;/gi, '&')
@@ -201,41 +174,18 @@ knowledgeRouter.post(
         .parse(req.body);
 
       const normalized = /^https?:\/\//i.test(url) ? url : `https://${url}`;
-      let parsed: URL;
-      try {
-        parsed = new URL(normalized);
-      } catch {
-        throw new ValidationError('Please enter a valid website URL.');
+      const { response, finalUrl: parsed } = await safeFetchExternalUrl(normalized, {
+        method: 'GET',
+        timeoutMs: 8000,
+        headers: {
+          'User-Agent': 'NeqtraAI-MetadataBot/1.0 (+https://ai.neqtra.com)',
+          Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+        },
+      });
+      if (!response.ok) {
+        throw new ValidationError(`Website returned HTTP ${response.status}`);
       }
-
-      if (!['http:', 'https:'].includes(parsed.protocol)) {
-        throw new ValidationError('Only http and https URLs are supported.');
-      }
-      if (isBlockedHostname(parsed.hostname)) {
-        throw new ValidationError('Private or local network URLs cannot be fetched.');
-      }
-
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 8000);
-      let html = '';
-      try {
-        const response = await fetch(parsed.toString(), {
-          method: 'GET',
-          redirect: 'follow',
-          signal: controller.signal,
-          headers: {
-            'User-Agent': 'NeqtraAI-MetadataBot/1.0 (+https://ai.neqtra.com)',
-            Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
-          },
-        });
-        if (!response.ok) {
-          throw new ValidationError(`Website returned HTTP ${response.status}`);
-        }
-        const rawText = await response.text();
-        html = rawText.slice(0, 512_000);
-      } finally {
-        clearTimeout(timeout);
-      }
+      const html = (await response.text()).slice(0, 512_000);
 
       const ogSiteName =
         /<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']+)["']/i.exec(html)?.[1] ??

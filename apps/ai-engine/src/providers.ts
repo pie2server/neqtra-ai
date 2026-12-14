@@ -24,11 +24,23 @@ export function estimateCostUsd(
   return Number(cost.toFixed(6));
 }
 
+/**
+ * Performs provider HTTP calls. Injected by the host application, which owns the outbound
+ * network policy (SSRF boundary, private-network allowance for trusted self-hosted Ollama).
+ */
+export type ProviderFetch = (
+  url: string,
+  init: RequestInit,
+  ctx: { providerType: AIProviderRuntimeConfig['providerType'] }
+) => Promise<Response>;
+
 async function callSingleModel(
   req: AICompletionRequest,
-  modelKey: string
+  modelKey: string,
+  fetchImpl: ProviderFetch
 ): Promise<Omit<AICompletionResponse, 'usedFallback'>> {
   const { config, messages, jsonMode } = req;
+  const providerFetch = (url: string, init: RequestInit) => fetchImpl(url, init, { providerType: config.providerType });
   const timeoutMs = config.timeoutMs ?? 30_000;
   const temperature = req.temperature ?? config.temperature ?? 0.3;
   const maxOutputTokens = req.maxOutputTokens ?? config.maxOutputTokens ?? 800;
@@ -39,7 +51,7 @@ async function callSingleModel(
       throw new Error('OpenAI API key is not configured');
     }
     const baseUrl = (config.baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '');
-    const res = await fetch(`${baseUrl}/chat/completions`, {
+    const res = await providerFetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -95,7 +107,7 @@ async function callSingleModel(
         parts: [{ text: m.content }],
       }));
 
-    const res = await fetch(
+    const res = await providerFetch(
       `${baseUrl}/models/${encodeURIComponent(modelKey)}:generateContent?key=${encodeURIComponent(config.apiKey)}`,
       {
         method: 'POST',
@@ -150,7 +162,7 @@ async function callSingleModel(
       .filter((m) => m.role !== 'system')
       .map((m) => ({ role: m.role, content: m.content }));
 
-    const res = await fetch(`${baseUrl}/messages`, {
+    const res = await providerFetch(`${baseUrl}/messages`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -194,7 +206,7 @@ async function callSingleModel(
 
   // OLLAMA
   const ollamaBase = (config.baseUrl || 'http://localhost:11434').replace(/\/$/, '');
-  const res = await fetch(`${ollamaBase}/api/chat`, {
+  const res = await providerFetch(`${ollamaBase}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -237,6 +249,8 @@ async function callSingleModel(
  * Production HTTP provider transport with retries and controlled fallback model.
  */
 export class HttpAIProviderTransport implements AICompletionTransport {
+  constructor(private readonly fetchImpl: ProviderFetch) {}
+
   async complete(req: AICompletionRequest): Promise<AICompletionResponse> {
     const modelsToTry = [req.config.modelKey];
     if (req.config.fallbackModelKey && req.config.fallbackModelKey !== req.config.modelKey) {
@@ -248,7 +262,7 @@ export class HttpAIProviderTransport implements AICompletionTransport {
       const model = modelsToTry[mIdx];
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          const result = await callSingleModel(req, model);
+          const result = await callSingleModel(req, model, this.fetchImpl);
           return { ...result, usedFallback: mIdx > 0 };
         } catch (err) {
           lastErr = err;
@@ -263,6 +277,8 @@ export class HttpAIProviderTransport implements AICompletionTransport {
 
   async testConnection(config: AIProviderRuntimeConfig) {
     const start = Date.now();
+    const providerFetch = (url: string, init: RequestInit) =>
+      this.fetchImpl(url, init, { providerType: config.providerType });
     const timeoutMs = Math.min(config.timeoutMs ?? 10_000, 15_000);
     try {
       if (config.providerType === 'OPENAI' || config.providerType === 'OPENAI_COMPATIBLE') {
@@ -270,7 +286,7 @@ export class HttpAIProviderTransport implements AICompletionTransport {
           return { ok: false, latencyMs: 0, error: 'Missing OpenAI API key' };
         }
         const baseUrl = (config.baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '');
-        const res = await fetch(`${baseUrl}/models`, {
+        const res = await providerFetch(`${baseUrl}/models`, {
           headers: config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {},
           signal: AbortSignal.timeout(timeoutMs),
         });
@@ -292,7 +308,7 @@ export class HttpAIProviderTransport implements AICompletionTransport {
         const baseUrl = (
           config.baseUrl || 'https://generativelanguage.googleapis.com/v1beta'
         ).replace(/\/$/, '');
-        const res = await fetch(
+        const res = await providerFetch(
           `${baseUrl}/models?key=${encodeURIComponent(config.apiKey)}`,
           { signal: AbortSignal.timeout(timeoutMs) }
         );
@@ -312,7 +328,7 @@ export class HttpAIProviderTransport implements AICompletionTransport {
           return { ok: false, latencyMs: 0, error: 'Missing Anthropic API key' };
         }
         const baseUrl = (config.baseUrl || 'https://api.anthropic.com/v1').replace(/\/$/, '');
-        const res = await fetch(`${baseUrl}/models`, {
+        const res = await providerFetch(`${baseUrl}/models`, {
           headers: {
             'x-api-key': config.apiKey,
             'anthropic-version': '2023-06-01',
@@ -332,7 +348,7 @@ export class HttpAIProviderTransport implements AICompletionTransport {
 
       // OLLAMA
       const ollamaBase = (config.baseUrl || 'http://localhost:11434').replace(/\/$/, '');
-      const res = await fetch(`${ollamaBase}/api/tags`, {
+      const res = await providerFetch(`${ollamaBase}/api/tags`, {
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) {

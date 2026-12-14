@@ -38,6 +38,8 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '../store/auth';
 import { ProviderIcon } from '../components/ui/ProviderIcon';
+import { usePublicWebsiteConfig } from '../hooks/useExperienceConfig';
+import { ThemeTokenScope } from '../components/experience/ThemeTokenProvider';
 
 type MegaMenuKey = 'product' | 'integrations' | 'resources' | null;
 
@@ -190,9 +192,13 @@ const FEATURED_TOOL_TILES = [
 export function PublicLayout() {
   const { pathname } = useLocation();
   const user = useAuthStore((s) => s.user);
+  const { config } = usePublicWebsiteConfig();
   const [openMenu, setOpenMenu] = useState<MegaMenuKey>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const navRef = useRef<HTMLDivElement>(null);
+
+  const ann = config.navigation.announcementBar;
+  const brand = config.brandTokens;
 
   useEffect(() => {
     setOpenMenu(null);
@@ -224,27 +230,52 @@ export function PublicLayout() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-[#111827]">
+    <ThemeTokenScope tokens={brand} className="min-h-screen flex flex-col bg-white text-[#141414]">
+      {/* Top Announcement Bar */}
+      {ann.enabled && (
+        <div className="bg-[#141414] text-white text-xs h-8 px-4 flex items-center justify-center gap-2 text-center">
+          {ann.badge && (
+            <span className="rounded-full bg-[#26D968] text-[#141414] px-2 py-0.5 text-[10px] font-bold uppercase shrink-0">
+              {ann.badge}
+            </span>
+          )}
+          <span className="truncate">{ann.text}</span>
+          {ann.ctaLabel && ann.ctaTo && (
+            <Link
+              to={ann.ctaTo}
+              className="font-semibold text-[#26D968] hover:underline shrink-0 inline-flex items-center gap-0.5"
+            >
+              {ann.ctaLabel} <ArrowRight className="h-3 w-3" />
+            </Link>
+          )}
+        </div>
+      )}
+
       {/* Floating Pill Header */}
       <div
         ref={navRef}
-        className={`sticky top-0 z-40 px-4 sm:px-6 pt-3 pb-2 backdrop-blur-md ${
-          pathname === '/' ? 'bg-[#F8F9FB]/85' : 'bg-white/85'
-        }`}
+        className="sticky top-0 z-40 px-4 sm:px-6 pt-3 pb-2 bg-white/80 backdrop-blur-md"
       >
-        <header className="max-w-6xl mx-auto rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_4px_20px_rgba(16,24,40,0.06)] px-4 sm:px-5 h-14 flex items-center justify-between gap-4">
+        <header className="max-w-6xl mx-auto uf-nav-pill px-4 sm:px-5 h-[60px] flex items-center justify-between gap-4">
           {/* Left: Brand + Nav */}
           <div className="flex items-center gap-6">
             <Link to="/" className="flex items-center gap-2 shrink-0">
-              <div className="h-7 w-7 rounded-lg bg-[#111827] flex items-center justify-center text-white font-display font-bold text-xs">
-                N
-              </div>
+              {brand.lightLogoUrl ? (
+                <img src={brand.lightLogoUrl} alt={brand.brandName} className="h-7 w-auto object-contain" />
+              ) : (
+                <div
+                  className="h-7 w-7 rounded-lg flex items-center justify-center text-white font-display font-bold text-xs"
+                  style={{ backgroundColor: brand.colors.primary }}
+                >
+                  {brand.brandName.slice(0, 1).toUpperCase()}
+                </div>
+              )}
               <span className="font-display font-bold text-[15px] tracking-tight text-[#111827]">
-                Neqtra <span className="text-[#10B981]">AI</span>
+                {brand.brandName}
               </span>
             </Link>
 
-            <nav className="hidden md:flex items-center gap-1">
+            <nav className="hidden lg:flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => toggleMenu('product')}
@@ -310,32 +341,42 @@ export function PublicLayout() {
           </div>
 
           {/* Right CTAs */}
-          <div className="hidden md:flex items-center gap-2.5">
+          <div className="hidden lg:flex items-center gap-2.5 shrink-0">
             {user ? (
-              <Link
-                to="/app"
-                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-[#111827] hover:bg-[#1F2937] text-white text-xs font-semibold transition-colors"
-              >
-                Open Dashboard <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+              <div className="flex items-center gap-2">
+                {user.isPlatformAdmin && (
+                  <Link
+                    to="/admin"
+                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-semibold transition-colors"
+                  >
+                    Admin Console <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                )}
+                <Link
+                  to="/app"
+                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-[#111827] hover:bg-[#1F2937] text-white text-xs font-semibold transition-colors"
+                >
+                  Open Dashboard <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
             ) : (
               <>
                 <Link
-                  to="/login"
+                  to={config.navigation.ctaSecondary.to}
                   className="px-3 py-1.5 text-sm font-medium text-[#374151] hover:text-[#111827] transition-colors"
                 >
-                  Log in
+                  {config.navigation.ctaSecondary.label}
                 </Link>
                 <Link
-                  to="/register"
-                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F9FAFB] text-xs font-semibold text-[#111827] transition-colors"
+                  to={config.navigation.ctaPrimary.to}
+                  className="uf-btn-secondary inline-flex items-center gap-1.5 h-9 px-3.5 text-xs"
                 >
-                  <Zap className="h-3.5 w-3.5 fill-[#111827]" />
-                  Start free
+                  <Zap className="h-3.5 w-3.5 fill-[#141414]" />
+                  {config.navigation.ctaPrimary.label}
                 </Link>
                 <Link
-                  to="/contact"
-                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-[#111827] hover:bg-[#1F2937] text-white text-xs font-semibold transition-colors shadow-sm"
+                  to="/demo"
+                  className="uf-btn-primary inline-flex items-center gap-1.5 h-9 px-4 text-xs"
                 >
                   <Calendar className="h-3.5 w-3.5" />
                   Get a demo
@@ -349,7 +390,7 @@ export function PublicLayout() {
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
             aria-label="Toggle navigation menu"
-            className="md:hidden p-1.5 rounded-lg text-[#4B5563] hover:bg-[#F3F4F6]"
+            className="lg:hidden p-1.5 rounded-lg text-[#4B5563] hover:bg-[#F3F4F6]"
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
@@ -357,7 +398,7 @@ export function PublicLayout() {
 
         {/* ==================== MEGA-MENU 1: PRODUCT ==================== */}
         {openMenu === 'product' && (
-          <div className="hidden md:block absolute left-1/2 -translate-x-1/2 top-full mt-1 w-[calc(100%-3rem)] max-w-4xl z-50">
+          <div className="hidden lg:block absolute left-1/2 -translate-x-1/2 top-full mt-1 w-[calc(100%-3rem)] max-w-4xl z-50">
             <div className="rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_20px_50px_rgba(16,24,40,0.12)] overflow-hidden">
               <div className="p-6 grid grid-cols-12 gap-6">
                 {/* Col 1: PLATFORM */}
@@ -500,7 +541,7 @@ export function PublicLayout() {
 
         {/* ==================== MEGA-MENU 2: INTEGRATIONS ==================== */}
         {openMenu === 'integrations' && (
-          <div className="hidden md:block absolute left-1/2 -translate-x-1/2 top-full mt-1 w-[calc(100%-3rem)] max-w-4xl z-50">
+          <div className="hidden lg:block absolute left-1/2 -translate-x-1/2 top-full mt-1 w-[calc(100%-3rem)] max-w-4xl z-50">
             <div className="rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_20px_50px_rgba(16,24,40,0.12)] p-6 grid grid-cols-12 gap-6">
               {/* Col 1: COLD EMAIL & MULTICHANNEL */}
               <div className="col-span-3 space-y-1">
@@ -605,7 +646,7 @@ export function PublicLayout() {
 
         {/* ==================== MEGA-MENU 3: RESOURCES ==================== */}
         {openMenu === 'resources' && (
-          <div className="hidden md:block absolute left-1/2 -translate-x-1/2 top-full mt-1 w-[calc(100%-3rem)] max-w-4xl z-50">
+          <div className="hidden lg:block absolute left-1/2 -translate-x-1/2 top-full mt-1 w-[calc(100%-3rem)] max-w-4xl z-50">
             <div className="rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_20px_50px_rgba(16,24,40,0.12)] p-6 grid grid-cols-12 gap-6">
               {/* Col 1: LEARN */}
               <div className="col-span-4 space-y-1">
@@ -699,10 +740,10 @@ export function PublicLayout() {
                   Company
                 </p>
                 {[
-                  { title: 'About', desc: 'Why we built Neqtra AI', to: '/features', icon: Info, color: 'bg-teal-500' },
-                  { title: 'Integrations', desc: 'Supported channels', to: '/integrations', icon: Plug, color: 'bg-indigo-500' },
+                  { title: 'About', desc: 'Why we built Neqtra AI', to: '/about', icon: Info, color: 'bg-teal-500' },
+                  { title: 'MCP Server', desc: '47 tools for AI IDEs', to: '/mcp', icon: Terminal, color: 'bg-indigo-500' },
+                  { title: 'Roadmap', desc: 'Shipped & planned', to: '/roadmap', icon: Map, color: 'bg-emerald-500' },
                   { title: 'Contact', desc: 'Talk to the team', to: '/contact', icon: PhoneCall, color: 'bg-orange-500' },
-                  { title: 'Pricing', desc: 'Transparent plans', to: '/pricing', icon: Map, color: 'bg-emerald-500' },
                 ].map((item) => {
                   const Icon = item.icon;
                   return (
@@ -771,7 +812,7 @@ export function PublicLayout() {
 
         {/* Mobile Dropdown Drawer */}
         {mobileOpen && (
-          <div className="md:hidden max-w-5xl mx-auto mt-2 rounded-2xl border border-[#E5E7EB] bg-white shadow-lg p-4 space-y-3">
+          <div className="lg:hidden max-w-5xl mx-auto mt-2 rounded-2xl border border-[#E5E7EB] bg-white shadow-lg p-4 space-y-3">
             <div className="flex flex-col space-y-1 text-sm font-medium">
               <Link to="/features" className="px-3 py-2 rounded-lg hover:bg-[#F8F9FB]">
                 Product &amp; Features
@@ -791,12 +832,22 @@ export function PublicLayout() {
             </div>
             <div className="pt-3 border-t border-[#F1F3F6] flex flex-col gap-2">
               {user ? (
-                <Link
-                  to="/app"
-                  className="h-10 rounded-xl bg-[#111827] text-white text-xs font-semibold flex items-center justify-center gap-1.5"
-                >
-                  Open Dashboard <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
+                <div className="flex flex-col gap-2">
+                  {user.isPlatformAdmin && (
+                    <Link
+                      to="/admin"
+                      className="h-10 rounded-xl bg-[#10B981] text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                    >
+                      Admin Console <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  )}
+                  <Link
+                    to="/app"
+                    className="h-10 rounded-xl bg-[#111827] text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                  >
+                    Open Dashboard <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
               ) : (
                 <>
                   <Link
@@ -822,63 +873,77 @@ export function PublicLayout() {
         <Outlet />
       </main>
 
-      <footer className="border-t border-[#E5E7EB] bg-[#F8F9FB]">
-        <div className="max-w-6xl mx-auto px-6 py-12 grid grid-cols-1 md:grid-cols-4 gap-8">
-          <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <div className="h-7 w-7 rounded-md bg-[#111827] flex items-center justify-center text-white font-display font-bold text-xs">
-                N
-              </div>
-              <span className="font-display font-bold text-sm">
-                Neqtra <span className="text-[#10B981]">AI</span>
-              </span>
-            </div>
-            <p className="text-xs text-[#6B7280] leading-relaxed">
-              Your AI Sales Team. Always On. Autonomous multi-tenant AI sales and lead management
-              built for modern revenue teams and agencies.
-            </p>
-          </div>
-
-          <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-[#111827] mb-3">
-              Product
-            </h4>
-            <ul className="space-y-2 text-xs text-[#4B5563]">
-              <li><Link to="/features" className="hover:text-[#111827]">Features</Link></li>
-              <li><Link to="/ai-agents" className="hover:text-[#111827]">AI Agents</Link></li>
-              <li><Link to="/integrations" className="hover:text-[#111827]">Integrations</Link></li>
-              <li><Link to="/pricing" className="hover:text-[#111827]">Pricing</Link></li>
-            </ul>
-          </div>
-
-          <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-[#111827] mb-3">
-              Company
-            </h4>
-            <ul className="space-y-2 text-xs text-[#4B5563]">
-              <li><Link to="/contact" className="hover:text-[#111827]">Contact Sales</Link></li>
-              <li><Link to="/login" className="hover:text-[#111827]">Sign In</Link></li>
-              <li><Link to="/register" className="hover:text-[#111827]">Create Account</Link></li>
-            </ul>
-          </div>
-
-          <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-[#111827] mb-3">
-              Legal
-            </h4>
-            <ul className="space-y-2 text-xs text-[#4B5563]">
-              <li><Link to="/privacy" className="hover:text-[#111827]">Privacy Policy</Link></li>
-              <li><Link to="/terms" className="hover:text-[#111827]">Terms of Service</Link></li>
-            </ul>
+      <footer className="border-t border-[#E0E0E0] bg-[#FCFCFC]">
+        {/* 4-Card Product Highlight Strip */}
+        <div className="max-w-6xl mx-auto px-6 pt-12 pb-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {[
+              { title: 'Inbox Agents', desc: 'Every reply answered in <5 min', to: '/ai-agents' },
+              { title: 'Unified Inbox', desc: 'Email + LinkedIn in one queue', to: '/features' },
+              { title: 'Book a Demo', desc: '30-min live workflow walkthrough', to: '/demo' },
+              { title: 'MCP & REST API', desc: 'Automate from Claude or Cursor', to: '/mcp' },
+            ].map((card) => (
+              <Link
+                key={card.title}
+                to={card.to}
+                className="rounded-2xl border border-[#E0E0E0] bg-white p-4 hover:border-[#141414] transition-colors flex items-center justify-between gap-3"
+              >
+                <div>
+                  <p className="text-xs font-bold text-[#141414]">{card.title}</p>
+                  <p className="text-[11px] text-[#666666] mt-0.5">{card.desc}</p>
+                </div>
+                <ArrowUpRight className="h-4 w-4 text-[#666666] shrink-0" />
+              </Link>
+            ))}
           </div>
         </div>
-        <div className="border-t border-[#E5E7EB]">
-          <div className="max-w-6xl mx-auto px-6 py-4 flex flex-col sm:flex-row items-center justify-between text-xs text-[#6B7280]">
-            <span>© {new Date().getFullYear()} Neqtra AI. All rights reserved.</span>
+
+        <div className="max-w-6xl mx-auto px-6 pb-12 pt-4 grid grid-cols-1 md:grid-cols-5 gap-8">
+          <div className="md:col-span-2 space-y-3">
+            <div className="flex items-center gap-2">
+              <div
+                className="h-7 w-7 rounded-md flex items-center justify-center text-white font-display font-bold text-xs"
+                style={{ backgroundColor: brand.colors.primary }}
+              >
+                {brand.brandName.slice(0, 1).toUpperCase()}
+              </div>
+              <span className="font-display font-bold text-sm text-[#141414]">{brand.brandName}</span>
+            </div>
+            <p className="text-xs text-[#666666] leading-relaxed max-w-xs">
+              {config.navigation.footerTagline}
+            </p>
+            <Link
+              to="/demo"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#17823E] hover:underline"
+            >
+              Talk to a founder <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
+
+          {config.navigation.footerColumns.slice(0, 3).map((col) => (
+            <div key={col.id}>
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-[#141414] mb-3">
+                {col.heading}
+              </h4>
+              <ul className="space-y-2 text-xs text-[#666666]">
+                {col.links.map((l) => (
+                  <li key={`${col.id}-${l.to}-${l.label}`}>
+                    <Link to={l.to} className="hover:text-[#141414]">
+                      {l.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+        <div className="border-t border-[#E0E0E0]">
+          <div className="max-w-6xl mx-auto px-6 py-4 flex flex-col sm:flex-row items-center justify-between text-xs text-[#666666]">
+            <span>© {new Date().getFullYear()} {config.navigation.copyrightText}</span>
             <span>Built for strict multi-tenant security &amp; human-in-the-loop control.</span>
           </div>
         </div>
       </footer>
-    </div>
+    </ThemeTokenScope>
   );
 }

@@ -24,6 +24,7 @@ analyticsRouter.get(
       const { organizationId, workspaceId } = req.tenant!;
       const daysParam = Number(req.query.days ?? 14);
       const days = Number.isFinite(daysParam) && daysParam > 0 && daysParam <= 90 ? daysParam : 14;
+      const agentId = typeof req.query.agentId === 'string' && req.query.agentId.trim() ? req.query.agentId.trim() : undefined;
 
       const startOfToday = new Date();
       startOfToday.setUTCHours(0, 0, 0, 0);
@@ -44,9 +45,13 @@ analyticsRouter.get(
         unreadConversations,
         aiRepliesSent,
         repliesAwaitingApproval,
+        failedAiReplies,
+        inboundHumanReplies,
+        inboundAutoReplies,
         qualifiedLeads,
         meetingsBooked,
         activeAgents,
+        agentsList,
         recentConversations,
         conversationsForChannels,
         leadsInRange,
@@ -68,7 +73,30 @@ analyticsRouter.get(
           },
         }),
         prisma.approvalRequest.count({
-          where: { ...tenantWhere, status: 'PENDING' },
+          where: { ...tenantWhere, ...(agentId ? { agentId } : {}), status: 'PENDING' },
+        }),
+        prisma.message.count({
+          where: {
+            organizationId,
+            ...(workspaceId ? { conversation: { workspaceId } } : {}),
+            senderType: 'AI_AGENT',
+            direction: 'OUTBOUND',
+            deliveryStatus: 'FAILED',
+          },
+        }),
+        prisma.message.count({
+          where: {
+            organizationId,
+            ...(workspaceId ? { conversation: { workspaceId } } : {}),
+            direction: 'INBOUND',
+            senderType: 'CONTACT',
+          },
+        }),
+        prisma.conversation.count({
+          where: {
+            ...tenantWhere,
+            intent: 'OUT_OF_OFFICE',
+          },
         }),
         prisma.lead.count({
           where: {
@@ -85,6 +113,19 @@ analyticsRouter.get(
         }),
         prisma.aIAgent.count({
           where: { ...tenantWhere, status: 'ACTIVE', deletedAt: null },
+        }),
+        prisma.aIAgent.findMany({
+          where: { ...tenantWhere, deletedAt: null },
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+          select: {
+            id: true,
+            name: true,
+            status: true,
+            type: true,
+            executionMode: true,
+            _count: { select: { executions: true, approvals: true } },
+          },
         }),
         prisma.conversation.findMany({
           where: tenantWhere,
@@ -119,8 +160,14 @@ analyticsRouter.get(
         }),
       ]);
 
-      // Channel breakdown
+      // Channel breakdown + Underfive-style Intent Funnel breakdown
       const channelMap = new Map<string, { total: number; positive: number }>();
+      const intentBreakdown = {
+        positive: { meetingRequest: 0, interested: 0, infoRequest: 0, referral: 0 },
+        other: { followUp: 0, uncategorized: 0 },
+        negative: { notInterested: 0, unsubscribe: 0, doNotContact: 0 },
+      };
+
       for (const conv of conversationsForChannels) {
         const entry = channelMap.get(conv.channel) ?? { total: 0, positive: 0 };
         entry.total += 1;
@@ -128,7 +175,51 @@ analyticsRouter.get(
           entry.positive += 1;
         }
         channelMap.set(conv.channel, entry);
+
+        switch (conv.intent) {
+          case 'MEETING_REQUEST':
+            intentBreakdown.positive.meetingRequest += 1;
+            break;
+          case 'INTERESTED':
+            intentBreakdown.positive.interested += 1;
+            break;
+          case 'REQUESTING_PRICING':
+          case 'REQUESTING_INFO':
+          case 'TECHNICAL_QUESTION':
+            intentBreakdown.positive.infoRequest += 1;
+            break;
+          case 'PARTNERSHIP_INQUIRY':
+          case 'EXISTING_CUSTOMER':
+            intentBreakdown.positive.referral += 1;
+            break;
+          case 'NOT_INTERESTED':
+            intentBreakdown.negative.notInterested += 1;
+            break;
+          case 'UNSUBSCRIBE':
+            intentBreakdown.negative.unsubscribe += 1;
+            break;
+          case 'COMPLAINT':
+            intentBreakdown.negative.doNotContact += 1;
+            break;
+          case 'FOLLOW_UP_LATER':
+          case 'OUT_OF_OFFICE':
+            intentBreakdown.other.followUp += 1;
+            break;
+          default:
+            intentBreakdown.other.uncategorized += 1;
+            break;
+        }
       }
+
+      const positiveTotal =
+        intentBreakdown.positive.meetingRequest +
+        intentBreakdown.positive.interested +
+        intentBreakdown.positive.infoRequest +
+        intentBreakdown.positive.referral;
+      const positiveRate =
+        conversationsForChannels.length > 0
+          ? Number(((positiveTotal / conversationsForChannels.length) * 100).toFixed(1))
+          : 0;
 
       const channelBreakdown = Array.from(channelMap.entries()).map(([channel, stats]) => ({
         channel,
@@ -181,6 +272,26 @@ analyticsRouter.get(
           meetingsBooked,
           conversionRate,
           activeAgents,
+          positiveRate,
+          intentBreakdown,
+          receivedBreakdown: {
+            humanReplies: inboundHumanReplies,
+            automatedReplies: inboundAutoReplies,
+          },
+          sentBreakdown: {
+            sent: aiRepliesSent,
+            pending: repliesAwaitingApproval,
+            failed: failedAiReplies,
+          },
+          agentsSummary: agentsList.map((a) => ({
+            id: a.id,
+            name: a.name,
+            status: a.status,
+            type: a.type,
+            executionMode: a.executionMode,
+            executionsCount: a._count.executions,
+            approvalsCount: a._count.approvals,
+          })),
           channelBreakdown,
           dailyActivity,
           recentConversations: recentConversations.map((c) => ({

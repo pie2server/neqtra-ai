@@ -288,6 +288,7 @@ inboxRouter.get(
         where: {
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
         },
         include: {
           contact: {
@@ -383,17 +384,24 @@ inboxRouter.post(
         where: {
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
         },
         include: { contact: true },
       });
       if (!conversation) throw new NotFoundError('Conversation');
 
-      // Idempotency & external duplicate protection
+      // Idempotency & external duplicate protection (tenant & conversation scoped)
       if (input.idempotencyKey) {
         const existingByIdem = await prisma.message.findUnique({
           where: { idempotencyKey: input.idempotencyKey },
         });
         if (existingByIdem) {
+          if (
+            existingByIdem.organizationId !== req.tenant!.organizationId ||
+            existingByIdem.conversationId !== conversation.id
+          ) {
+            throw new ConflictError('Idempotency key already exists in another conversation or tenant');
+          }
           res.status(200).json({ success: true, data: existingByIdem });
           return;
         }
@@ -414,6 +422,13 @@ inboxRouter.post(
       let deliveryStatus: 'SENT' | 'DELIVERED' | 'FAILED' | 'DRAFT' | 'QUEUED' = 'DELIVERED';
       let providerName: string | null = conversation.channel;
       let externalMessageId = input.externalMessageId ?? null;
+      let failureMeta: Record<string, unknown> | undefined;
+      let deliveryFailedError: {
+        httpStatus: number;
+        code: string;
+        message: string;
+        retryable?: boolean;
+      } | null = null;
 
       if (input.direction === 'OUTBOUND') {
         const adapter = getChannelAdapter(conversation.channel);
@@ -441,6 +456,25 @@ inboxRouter.post(
         deliveryStatus = dispatch.deliveryStatus;
         providerName = dispatch.providerName;
         externalMessageId = dispatch.externalMessageId ?? externalMessageId;
+
+        if (!dispatch.delivered) {
+          failureMeta = {
+            failureCode: dispatch.failureCode ?? 'PROVIDER_ERROR',
+            errorMessage: dispatch.errorMessage ?? 'Provider rejected outbound send',
+            providerHttpStatus: dispatch.httpStatus ?? null,
+            retryable: Boolean(dispatch.retryable),
+          };
+          deliveryFailedError = {
+            httpStatus: dispatch.rateLimited
+              ? 429
+              : dispatch.failureCode === 'NOT_IMPLEMENTED'
+                ? 501
+                : 502,
+            code: dispatch.failureCode ?? 'CHANNEL_DELIVERY_FAILED',
+            message: dispatch.errorMessage ?? 'Channel delivery failed',
+            retryable: dispatch.retryable,
+          };
+        }
       }
 
       const now = new Date();
@@ -458,6 +492,7 @@ inboxRouter.post(
           deliveryStatus,
           externalMessageId,
           idempotencyKey,
+          ...(failureMeta ? { metadata: failureMeta as Prisma.InputJsonValue } : {}),
           sentAt: now,
           receivedAt: input.direction === 'INBOUND' ? now : null,
           ...(input.attachments?.length
@@ -469,6 +504,39 @@ inboxRouter.post(
           attachments: true,
         },
       });
+
+      if (deliveryFailedError) {
+        await recordActivityEvent({
+          organizationId: conversation.organizationId,
+          workspaceId: conversation.workspaceId,
+          actorId: req.auth!.userId,
+          contactId: conversation.contactId,
+          conversationId: conversation.id,
+          eventType: 'MESSAGE_FAILED',
+          title: `Delivery failed via ${providerName ?? conversation.channel}`,
+          description: deliveryFailedError.message.slice(0, 140),
+        });
+        realtimeBus.emit(
+          conversation.organizationId,
+          'message.failed',
+          {
+            conversationId: conversation.id,
+            messageId: message.id,
+            error: deliveryFailedError.message,
+          },
+          conversation.workspaceId
+        );
+        throw new AppError(
+          deliveryFailedError.httpStatus,
+          deliveryFailedError.code,
+          deliveryFailedError.message,
+          {
+            messageId: message.id,
+            deliveryStatus: 'FAILED',
+            retryable: Boolean(deliveryFailedError.retryable),
+          }
+        );
+      }
 
       await prisma.conversation.update({
         where: { id: conversation.id },
@@ -525,6 +593,7 @@ inboxRouter.post(
         where: {
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
         },
       });
       if (!conversation) throw new NotFoundError('Conversation');
@@ -584,6 +653,7 @@ inboxRouter.post(
         where: {
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
         },
       });
       if (!conversation) throw new NotFoundError('Conversation');
@@ -669,6 +739,7 @@ inboxRouter.patch(
         where: {
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
         },
       });
       if (!existing) throw new NotFoundError('Conversation');

@@ -18,6 +18,11 @@ import {
   LayoutGrid,
   List,
   Trash2,
+  Pencil,
+  Copy,
+  Archive,
+  Search,
+  Inbox,
 } from 'lucide-react';
 import { api, ApiClientError } from '../../lib/api';
 import { useAuthStore } from '../../store/auth';
@@ -99,6 +104,8 @@ export function AgentsPage() {
   const pushToast = useToastStore((s) => s.push);
 
   const [tab, setTab] = useState<Tab>('agents');
+  const [agentScope, setAgentScope] = useState<'active' | 'archived'>('active');
+  const [agentSearch, setAgentSearch] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [createOpen, setCreateOpen] = useState(false);
   const [agentToDelete, setAgentToDelete] = useState<AgentDTO | null>(null);
@@ -134,8 +141,8 @@ export function AgentsPage() {
   const [monthlyBudget, setMonthlyBudget] = useState('500');
 
   const agentsQuery = useQuery({
-    queryKey: ['ai-agents', activeOrgId, activeWorkspaceId],
-    queryFn: () => api.get<AgentDTO[]>('/ai/agents'),
+    queryKey: ['ai-agents', activeOrgId, activeWorkspaceId, agentScope],
+    queryFn: () => api.get<AgentDTO[]>(`/ai/agents?archived=${agentScope === 'archived'}`),
     enabled: Boolean(activeOrgId),
   });
 
@@ -224,6 +231,31 @@ export function AgentsPage() {
         description: err instanceof ApiClientError ? err.message : 'Could not delete agent',
         variant: 'error',
       }),
+  });
+
+  const duplicateAgentMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/ai/agents/${id}/duplicate`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['ai-agents'] });
+      pushToast({ title: 'Agent duplicated as Draft', variant: 'success' });
+    },
+    onError: (err) =>
+      pushToast({
+        title: 'Duplicate failed',
+        description: err instanceof ApiClientError ? err.message : 'Could not duplicate agent',
+        variant: 'error',
+      }),
+  });
+
+  const archiveAgentMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/ai/agents/${id}/archive`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['ai-agents'] });
+      pushToast({
+        title: agentScope === 'archived' ? 'Agent restored' : 'Agent archived',
+        variant: 'default',
+      });
+    },
   });
 
   const testAgentMutation = useMutation({
@@ -378,104 +410,193 @@ export function AgentsPage() {
 
       {/* TAB 1: AGENTS */}
       {tab === 'agents' && (
-        <div
-          className={
-            viewMode === 'grid'
-              ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4'
-              : 'space-y-3'
-          }
-        >
-          {agentsQuery.isLoading ? (
-            <>
-              <Skeleton className="h-44" />
-              <Skeleton className="h-44" />
-            </>
-          ) : !agentsQuery.data?.length ? (
-            <div className="col-span-full rounded-2xl border border-dashed border-[#D1D5DB] bg-white px-6 py-20 text-center flex flex-col items-center justify-center">
-              <div className="h-14 w-14 rounded-full bg-[#F3F4F6] flex items-center justify-center text-[#374151] mb-5">
-                <MessageSquare className="h-6 w-6" />
-              </div>
-              <h2 className="text-lg font-display font-semibold text-[#111827]">
-                Create your first Inbox Agent
-              </h2>
-              <p className="text-xs text-[#6B7280] mt-2 max-w-md leading-relaxed">
-                Automate your email responses and save hours each week. Connect your inbox and let
-                AI handle the routine conversations.
-              </p>
-              <button
-                type="button"
-                onClick={() => navigate('/app/agents/new')}
-                className="mt-6 inline-flex items-center gap-2 h-10 px-6 rounded-full bg-[#111827] hover:bg-[#1F2937] text-white text-xs font-medium transition-colors"
-              >
-                <Plus className="h-3.5 w-3.5" /> Get started
-              </button>
+        <div className="space-y-4">
+          {/* Active / Archived filter + Search */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex rounded-lg border border-[#E5E7EB] bg-white p-0.5">
+              {(['active', 'archived'] as const).map((scope) => (
+                <button
+                  key={scope}
+                  type="button"
+                  onClick={() => setAgentScope(scope)}
+                  className={`px-3 py-1 rounded-md text-xs font-medium capitalize transition-colors ${
+                    agentScope === scope
+                      ? 'bg-[#111827] text-white'
+                      : 'text-[#6B7280] hover:text-[#111827]'
+                  }`}
+                >
+                  {scope}
+                </button>
+              ))}
             </div>
-          ) : (
-            agentsQuery.data.map((agent) => (
-              <Card key={agent.id} className="p-5 flex flex-col justify-between gap-4">
-                <div>
-                  <div className="flex items-start justify-between gap-2">
+
+            <div className="relative w-full sm:w-64">
+              <Search className="h-3.5 w-3.5 text-[#9CA3AF] absolute left-3 top-2.5" />
+              <input
+                type="text"
+                value={agentSearch}
+                onChange={(e) => setAgentSearch(e.target.value)}
+                placeholder="Search inbox agents..."
+                className="w-full h-8.5 pl-8 pr-3 rounded-lg border border-[#E5E7EB] bg-white text-xs text-[#111827] placeholder:text-[#9CA3AF]"
+              />
+            </div>
+          </div>
+
+          <div
+            className={
+              viewMode === 'grid'
+                ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4'
+                : 'space-y-3'
+            }
+          >
+            {agentsQuery.isLoading ? (
+              <>
+                <Skeleton className="h-44" />
+                <Skeleton className="h-44" />
+              </>
+            ) : !(agentsQuery.data ?? []).filter((a) =>
+                agentSearch.trim()
+                  ? a.name.toLowerCase().includes(agentSearch.trim().toLowerCase()) ||
+                    (a.description ?? '').toLowerCase().includes(agentSearch.trim().toLowerCase())
+                  : true
+              ).length ? (
+              <div className="col-span-full rounded-2xl border border-dashed border-[#D1D5DB] bg-white px-6 py-20 text-center flex flex-col items-center justify-center">
+                <div className="h-14 w-14 rounded-full bg-[#F3F4F6] flex items-center justify-center text-[#374151] mb-5">
+                  <MessageSquare className="h-6 w-6" />
+                </div>
+                <h2 className="text-lg font-display font-semibold text-[#111827]">
+                  {agentScope === 'archived'
+                    ? 'No archived agents'
+                    : agentSearch.trim()
+                      ? 'No matching inbox agents'
+                      : 'Create your first Inbox Agent'}
+                </h2>
+                <p className="text-xs text-[#6B7280] mt-2 max-w-md leading-relaxed">
+                  {agentScope === 'archived'
+                    ? 'Archived agents appear here and can be restored anytime.'
+                    : 'Automate your email & LinkedIn replies and book qualified meetings on autopilot.'}
+                </p>
+                {agentScope === 'active' && !agentSearch.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => navigate('/app/agents/new')}
+                    className="mt-6 inline-flex items-center gap-2 h-10 px-6 rounded-full bg-[#111827] hover:bg-[#1F2937] text-white text-xs font-medium transition-colors"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Get started
+                  </button>
+                )}
+              </div>
+            ) : (
+              (agentsQuery.data ?? [])
+                .filter((a) =>
+                  agentSearch.trim()
+                    ? a.name.toLowerCase().includes(agentSearch.trim().toLowerCase()) ||
+                      (a.description ?? '').toLowerCase().includes(agentSearch.trim().toLowerCase())
+                    : true
+                )
+                .map((agent) => (
+                  <Card key={agent.id} className="p-5 flex flex-col justify-between gap-4">
                     <div>
-                      <h3 className="text-sm font-semibold text-[#111827]">{agent.name}</h3>
-                      <p className="text-[11px] text-[#6B7280] mt-0.5">
-                        {agent.type.replace(/_/g, ' ')} · v{agent.currentVersion}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <h3 className="text-sm font-semibold text-[#111827] truncate">
+                            {agent.name}
+                          </h3>
+                          <p className="text-[11px] text-[#6B7280] mt-0.5">
+                            {agent.type.replace(/_/g, ' ')} · v{agent.currentVersion}
+                          </p>
+                        </div>
+                        <Badge
+                          variant={
+                            agent.status === 'ACTIVE'
+                              ? 'success'
+                              : agent.status === 'TESTING'
+                                ? 'brand'
+                                : 'neutral'
+                          }
+                        >
+                          {agent.status}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-[#4B5563] mt-3 line-clamp-3 leading-relaxed">
+                        {agent.description || agent.configuration?.systemInstructions}
                       </p>
+                      <div className="flex flex-wrap gap-1.5 mt-3">
+                        <Badge variant="warning">{agent.executionMode.replace(/_/g, ' ')}</Badge>
+                        <Badge variant="neutral">{agent._count.executions} runs</Badge>
+                        <Badge variant="neutral">{agent._count.approvals} approvals</Badge>
+                      </div>
                     </div>
-                    <Badge
-                      variant={
-                        agent.status === 'ACTIVE'
-                          ? 'success'
-                          : agent.status === 'TESTING'
-                            ? 'brand'
-                            : 'neutral'
-                      }
-                    >
-                      {agent.status}
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-[#4B5563] mt-3 line-clamp-3 leading-relaxed">
-                    {agent.configuration?.systemInstructions ?? agent.description}
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 mt-3">
-                    <Badge variant="warning">{agent.executionMode.replace(/_/g, ' ')}</Badge>
-                    <Badge variant="neutral">{agent._count.executions} runs</Badge>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#E5E7EB]">
-                  <div className="flex items-center gap-1.5">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => {
-                        setPlayAgentId(agent.id);
-                        setTab('playground');
-                      }}
-                    >
-                      <Sparkles className="h-3 w-3" /> Test
-                    </Button>
-                    <button
-                      type="button"
-                      onClick={() => setAgentToDelete(agent)}
-                      aria-label={`Delete ${agent.name}`}
-                      title="Delete agent"
-                      className="h-8 w-8 rounded-lg border border-transparent hover:border-red-200 hover:bg-red-50 text-[#9CA3AF] hover:text-red-600 flex items-center justify-center transition-colors"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                  {agent.status === 'ACTIVE' ? (
-                    <Button size="sm" variant="ghost" onClick={() => pauseMutation.mutate(agent.id)}>
-                      <Pause className="h-3 w-3" /> Pause
-                    </Button>
-                  ) : (
-                    <Button size="sm" onClick={() => activateMutation.mutate(agent.id)}>
-                      <Play className="h-3 w-3" /> Activate
-                    </Button>
-                  )}
-                </div>
-              </Card>
-            ))
-          )}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E5E7EB]">
+                      <div className="flex items-center gap-1">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => navigate(`/app/agents/${agent.id}/edit`)}
+                        >
+                          <Pencil className="h-3 w-3" /> Edit
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setPlayAgentId(agent.id);
+                            setTab('playground');
+                          }}
+                        >
+                          <Sparkles className="h-3 w-3" /> Test
+                        </Button>
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/app/inbox?agent=${agent.id}`)}
+                          title="View emails"
+                          aria-label={`View inbox for ${agent.name}`}
+                          className="h-8 w-8 rounded-lg border border-transparent hover:border-[#E5E7EB] hover:bg-[#F3F4F6] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition-colors"
+                        >
+                          <Inbox className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => duplicateAgentMutation.mutate(agent.id)}
+                          title="Duplicate agent"
+                          aria-label={`Duplicate ${agent.name}`}
+                          className="h-8 w-8 rounded-lg border border-transparent hover:border-[#E5E7EB] hover:bg-[#F3F4F6] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition-colors"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => archiveAgentMutation.mutate(agent.id)}
+                          title={agentScope === 'archived' ? 'Restore agent' : 'Archive agent'}
+                          aria-label={agentScope === 'archived' ? `Restore ${agent.name}` : `Archive ${agent.name}`}
+                          className="h-8 w-8 rounded-lg border border-transparent hover:border-[#E5E7EB] hover:bg-[#F3F4F6] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition-colors"
+                        >
+                          <Archive className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAgentToDelete(agent)}
+                          aria-label={`Delete ${agent.name}`}
+                          title="Delete agent"
+                          className="h-8 w-8 rounded-lg border border-transparent hover:border-red-200 hover:bg-red-50 text-[#9CA3AF] hover:text-red-600 flex items-center justify-center transition-colors"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      {agent.status === 'ACTIVE' ? (
+                        <Button size="sm" variant="ghost" onClick={() => pauseMutation.mutate(agent.id)}>
+                          <Pause className="h-3 w-3" /> Pause
+                        </Button>
+                      ) : agent.status !== 'ARCHIVED' ? (
+                        <Button size="sm" onClick={() => activateMutation.mutate(agent.id)}>
+                          <Play className="h-3 w-3" /> Activate
+                        </Button>
+                      ) : null}
+                    </div>
+                  </Card>
+                ))
+            )}
+          </div>
         </div>
       )}
 

@@ -190,12 +190,103 @@ meetingsRouter.post(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const existing = await prisma.meeting.findFirst({
-        where: { id: String(req.params.id), organizationId: req.tenant!.organizationId },
+        where: {
+          id: String(req.params.id),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+        },
       });
       if (!existing) throw new NotFoundError('Meeting');
       const updated = await prisma.meeting.update({
         where: { id: existing.id },
         data: { status: 'CANCELLED' },
+      });
+      res.json({ success: true, data: updated });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+meetingsRouter.post(
+  '/:id/no-show',
+  requirePermission('meetings:write'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const existing = await prisma.meeting.findFirst({
+        where: {
+          id: String(req.params.id),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+        },
+      });
+      if (!existing) throw new NotFoundError('Meeting');
+      const updated = await prisma.meeting.update({
+        where: { id: existing.id },
+        data: { status: 'NO_SHOW' },
+      });
+      await recordActivityEvent({
+        organizationId: existing.organizationId,
+        workspaceId: existing.workspaceId,
+        actorId: req.auth!.userId,
+        leadId: existing.leadId,
+        eventType: 'MEETING_NO_SHOW',
+        title: `Marked meeting no-show: ${existing.title}`,
+      });
+      res.json({ success: true, data: updated });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+meetingsRouter.post(
+  '/:id/reschedule',
+  requirePermission('meetings:write'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const existing = await prisma.meeting.findFirst({
+        where: {
+          id: String(req.params.id),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+        },
+      });
+      if (!existing) throw new NotFoundError('Meeting');
+
+      const input = z
+        .object({
+          startTime: z.string().datetime(),
+          endTime: z.string().datetime(),
+          timezone: z.string().optional(),
+        })
+        .parse(req.body);
+
+      const start = new Date(input.startTime);
+      const end = new Date(input.endTime);
+
+      const overlap = await prisma.meeting.findFirst({
+        where: {
+          id: { not: existing.id },
+          organizationId: existing.organizationId,
+          workspaceId: existing.workspaceId,
+          status: { in: ['PROPOSED', 'CONFIRMED', 'RESCHEDULED'] },
+          startTime: { lt: end },
+          endTime: { gt: start },
+        },
+      });
+      if (overlap) {
+        throw new ConflictError('Requested time slot overlaps with an existing meeting');
+      }
+
+      const updated = await prisma.meeting.update({
+        where: { id: existing.id },
+        data: {
+          startTime: start,
+          endTime: end,
+          ...(input.timezone ? { timezone: input.timezone } : {}),
+          status: 'RESCHEDULED',
+        },
       });
       res.json({ success: true, data: updated });
     } catch (err) {

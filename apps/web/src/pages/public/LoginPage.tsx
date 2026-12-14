@@ -20,7 +20,7 @@ type LoginForm = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const setSession = useAuthStore((s) => s.setSession);
+  const { user, accessToken, setSession } = useAuthStore();
   const pushToast = useToastStore((s) => s.push);
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -40,7 +40,7 @@ export function LoginPage() {
       }>('/auth/login', values);
       setSession(data);
       pushToast({ title: 'Welcome back', description: `Signed in as ${data.user.fullName}`, variant: 'success' });
-      navigate('/app');
+      navigate(data.user.isPlatformAdmin ? '/admin' : '/app');
     } catch (err) {
       setServerError(err instanceof ApiClientError ? err.message : 'Unable to sign in');
     }
@@ -55,6 +55,29 @@ export function LoginPage() {
         </div>
 
         <Card className="p-6">
+          {user && accessToken && (
+            <div className="mb-4 p-3 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] text-xs space-y-2">
+              <p className="text-[#065F46] font-medium">
+                Currently signed in as <strong>{user.email}</strong>
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {user.isPlatformAdmin && (
+                  <Link
+                    to="/admin"
+                    className="px-3 py-1.5 rounded-md bg-[#111827] text-white font-semibold"
+                  >
+                    Open Admin Dashboard (/admin)
+                  </Link>
+                )}
+                <Link
+                  to="/app"
+                  className="px-3 py-1.5 rounded-md border border-[#A7F3D0] bg-white text-[#065F46] font-semibold"
+                >
+                  Open User Dashboard (/app)
+                </Link>
+              </div>
+            </div>
+          )}
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             {serverError && (
               <div className="p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C]">

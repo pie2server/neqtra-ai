@@ -1,7 +1,10 @@
 import crypto from 'node:crypto';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { fetchTransportForTests, setOutboundTransportForTests } from '@neqtra/integrations';
 import { prisma } from '@neqtra/database';
+import { encryptSecret } from '@neqtra/shared';
+import { env } from './config/env.js';
 import { createApp } from './app.js';
 
 const app = createApp();
@@ -22,6 +25,8 @@ describe('Stage 2 — Core Sales Platform: Inbox, CRM, Pipeline, Team, Activity 
   let targetStageId = '';
 
   beforeAll(async () => {
+    // Provider HTTP goes through the outbound boundary (node:http); route it via the mocked global fetch.
+    setOutboundTransportForTests(fetchTransportForTests);
     const emailA = `stage2-a-${runId}@neqtra-test.com`;
     const emailB = `stage2-b-${runId}@neqtra-test.com`;
     createdEmails.push(emailA, emailB);
@@ -220,7 +225,7 @@ describe('Stage 2 — Core Sales Platform: Inbox, CRM, Pipeline, Team, Activity 
     });
     expect(dupInbound.status).toBe(409);
 
-    // Connect an email integration in DB, then outbound send succeeds with idempotency
+    // Connect a Gmail integration with real encrypted OAuth token + controlled Gmail API response
     await prisma.integration.create({
       data: {
         organizationId: orgA,
@@ -228,30 +233,51 @@ describe('Stage 2 — Core Sales Platform: Inbox, CRM, Pipeline, Team, Activity 
         provider: 'GMAIL',
         displayName: 'Test Gmail Account',
         status: 'CONNECTED',
+        oauthTokens: {
+          create: {
+            organizationId: orgA,
+            encryptedAccessToken: encryptSecret('test-stage2-gmail-token', env.ENCRYPTION_KEY),
+            expiresAt: new Date(Date.now() + 3600_000),
+          },
+        },
       },
     });
 
     const idemKey = `idem-${runId}-1`;
-    const sent1 = await authA(
-      request(app).post(`/api/v1/conversations/${conversationAId}/messages`)
-    ).send({
-      bodyText: 'Here is our calendar link for tomorrow.',
-      direction: 'OUTBOUND',
-      idempotencyKey: idemKey,
-    });
-    expect(sent1.status).toBe(201);
-    expect(sent1.body.data.deliveryStatus).toBe('SENT');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ id: `gmail_sent_${runId}`, threadId: 'thr_stage2' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+    let sent1;
+    let sent2;
+    try {
+      sent1 = await authA(
+        request(app).post(`/api/v1/conversations/${conversationAId}/messages`)
+      ).send({
+        bodyText: 'Here is our calendar link for tomorrow.',
+        direction: 'OUTBOUND',
+        idempotencyKey: idemKey,
+      });
+      expect(sent1.status).toBe(201);
+      expect(sent1.body.data.deliveryStatus).toBe('SENT');
+      expect(sent1.body.data.externalMessageId).toBe(`gmail_sent_${runId}`);
 
-    // Idempotent retry returns same message without duplicating
-    const sent2 = await authA(
-      request(app).post(`/api/v1/conversations/${conversationAId}/messages`)
-    ).send({
-      bodyText: 'Here is our calendar link for tomorrow.',
-      direction: 'OUTBOUND',
-      idempotencyKey: idemKey,
-    });
-    expect(sent2.status).toBe(200);
-    expect(sent2.body.data.id).toBe(sent1.body.data.id);
+      // Idempotent retry returns same message without duplicating or calling Gmail again
+      sent2 = await authA(
+        request(app).post(`/api/v1/conversations/${conversationAId}/messages`)
+      ).send({
+        bodyText: 'Here is our calendar link for tomorrow.',
+        direction: 'OUTBOUND',
+        idempotencyKey: idemKey,
+      });
+      expect(sent2.status).toBe(200);
+      expect(sent2.body.data.id).toBe(sent1.body.data.id);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      fetchSpy.mockRestore();
+    }
 
     // Add internal note & update status
     const noteRes = await authA(

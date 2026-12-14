@@ -7,6 +7,7 @@ import swaggerUi from 'swagger-ui-express';
 import { prisma } from '@neqtra/database';
 import { env } from './config/env.js';
 import { openApiSpec } from './lib/openapi.js';
+import { getRedisHealth } from './lib/redis.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { organizationsRouter } from './modules/organizations/organizations.routes.js';
@@ -29,6 +30,9 @@ import { billingRouter } from './modules/billing/billing.routes.js';
 import { reportsRouter } from './modules/reports/reports.routes.js';
 import { apiKeysRouter } from './modules/apikeys/apikeys.routes.js';
 import { adminRouter } from './modules/admin/admin.routes.js';
+import { externalRouter } from './modules/external/external.routes.js';
+import { mcpRouter } from './modules/mcp/mcp.routes.js';
+import { publicExperienceRouter } from './modules/studio/public-experience.routes.js';
 import { eventsRouter } from './lib/realtime.js';
 
 export function createApp() {
@@ -51,7 +55,14 @@ export function createApp() {
     })
   );
 
-  app.use(express.json({ limit: '2mb' }));
+  app.use(
+    express.json({
+      limit: '2mb',
+      verify: (req, _res, buf) => {
+        (req as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buf);
+      },
+    })
+  );
   app.use(cookieParser());
 
   if (env.NODE_ENV !== 'test') {
@@ -62,6 +73,7 @@ export function createApp() {
         max: 60,
         standardHeaders: true,
         legacyHeaders: false,
+        skip: (req) => req.method === 'GET' && (req.path === '/me' || req.path === '/runtime'),
       })
     );
   }
@@ -74,12 +86,14 @@ export function createApp() {
   app.get('/api/v1/health', async (_req, res) => {
     try {
       await prisma.$queryRaw`SELECT 1`;
+      const redis = await getRedisHealth();
       res.json({
         success: true,
         data: {
           status: 'healthy',
           service: 'neqtra-api',
           database: 'connected',
+          redis,
           timestamp: new Date().toISOString(),
         },
       });
@@ -93,6 +107,9 @@ export function createApp() {
       });
     }
   });
+
+  // Public marketing & pricing configuration
+  app.use('/api/v1/public', publicExperienceRouter);
 
   // Versioned API routes
   app.use('/api/v1/auth', authRouter);
@@ -117,6 +134,8 @@ export function createApp() {
   app.use('/api/v1/api-keys', apiKeysRouter);
   app.use('/api/v1/admin', adminRouter);
   app.use('/api/v1/events', eventsRouter);
+  app.use('/api/external/v1', externalRouter);
+  app.use('/api/mcp', mcpRouter);
 
   // 404 handler
   app.use((_req, res) => {

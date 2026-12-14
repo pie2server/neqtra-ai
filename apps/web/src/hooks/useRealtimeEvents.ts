@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '../store/auth';
+import { buildRealtimeStreamUrl, recoverRealtimeStream } from '../lib/realtime-auth';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? '/api/v1';
 
@@ -15,13 +16,7 @@ export function useRealtimeEvents() {
   useEffect(() => {
     if (!accessToken || !activeOrgId) return;
 
-    const params = new URLSearchParams({
-      token: accessToken,
-      organizationId: activeOrgId,
-      ...(activeWorkspaceId ? { workspaceId: activeWorkspaceId } : {}),
-    });
-
-    const source = new EventSource(`${API_BASE}/events/stream?${params.toString()}`);
+    const source = new EventSource(buildRealtimeStreamUrl(API_BASE, accessToken, activeOrgId, activeWorkspaceId));
 
     const invalidate = (keys: string[]) => {
       for (const key of keys) {
@@ -45,6 +40,20 @@ export function useRealtimeEvents() {
     for (const [eventName, fn] of handlers) {
       source.addEventListener(eventName, fn);
     }
+
+    // Server closes the stream at token expiry or on lost authorization. On expiry the token is
+    // refreshed and the new token re-runs this effect (reconnect); revoked access stays closed,
+    // and a failed refresh clears the session (no token => no stream).
+    source.addEventListener('unauthorized', (e) => {
+      source.close();
+      let reason: string | undefined;
+      try {
+        reason = (JSON.parse((e as MessageEvent).data || '{}') as { reason?: string }).reason;
+      } catch {
+        reason = undefined;
+      }
+      void recoverRealtimeStream(reason, accessToken);
+    });
 
     return () => {
       source.close();

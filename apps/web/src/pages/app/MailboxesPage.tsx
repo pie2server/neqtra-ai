@@ -160,15 +160,31 @@ export function MailboxesPage() {
     }
   };
 
+  const outboundSet = new Set([
+    ...OUTBOUND_PROVIDERS,
+    'smartlead',
+    'instantly',
+    'email_bison',
+    'emailbison',
+    'plusvibe',
+    'lemlist',
+  ]);
+  const linkedinSet = new Set([
+    ...LINKEDIN_PROVIDERS,
+    'heyreach',
+    'expandi',
+    'aimfox',
+    'getsales',
+  ]);
   const allConnections = integrationsQuery.data ?? [];
   const directConnections = allConnections.filter((c) =>
     DIRECT_PROVIDERS.includes((c.provider ?? '').toLowerCase())
   );
   const outboundConnections = allConnections.filter((c) =>
-    OUTBOUND_PROVIDERS.includes((c.provider ?? '').toLowerCase())
+    outboundSet.has((c.provider ?? '').toLowerCase())
   );
   const linkedinConnections = allConnections.filter((c) =>
-    LINKEDIN_PROVIDERS.includes((c.provider ?? '').toLowerCase())
+    linkedinSet.has((c.provider ?? '').toLowerCase())
   );
 
   const googleClientId =

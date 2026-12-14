@@ -398,6 +398,65 @@ export function ProviderIcon({ provider, size = 18, className = '', ...props }: 
     );
   }
 
+  // LinkedIn outreach tools (HeyReach, Expandi, Aimfox, GetSales)
+  if (key.includes('heyreach') || key.includes('expandi') || key.includes('aimfox') || key.includes('getsales')) {
+    const bg = key.includes('heyreach')
+      ? '#4F46E5'
+      : key.includes('expandi')
+        ? '#0284C7'
+        : key.includes('aimfox')
+          ? '#EA580C'
+          : '#0D9488';
+    const letter = key.includes('heyreach')
+      ? 'H'
+      : key.includes('expandi')
+        ? 'E'
+        : key.includes('aimfox')
+          ? 'A'
+          : 'G';
+    return (
+      <svg {...common}>
+        <rect x="2" y="2" width="20" height="20" rx="6" fill={bg} />
+        <text x="12" y="15.5" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="700" fontFamily="system-ui, sans-serif">
+          {letter}
+        </text>
+      </svg>
+    );
+  }
+
+  // Close, Attio, GoHighLevel CRMs
+  if (key.includes('close') || key.includes('attio') || key.includes('gohighlevel') || key === 'ghl') {
+    const bg = key.includes('close') ? '#1D4ED8' : key.includes('attio') ? '#141414' : '#16A34A';
+    const label = key.includes('close') ? 'C' : key.includes('attio') ? 'A' : 'G';
+    return (
+      <svg {...common}>
+        <rect x="2" y="2" width="20" height="20" rx="6" fill={bg} />
+        <text x="12" y="15.5" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="700" fontFamily="system-ui, sans-serif">
+          {label}
+        </text>
+      </svg>
+    );
+  }
+
+  // Firecrawl, Airscale, Enrichment (Prospeo, Apollo, FullEnrich)
+  if (key.includes('firecrawl')) {
+    return (
+      <svg {...common}>
+        <rect x="2" y="2" width="20" height="20" rx="6" fill="#F97316" />
+        <path d="M12 5.5C12 5.5 16.5 9.2 16.5 13C16.5 15.5 14.5 17.5 12 17.5C9.5 17.5 7.5 15.5 7.5 13C7.5 11 8.8 9.2 10.2 8.2C10.2 9.8 11.2 10.6 12 10.6C12.8 10.6 13.4 9.6 13.1 8.1C12.9 7.1 12 5.5 12 5.5Z" fill="#FFFFFF" />
+      </svg>
+    );
+  }
+
+  if (key.includes('airscale') || key.includes('prospeo') || key.includes('apollo') || key.includes('enrich')) {
+    return (
+      <svg {...common}>
+        <rect x="2" y="2" width="20" height="20" rx="6" fill="#17823E" />
+        <path d="M7 15L11.5 9L14.5 12.5L17 9.5" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+
   // Outbound / plug orange
   if (key === 'outbound' || key.includes('smtp') || key.includes('imap')) {
     return (

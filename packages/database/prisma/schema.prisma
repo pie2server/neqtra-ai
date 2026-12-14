@@ -80,18 +80,29 @@ enum IntegrationProvider {
   INSTANTLY
   SMARTLEAD
   LEMLIST
+  EMAIL_BISON
+  PLUSVIBE
   LINKEDIN_PARTNER
+  HEYREACH
+  EXPANDI
+  AIMFOX
+  GETSALES
   SLACK
   WHATSAPP_BUSINESS
   HUBSPOT
   SALESFORCE
   PIPEDRIVE
+  GOHIGHLEVEL
+  CLOSE
+  ATTIO
   GOOGLE_SHEETS
   CAL_COM
   CALENDLY
   GOOGLE_CALENDAR
   MICROSOFT_CALENDAR
   N8N
+  FIRECRAWL
+  AIRSCALE
   WEBHOOK
 }
 
@@ -237,45 +248,60 @@ model User {
   email           String    @unique
   passwordHash    String
   fullName        String
-  avatarUrl       String?
-  isPlatformAdmin Boolean   @default(false)
-  emailVerified   Boolean   @default(false)
-  lastLoginAt     DateTime?
-  deletedAt       DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  avatarUrl        String?
+  isPlatformAdmin  Boolean   @default(false)
+  adminPermissions  String[]  @default([])
+  sessionsRevokedAt DateTime?
+  emailVerified    Boolean   @default(false)
+  lastLoginAt      DateTime?
+  deletedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
-  memberships           OrganizationMember[]
-  refreshTokens         RefreshToken[]
-  assignedLeads         Lead[]                @relation("LeadOwner")
-  assignedConversations Conversation[]        @relation("ConversationAssignee")
-  sentMessages          Message[]             @relation("MessageSenderUser")
-  reviewedApprovals     ApprovalRequest[]     @relation("ApprovalReviewer")
-  notifications         Notification[]
-  activityLogs          ActivityLog[]
-  auditLogs             AuditLog[]
-  internalNotes         InternalNote[]
-  activityEvents        ActivityEvent[]
-  sentInvitations       TeamInvitation[]      @relation("InvitationSender")
-  conversationAssigns   ConversationAssignment[] @relation("AssignmentTarget")
-  assignedOthers        ConversationAssignment[] @relation("AssignmentActor")
+  memberships             OrganizationMember[]
+  refreshTokens           RefreshToken[]
+  assignedLeads           Lead[]                  @relation("LeadOwner")
+  assignedConversations   Conversation[]          @relation("ConversationAssignee")
+  sentMessages            Message[]               @relation("MessageSenderUser")
+  reviewedApprovals       ApprovalRequest[]       @relation("ApprovalReviewer")
+  notifications           Notification[]
+  activityLogs            ActivityLog[]
+  auditLogs               AuditLog[]
+  internalNotes           InternalNote[]
+  activityEvents          ActivityEvent[]
+  sentInvitations         TeamInvitation[]        @relation("InvitationSender")
+  conversationAssigns     ConversationAssignment[] @relation("AssignmentTarget")
+  assignedOthers          ConversationAssignment[] @relation("AssignmentActor")
+  adminNotesAuthored      TenantAdminNote[]
+  impersonationsInitiated ImpersonationSession[]  @relation("ImpersonationAdmin")
+  impersonationsReceived  ImpersonationSession[]  @relation("ImpersonationTarget")
+  supportTicketsAssigned  SupportTicket[]         @relation("SupportAssignee")
+  creditAdjustmentsMade     AdminCreditAdjustment[]
+  createdApiKeys            APIKey[]                  @relation("APIKeyCreator")
+  experienceVersionsCreated ExperienceConfigVersion[] @relation("ExperienceAuthor")
+  experienceVersionsPub     ExperienceConfigVersion[] @relation("ExperiencePublisher")
+  mediaAssetsCreated        ExperienceMediaAsset[]    @relation("MediaAssetCreator")
+  announcementsCreated      PlatformAnnouncement[]    @relation("AnnouncementCreator")
 
   @@index([email])
 }
 
 model RefreshToken {
-  id        String    @id @default(uuid()) @db.Uuid
-  userId    String    @db.Uuid
-  tokenHash String    @unique
-  userAgent String?
-  ipAddress String?
-  expiresAt DateTime
-  revokedAt DateTime?
-  createdAt DateTime  @default(now())
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  tokenHash    String    @unique
+  familyId     String?   @db.Uuid
+  replacedById String?   @db.Uuid
+  userAgent    String?
+  ipAddress    String?
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  createdAt    DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([familyId])
   @@index([expiresAt])
 }
 
@@ -301,9 +327,16 @@ model Organization {
   auditLogs       AuditLog[]
   activityLogs    ActivityLog[]
   notifications   Notification[]
-  webhookEvents   WebhookEvent[]
-  featureFlags    FeatureFlag[]
-  teamInvitations TeamInvitation[]
+  webhookEvents         WebhookEvent[]
+  featureFlags          FeatureFlag[]
+  teamInvitations       TeamInvitation[]
+  adminNotes            TenantAdminNote[]
+  supportTickets        SupportTicket[]
+  impersonationSessions  ImpersonationSession[]
+  creditAdjustments      AdminCreditAdjustment[]
+  experienceVersions     ExperienceConfigVersion[]
+  experiencePointers     ExperienceActivePointer[]
+  platformAnnouncements  PlatformAnnouncement[]
 
   @@index([slug])
   @@index([status])
@@ -421,7 +454,8 @@ model Plan {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
-  subscriptions Subscription[]
+  subscriptions      Subscription[]
+  experienceVersions ExperienceConfigVersion[]
 }
 
 model Subscription {
@@ -800,6 +834,8 @@ model AIUsageRecord {
   actualCostUsd    Float?
   estimatedCostUsd Float          @default(0)
   latencyMs        Int            @default(0)
+  creditsDeducted  Int            @default(1)
+  idempotencyKey   String?        @unique
   success          Boolean        @default(true)
   errorMessage     String?
   createdAt        DateTime       @default(now())
@@ -934,9 +970,12 @@ model Integration {
   workspaceId    String              @db.Uuid
   provider       IntegrationProvider
   displayName    String
-  status         ConnectionStatus    @default(AWAITING_CREDENTIALS)
-  settings       Json?
-  lastTestedAt   DateTime?
+  status                 ConnectionStatus    @default(AWAITING_CREDENTIALS)
+  settings               Json?
+  encryptedWebhookSecret String?
+  webhookSecretVersion   Int                 @default(1)
+  webhookSecretRotatedAt DateTime?
+  lastTestedAt           DateTime?
   lastSyncedAt   DateTime?
   lastError      String?
   createdAt      DateTime            @default(now())
@@ -1983,32 +2022,37 @@ model WebhookEvent {
 }
 
 model APIKey {
-  id             String    @id @default(uuid()) @db.Uuid
-  organizationId String    @db.Uuid
-  workspaceId    String?   @db.Uuid
-  name           String
-  keyPrefix      String
-  keyHash        String    @unique
-  scopes         String[]  @default([])
-  lastUsedAt     DateTime?
-  expiresAt      DateTime?
-  revokedAt      DateTime?
-  createdAt      DateTime  @default(now())
+  id              String    @id @default(uuid()) @db.Uuid
+  organizationId  String    @db.Uuid
+  workspaceId     String?   @db.Uuid
+  createdByUserId String?   @db.Uuid
+  name            String
+  keyPrefix       String
+  keyHash         String    @unique
+  scopes          String[]  @default([])
+  lastUsedAt      DateTime?
+  expiresAt       DateTime?
+  revokedAt       DateTime?
+  createdAt       DateTime  @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   workspace    Workspace?   @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  createdBy    User?        @relation("APIKeyCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
 
   @@index([organizationId])
+  @@index([organizationId, createdByUserId])
 }
 
 model FeatureFlag {
-  id             String   @id @default(uuid()) @db.Uuid
-  organizationId String?  @db.Uuid
-  key            String
-  enabled        Boolean  @default(false)
-  description    String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String?  @db.Uuid
+  key              String
+  enabled          Boolean  @default(false)
+  description      String?
+  rolloutPercent   Int      @default(100)
+  allowedPlanCodes String[] @default([])
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
@@ -2038,6 +2082,7 @@ model BillingWebhookEvent {
   id              String          @id @default(uuid()) @db.Uuid
   provider        BillingProvider
   externalEventId String          @unique
+  payloadHash     String?
   eventType       String
   verified        Boolean         @default(false)
   payload         Json
@@ -2045,6 +2090,7 @@ model BillingWebhookEvent {
   error           String?
   createdAt       DateTime        @default(now())
 
+  @@unique([provider, payloadHash])
   @@index([provider, createdAt])
 }
 
@@ -2075,4 +2121,196 @@ model ReportExecution {
   report SavedReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
 
   @@index([reportId, createdAt])
+}
+
+// ============================================================================
+// SUPER ADMIN OPERATIONS, SUPPORT, SETTINGS & IMPERSONATION
+// ============================================================================
+
+model TenantAdminNote {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  authorId       String   @db.Uuid
+  content        String
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  author         User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+}
+
+model PlatformSetting {
+  id           String   @id @default(uuid()) @db.Uuid
+  key          String   @unique
+  value        Json
+  description  String?
+  isPublicSafe Boolean  @default(false)
+  updatedById  String?  @db.Uuid
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model SupportTicket {
+  id              String    @id @default(uuid()) @db.Uuid
+  organizationId  String    @db.Uuid
+  workspaceId     String?   @db.Uuid
+  subject         String
+  description     String
+  severity        String    @default("MEDIUM")
+  status          String    @default("OPEN")
+  assignedAdminId String?   @db.Uuid
+  internalNotes   String?
+  resolutionNotes String?
+  resolvedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  organization  Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  assignedAdmin User?        @relation("SupportAssignee", fields: [assignedAdminId], references: [id], onDelete: SetNull)
+
+  @@index([status, severity])
+  @@index([organizationId, createdAt])
+}
+
+model ImpersonationSession {
+  id             String    @id @default(uuid()) @db.Uuid
+  adminUserId    String    @db.Uuid
+  targetUserId   String    @db.Uuid
+  organizationId String    @db.Uuid
+  reason         String
+  tokenHash      String    @unique
+  expiresAt      DateTime
+  endedAt        DateTime?
+  createdAt      DateTime  @default(now())
+
+  adminUser    User         @relation("ImpersonationAdmin", fields: [adminUserId], references: [id], onDelete: Cascade)
+  targetUser   User         @relation("ImpersonationTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([adminUserId, createdAt])
+  @@index([organizationId, expiresAt])
+}
+
+model AdminCreditAdjustment {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  adminUserId    String   @db.Uuid
+  idempotencyKey String   @unique
+  deltaCredits   Int
+  balanceBefore  Int
+  balanceAfter   Int
+  reason         String
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  adminUser    User         @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+}
+
+enum ExperienceScopeType {
+  GLOBAL
+  PLAN
+  ORGANIZATION
+}
+
+enum ExperienceDomain {
+  BRAND_TOKENS
+  WEBSITE_NAV
+  WEBSITE_PAGE
+  APP_EXPERIENCE
+  COMPONENT_TEMPLATE
+}
+
+enum ExperienceVersionStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model ExperienceConfigVersion {
+  id             String                  @id @default(uuid()) @db.Uuid
+  scopeType      ExperienceScopeType     @default(GLOBAL)
+  organizationId String?                 @db.Uuid
+  planId         String?                 @db.Uuid
+  domain         ExperienceDomain
+  slugOrKey      String
+  version        Int
+  status         ExperienceVersionStatus @default(DRAFT)
+  schemaVersion  Int                     @default(1)
+  configJson     Json
+  checksum       String
+  releaseNotes   String?
+  createdById    String                  @db.Uuid
+  publishedById  String?                 @db.Uuid
+  publishedAt    DateTime?
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  organization  Organization?            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  plan          Plan?                    @relation(fields: [planId], references: [id], onDelete: Cascade)
+  createdBy     User                     @relation("ExperienceAuthor", fields: [createdById], references: [id])
+  publishedBy   User?                    @relation("ExperiencePublisher", fields: [publishedById], references: [id])
+  activePointer ExperienceActivePointer?
+
+  @@unique([scopeType, organizationId, planId, domain, slugOrKey, version])
+  @@index([domain, slugOrKey, status])
+  @@index([organizationId, status])
+}
+
+model ExperienceActivePointer {
+  id              String              @id @default(uuid()) @db.Uuid
+  scopeKey        String              @unique
+  scopeType       ExperienceScopeType
+  organizationId  String?             @db.Uuid
+  planId          String?             @db.Uuid
+  domain          ExperienceDomain
+  slugOrKey       String
+  activeVersionId String              @unique @db.Uuid
+  updatedAt       DateTime            @updatedAt
+
+  activeVersion ExperienceConfigVersion @relation(fields: [activeVersionId], references: [id])
+  organization  Organization?           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, domain])
+}
+
+model ExperienceMediaAsset {
+  id          String   @id @default(uuid()) @db.Uuid
+  storageKey  String   @unique
+  publicUrl   String
+  filename    String
+  mimeType    String
+  sizeBytes   Int
+  altText     String   @default("")
+  createdById String   @db.Uuid
+  createdAt   DateTime @default(now())
+
+  createdBy User @relation("MediaAssetCreator", fields: [createdById], references: [id])
+}
+
+model PlatformAnnouncement {
+  id             String              @id @default(uuid()) @db.Uuid
+  scopeType      ExperienceScopeType @default(GLOBAL)
+  organizationId String?             @db.Uuid
+  planCode       String?
+  title          String
+  message        String
+  variant        String              @default("info")
+  ctaLabel       String?
+  ctaPath        String?
+  dismissible    Boolean             @default(true)
+  isActive       Boolean             @default(true)
+  startsAt       DateTime?
+  endsAt         DateTime?
+  createdById    String              @db.Uuid
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User          @relation("AnnouncementCreator", fields: [createdById], references: [id])
+
+  @@index([scopeType, isActive])
+  @@index([organizationId, isActive])
 }

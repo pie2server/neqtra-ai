@@ -54,7 +54,10 @@ describe('Stage 1 — Foundation: Auth, RBAC, Encryption & Cross-Tenant Isolatio
     expect(encrypted).not.toContain('ya29.secret-oauth-token');
     expect(decryptSecret(encrypted, key)).toBe(secret);
 
-    const tampered = `${encrypted.slice(0, -2)}ff`;
+    // Flip one bit of the last byte; overwriting with a fixed value is a no-op 1 time in 256.
+    const last = encrypted.slice(-2);
+    const flipped = (parseInt(last, 16) ^ 0x01).toString(16).padStart(2, '0');
+    const tampered = `${encrypted.slice(0, -2)}${flipped}`;
     expect(() => decryptSecret(tampered, key)).toThrow();
   });
 

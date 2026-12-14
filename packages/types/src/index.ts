@@ -139,15 +139,82 @@ export const ROLE_PERMISSIONS: Record<OrganizationRole, Permission[]> = {
   ],
 };
 
-export function hasPermission(
-  role: OrganizationRole | string,
-  permission: Permission,
-  isPlatformAdmin = false
-): boolean {
-  if (isPlatformAdmin) return true;
+// Tenant permissions come only from an org membership role. Platform admins get no implicit
+// tenant rights; they use the /admin control plane or an audited impersonation session.
+export function hasPermission(role: OrganizationRole | string, permission: Permission): boolean {
   if (permission === 'platform:admin') return false;
   const perms = ROLE_PERMISSIONS[role as OrganizationRole];
   return Array.isArray(perms) && perms.includes(permission);
+}
+
+export type AdminPermission =
+  | 'admin:*'
+  | 'admin:overview:read'
+  | 'admin:orgs:read'
+  | 'admin:orgs:manage'
+  | 'admin:users:read'
+  | 'admin:users:manage'
+  | 'admin:workspaces:read'
+  | 'admin:workspaces:manage'
+  | 'admin:billing:read'
+  | 'admin:billing:manage'
+  | 'admin:ai:read'
+  | 'admin:ai:manage'
+  | 'admin:operations:read'
+  | 'admin:operations:manage'
+  | 'admin:integrations:read'
+  | 'admin:integrations:manage'
+  | 'admin:security:read'
+  | 'admin:security:manage'
+  | 'admin:support:read'
+  | 'admin:support:manage'
+  | 'admin:impersonate'
+  | 'admin:settings:manage'
+  | 'admin:studio:read'
+  | 'admin:studio:write'
+  | 'admin:studio:publish'
+  | 'admin:media:manage';
+
+export const ALL_ADMIN_PERMISSIONS: AdminPermission[] = [
+  'admin:overview:read',
+  'admin:orgs:read',
+  'admin:orgs:manage',
+  'admin:users:read',
+  'admin:users:manage',
+  'admin:workspaces:read',
+  'admin:workspaces:manage',
+  'admin:billing:read',
+  'admin:billing:manage',
+  'admin:ai:read',
+  'admin:ai:manage',
+  'admin:operations:read',
+  'admin:operations:manage',
+  'admin:integrations:read',
+  'admin:integrations:manage',
+  'admin:security:read',
+  'admin:security:manage',
+  'admin:support:read',
+  'admin:support:manage',
+  'admin:impersonate',
+  'admin:settings:manage',
+  'admin:studio:read',
+  'admin:studio:write',
+  'admin:studio:publish',
+  'admin:media:manage',
+];
+
+export function hasAdminPermission(
+  isPlatformAdmin: boolean,
+  adminPermissions: string[] | undefined,
+  required: AdminPermission
+): boolean {
+  if (!isPlatformAdmin) return false;
+  if (!adminPermissions || adminPermissions.length === 0) return false;
+  if (adminPermissions.includes('*') || adminPermissions.includes('admin:*')) return true;
+  if (adminPermissions.includes(required)) return true;
+  const parts = required.split(':');
+  if (parts.length >= 2 && adminPermissions.includes(`${parts[0]}:${parts[1]}:*`)) return true;
+  return false;
 }
 
 export interface ApiResponse<T> {
@@ -170,12 +237,25 @@ export interface ApiErrorResponse {
   };
 }
 
+export interface AuthImpersonationDTO {
+  sessionId: string;
+  adminUserId: string;
+  targetUserId: string;
+  targetEmail: string;
+  organizationId: string;
+  organizationName: string;
+  reason: string;
+  expiresAt: string;
+}
+
 export interface AuthUserDTO {
   id: string;
   email: string;
   fullName: string;
   avatarUrl: string | null;
   isPlatformAdmin: boolean;
+  adminPermissions?: string[];
+  impersonation?: AuthImpersonationDTO | null;
   organizations: Array<{
     id: string;
     name: string;
@@ -202,6 +282,42 @@ export interface DashboardMetricsDTO {
   meetingsBooked: number;
   conversionRate: number;
   activeAgents: number;
+  positiveRate?: number;
+  intentBreakdown?: {
+    positive: {
+      meetingRequest: number;
+      interested: number;
+      infoRequest: number;
+      referral: number;
+    };
+    other: {
+      followUp: number;
+      uncategorized: number;
+    };
+    negative: {
+      notInterested: number;
+      unsubscribe: number;
+      doNotContact: number;
+    };
+  };
+  receivedBreakdown?: {
+    humanReplies: number;
+    automatedReplies: number;
+  };
+  sentBreakdown?: {
+    sent: number;
+    pending: number;
+    failed: number;
+  };
+  agentsSummary?: Array<{
+    id: string;
+    name: string;
+    status: string;
+    type: string;
+    executionMode: string;
+    executionsCount: number;
+    approvalsCount: number;
+  }>;
   channelBreakdown: Array<{ channel: string; conversations: number; positiveRate: number }>;
   dailyActivity: Array<{ date: string; leads: number; aiReplies: number; meetings: number }>;
   recentConversations: Array<{
@@ -216,3 +332,5 @@ export interface DashboardMetricsDTO {
     unreadCount: number;
   }>;
 }
+
+export * from './experience.js';

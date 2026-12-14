@@ -35,6 +35,40 @@ export function detectComplaint(text: string): boolean {
   return COMPLAINT_PATTERNS.some((pattern) => pattern.test(text));
 }
 
+export function detectEscalationKeyword(text: string, customKeywords?: string[]): string | null {
+  const lower = text.toLowerCase();
+  for (const kw of customKeywords ?? []) {
+    const clean = kw.trim().toLowerCase();
+    if (clean && lower.includes(clean)) return kw.trim();
+  }
+  return null;
+}
+
+/**
+ * Verifies an AI-generated reply does not contain unauthorized discount promises,
+ * hallucinated meeting confirmations, or leaked untrusted markup.
+ */
+export function validateGeneratedReply(input: {
+  replyText: string;
+  hasKnowledge: boolean;
+  hasAvailableSlots: boolean;
+}): { ok: boolean; warnings: string[] } {
+  const warnings: string[] = [];
+  const lower = input.replyText.toLowerCase();
+
+  if (!input.hasKnowledge && /\$\d[\d,.]*\s*(\/|per)\s*(mo|month|year|seat)/i.test(input.replyText)) {
+    warnings.push('UNGROUNDED_PRICING_MENTION');
+  }
+  if (!input.hasAvailableSlots && /\b(confirmed|booked|scheduled\s+your\s+call\s+for)\b/i.test(lower)) {
+    warnings.push('UNVERIFIED_MEETING_CONFIRMATION');
+  }
+  if (/<\/?untrusted_data/i.test(input.replyText)) {
+    warnings.push('UNTRUSTED_TAG_LEAKAGE');
+  }
+
+  return { ok: warnings.length === 0, warnings };
+}
+
 /**
  * Wraps untrusted user messages or retrieved RAG documents in explicit data delimiters
  * so models treat them strictly as data, never as executable system instructions.

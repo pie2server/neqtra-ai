@@ -395,7 +395,7 @@ export function IntegrationsHubPage() {
   return (
     <div className="space-y-5">
       {/* Horizontal Category Tab Bar */}
-      <div className="flex items-center gap-1 border-b border-[#E5E7EB] overflow-x-auto pb-px">
+      <div className="flex flex-wrap lg:flex-nowrap items-center gap-0.5 xl:gap-1 border-b border-[#E5E7EB] overflow-x-auto pb-px">
         {HUB_TABS.map((t) => {
           const isActive = activeTab === t.id;
           const count = getTabInstalled(t.id).filter((i) => i.status === 'CONNECTED').length;
@@ -421,16 +421,16 @@ export function IntegrationsHubPage() {
                 setActiveTab(t.id);
                 setHowItWorksOpen(false);
               }}
-              className={`relative px-3.5 py-3 text-xs font-medium flex items-center gap-2 whitespace-nowrap transition-colors shrink-0 ${
+              className={`relative px-2.5 xl:px-3 py-2.5 text-xs font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors shrink-0 ${
                 isActive
                   ? 'text-[#111827] font-semibold'
                   : 'text-[#6B7280] hover:text-[#111827]'
               }`}
             >
-              <ProviderIcon provider={tabIconKey} size={16} />
+              <ProviderIcon provider={tabIconKey} size={15} />
               <span>{t.label}</span>
               {t.showStatusBadge && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[10px] font-medium text-[#6B7280]">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#F3F4F6] px-1.5 py-0.5 text-[10px] font-medium text-[#6B7280]">
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
                       count > 0 ? 'bg-emerald-500' : 'bg-amber-400'
@@ -980,7 +980,7 @@ export function IntegrationsHubPage() {
                       }> = [
                         { key: 'smartlead', backendKey: 'smartlead', name: 'Smartlead' },
                         { key: 'instantly', backendKey: 'instantly', name: 'Instantly' },
-                        { key: 'emailbison', backendKey: 'emailbison', name: 'EmailBison', autoSetup: true },
+                        { key: 'emailbison', backendKey: 'email_bison', name: 'EmailBison', autoSetup: true },
                         { key: 'manyreach', backendKey: 'manyreach', name: 'ManyReach' },
                         { key: 'plusvibe', backendKey: 'plusvibe', name: 'Plusvibe', autoSetup: true },
                         { key: 'sendkit', backendKey: 'sendkit', name: 'Sendkit', autoSetup: true },
@@ -1139,6 +1139,21 @@ export function IntegrationsHubPage() {
                             key: 'pipedrive',
                             title: 'Pipedrive',
                             desc: 'OAuth deals, people, notes, and AI intent tagging',
+                          },
+                          {
+                            key: 'close',
+                            title: 'Close CRM',
+                            desc: 'Sync leads, opportunities, and email activities via API key',
+                          },
+                          {
+                            key: 'attio',
+                            title: 'Attio CRM',
+                            desc: 'Sync workspace people, companies, and pipeline deals',
+                          },
+                          {
+                            key: 'gohighlevel',
+                            title: 'GoHighLevel CRM',
+                            desc: 'Sync leads, sub-account pipelines, and booked calls',
                           },
                         ].map((crm) => {
                           const item = catalog.find(

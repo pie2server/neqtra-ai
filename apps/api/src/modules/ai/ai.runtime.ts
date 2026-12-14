@@ -5,11 +5,22 @@ import {
   HttpAIProviderTransport,
   type AICompletionTransport,
   type AIProviderRuntimeConfig,
+  type ProviderFetch,
   type ProviderKind,
 } from '@neqtra/ai-engine';
+import { secureFetch, type SecureFetchInit } from '@neqtra/integrations';
 import { env } from '../../config/env.js';
+import { allowsPrivateNetworkFor } from '../../lib/ssrf.js';
 
-let activeTransport: AICompletionTransport = new HttpAIProviderTransport();
+/** Every AI provider call (tenant or platform configured) goes through the outbound boundary. */
+const aiProviderFetch: ProviderFetch = (url, init, { providerType }) =>
+  secureFetch(url, {
+    ...(init as SecureFetchInit),
+    allowPrivateNetwork: allowsPrivateNetworkFor(providerType),
+    maxRedirects: 0,
+  });
+
+let activeTransport: AICompletionTransport = new HttpAIProviderTransport(aiProviderFetch);
 
 /**
  * Strictly for automated tests (NODE_ENV=test) to inject MockAIProviderTransport.
@@ -97,10 +108,59 @@ export async function resolveProviderRuntimeConfig(input: {
   };
 }
 
-export async function enforceAIUsageBudget(
+export interface AICreditReservation {
+  organizationId: string;
+  workspaceId: string | null;
+  creditsReserved: number;
+  alreadyCommitted: boolean;
+  released: boolean;
+}
+
+/**
+ * Enforces workspace ownership, USD budget caps, subscription status,
+ * AND atomically reserves AI credits BEFORE invoking external LLMs so
+ * concurrent requests can never overspend or drive credits negative.
+ */
+export async function reserveAICreditsAndBudget(
   organizationId: string,
-  workspaceId?: string | null
-): Promise<void> {
+  workspaceId?: string | null,
+  options?: { creditsCost?: number; idempotencyKey?: string }
+): Promise<AICreditReservation> {
+  const creditsCost = Math.max(1, Math.floor(options?.creditsCost ?? 1));
+
+  // Enforce workspace-to-organization ownership when workspaceId is provided
+  if (workspaceId) {
+    const ws = await prisma.workspace.findFirst({
+      where: { id: workspaceId, organizationId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!ws) {
+      throw new AppError(
+        403,
+        'WORKSPACE_ACCESS_DENIED',
+        'Workspace does not belong to the authenticated organization subscription.'
+      );
+    }
+  }
+
+  // Idempotent duplicate request check: already-completed event does not reserve again
+  if (options?.idempotencyKey) {
+    const existing = await prisma.aIUsageRecord.findUnique({
+      where: { idempotencyKey: options.idempotencyKey },
+      select: { id: true, success: true },
+    });
+    if (existing?.success) {
+      return {
+        organizationId,
+        workspaceId: workspaceId ?? null,
+        creditsReserved: 0,
+        alreadyCommitted: true,
+        released: true,
+      };
+    }
+  }
+
+  // 1. Check hard daily / monthly USD budget rules (throws 429)
   const budget = await prisma.aIUsageBudget.findFirst({
     where: {
       organizationId,
@@ -109,42 +169,146 @@ export async function enforceAIUsageBudget(
     orderBy: { workspaceId: 'desc' },
   });
 
-  if (!budget || !budget.hardThrottle) return;
+  if (budget && budget.hardThrottle) {
+    const startOfDay = new Date();
+    startOfDay.setUTCHours(0, 0, 0, 0);
 
-  const startOfDay = new Date();
-  startOfDay.setUTCHours(0, 0, 0, 0);
+    const startOfMonth = new Date();
+    startOfMonth.setUTCDate(1);
+    startOfMonth.setUTCHours(0, 0, 0, 0);
 
-  const startOfMonth = new Date();
-  startOfMonth.setUTCDate(1);
-  startOfMonth.setUTCHours(0, 0, 0, 0);
+    const [dailyAgg, monthlyAgg] = await Promise.all([
+      prisma.aIUsageRecord.aggregate({
+        where: { organizationId, createdAt: { gte: startOfDay } },
+        _sum: { estimatedCostUsd: true },
+      }),
+      prisma.aIUsageRecord.aggregate({
+        where: { organizationId, createdAt: { gte: startOfMonth } },
+        _sum: { estimatedCostUsd: true },
+      }),
+    ]);
 
-  const [dailyAgg, monthlyAgg] = await Promise.all([
-    prisma.aIUsageRecord.aggregate({
-      where: { organizationId, createdAt: { gte: startOfDay } },
-      _sum: { estimatedCostUsd: true },
-    }),
-    prisma.aIUsageRecord.aggregate({
-      where: { organizationId, createdAt: { gte: startOfMonth } },
-      _sum: { estimatedCostUsd: true },
-    }),
-  ]);
+    const dailySpend = dailyAgg._sum.estimatedCostUsd ?? 0;
+    const monthlySpend = monthlyAgg._sum.estimatedCostUsd ?? 0;
 
-  const dailySpend = dailyAgg._sum.estimatedCostUsd ?? 0;
-  const monthlySpend = monthlyAgg._sum.estimatedCostUsd ?? 0;
+    if (dailySpend >= budget.dailyLimitUsd) {
+      throw new AppError(
+        429,
+        'AI_DAILY_BUDGET_EXCEEDED',
+        `Daily AI budget limit ($${budget.dailyLimitUsd.toFixed(2)}) reached for this organization.`
+      );
+    }
+    if (monthlySpend >= budget.monthlyLimitUsd) {
+      throw new AppError(
+        429,
+        'AI_MONTHLY_BUDGET_EXCEEDED',
+        `Monthly AI budget limit ($${budget.monthlyLimitUsd.toFixed(2)}) reached for this organization.`
+      );
+    }
+  }
 
-  if (dailySpend >= budget.dailyLimitUsd) {
+  // 2. Enforce active subscription status + atomic conditional credit reservation
+  const sub = await prisma.subscription.findUnique({
+    where: { organizationId },
+    select: { id: true, status: true, creditsRemaining: true, gracePeriodEndsAt: true },
+  });
+
+  if (!sub) {
     throw new AppError(
-      429,
-      'AI_DAILY_BUDGET_EXCEEDED',
-      `Daily AI budget limit ($${budget.dailyLimitUsd.toFixed(2)}) reached for this organization.`
+      402,
+      'SUBSCRIPTION_REQUIRED',
+      'An active organization subscription is required to use AI capabilities.'
     );
   }
-  if (monthlySpend >= budget.monthlyLimitUsd) {
+
+  const pastDueWithinGrace =
+    sub.status === 'PAST_DUE' && (!sub.gracePeriodEndsAt || sub.gracePeriodEndsAt > new Date());
+  if (!['TRIALING', 'ACTIVE'].includes(sub.status) && !pastDueWithinGrace) {
     throw new AppError(
-      429,
-      'AI_MONTHLY_BUDGET_EXCEEDED',
-      `Monthly AI budget limit ($${budget.monthlyLimitUsd.toFixed(2)}) reached for this organization.`
+      402,
+      'SUBSCRIPTION_INACTIVE',
+      `Subscription status (${sub.status}) does not allow AI execution. Please renew your plan.`
     );
+  }
+
+  const claimed = await prisma.subscription.updateMany({
+    where: {
+      organizationId,
+      status: { in: ['TRIALING', 'ACTIVE', 'PAST_DUE'] },
+      creditsRemaining: { gte: creditsCost },
+    },
+    data: { creditsRemaining: { decrement: creditsCost } },
+  });
+
+  if (claimed.count !== 1) {
+    throw new AppError(
+      402,
+      'INSUFFICIENT_AI_CREDITS',
+      `Insufficient AI credits remaining (${sub.creditsRemaining} remaining, ${creditsCost} required). Upgrade your plan or add AI credits.`
+    );
+  }
+
+  return {
+    organizationId,
+    workspaceId: workspaceId ?? null,
+    creditsReserved: creditsCost,
+    alreadyCommitted: false,
+    released: false,
+  };
+}
+
+/**
+ * Releases reserved AI credits back to Subscription.creditsRemaining when an AI call fails.
+ * Safe against duplicate release calls.
+ */
+export async function releaseAICreditReservation(reservation: AICreditReservation): Promise<void> {
+  if (reservation.released || reservation.creditsReserved <= 0) return;
+  reservation.released = true;
+  await prisma.subscription.updateMany({
+    where: { organizationId: reservation.organizationId },
+    data: { creditsRemaining: { increment: reservation.creditsReserved } },
+  });
+}
+
+/**
+ * Backwards-compatible pre-flight budget check (validates USD caps, subscription & available balance).
+ */
+export async function enforceAIUsageBudget(
+  organizationId: string,
+  workspaceId?: string | null
+): Promise<void> {
+  const res = await reserveAICreditsAndBudget(organizationId, workspaceId, { creditsCost: 1 });
+  // Release immediately if caller invokes legacy enforce-only without metered wrapper;
+  // metered callers should use executeMeteredAICall() or reserveAICreditsAndBudget().
+  await releaseAICreditReservation(res);
+}
+
+/**
+ * Wraps an AI execution block in atomic credit reservation + automatic failure refund.
+ */
+export async function executeMeteredAICall<T>(
+  input: {
+    organizationId: string;
+    workspaceId?: string | null;
+    creditsCost?: number;
+    idempotencyKey?: string;
+  },
+  fn: (ctx: { alreadyCommitted: boolean }) => Promise<T>
+): Promise<{ result: T; creditsAlreadyReserved: boolean }> {
+  const reservation = await reserveAICreditsAndBudget(input.organizationId, input.workspaceId, {
+    creditsCost: input.creditsCost,
+    idempotencyKey: input.idempotencyKey,
+  });
+
+  try {
+    const result = await fn({ alreadyCommitted: reservation.alreadyCommitted });
+    return {
+      result,
+      creditsAlreadyReserved: !reservation.alreadyCommitted && reservation.creditsReserved > 0,
+    };
+  } catch (err) {
+    await releaseAICreditReservation(reservation);
+    throw err;
   }
 }
 
@@ -163,23 +327,103 @@ export async function recordAIUsage(input: {
   latencyMs: number;
   success?: boolean;
   errorMessage?: string;
+  creditsCost?: number;
+  creditsAlreadyReserved?: boolean;
+  idempotencyKey?: string;
 }) {
-  return prisma.aIUsageRecord.create({
-    data: {
-      organizationId: input.organizationId,
-      workspaceId: input.workspaceId ?? null,
-      agentId: input.agentId ?? null,
-      userId: input.userId ?? null,
-      providerType: input.providerType,
-      modelKey: input.modelKey,
-      requestType: input.requestType,
-      inputTokens: input.inputTokens,
-      outputTokens: input.outputTokens,
-      cachedTokens: input.cachedTokens ?? 0,
-      estimatedCostUsd: input.estimatedCostUsd,
-      latencyMs: input.latencyMs,
-      success: input.success ?? true,
-      errorMessage: input.errorMessage ?? null,
-    },
-  });
+  const isSuccess = input.success ?? true;
+  const creditsCost = isSuccess ? Math.max(0, Math.floor(input.creditsCost ?? 1)) : 0;
+
+  if (input.workspaceId) {
+    const ws = await prisma.workspace.findFirst({
+      where: { id: input.workspaceId, organizationId: input.organizationId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!ws) {
+      throw new AppError(
+        403,
+        'WORKSPACE_ACCESS_DENIED',
+        'Workspace does not belong to organization subscription'
+      );
+    }
+  }
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      if (input.idempotencyKey) {
+        const existing = await tx.aIUsageRecord.findUnique({
+          where: { idempotencyKey: input.idempotencyKey },
+        });
+        if (existing) {
+          if (input.creditsAlreadyReserved && creditsCost > 0) {
+            await tx.subscription.updateMany({
+              where: { organizationId: input.organizationId },
+              data: { creditsRemaining: { increment: creditsCost } },
+            });
+          }
+          return existing;
+        }
+      }
+
+      if (isSuccess && creditsCost > 0 && !input.creditsAlreadyReserved) {
+        const deducted = await tx.subscription.updateMany({
+          where: {
+            organizationId: input.organizationId,
+            status: { in: ['TRIALING', 'ACTIVE', 'PAST_DUE'] },
+            creditsRemaining: { gte: creditsCost },
+          },
+          data: { creditsRemaining: { decrement: creditsCost } },
+        });
+        if (deducted.count !== 1) {
+          throw new AppError(
+            402,
+            'INSUFFICIENT_AI_CREDITS',
+            'Insufficient AI credits remaining for this organization subscription.'
+          );
+        }
+      }
+
+      if (!isSuccess && input.creditsAlreadyReserved && (input.creditsCost ?? 1) > 0) {
+        await tx.subscription.updateMany({
+          where: { organizationId: input.organizationId },
+          data: { creditsRemaining: { increment: Math.max(1, Math.floor(input.creditsCost ?? 1)) } },
+        });
+      }
+
+      return tx.aIUsageRecord.create({
+        data: {
+          organizationId: input.organizationId,
+          workspaceId: input.workspaceId ?? null,
+          agentId: input.agentId ?? null,
+          userId: input.userId ?? null,
+          providerType: input.providerType,
+          modelKey: input.modelKey,
+          requestType: input.requestType,
+          inputTokens: input.inputTokens,
+          outputTokens: input.outputTokens,
+          cachedTokens: input.cachedTokens ?? 0,
+          estimatedCostUsd: input.estimatedCostUsd,
+          latencyMs: input.latencyMs,
+          creditsDeducted: creditsCost,
+          idempotencyKey: input.idempotencyKey ?? null,
+          success: isSuccess,
+          errorMessage: input.errorMessage ?? null,
+        },
+      });
+    });
+  } catch (err) {
+    if ((err as { code?: string })?.code === 'P2002' && input.idempotencyKey) {
+      if (input.creditsAlreadyReserved && creditsCost > 0) {
+        await prisma.subscription.updateMany({
+          where: { organizationId: input.organizationId },
+          data: { creditsRemaining: { increment: creditsCost } },
+        });
+      }
+      const existing = await prisma.aIUsageRecord.findUnique({
+        where: { idempotencyKey: input.idempotencyKey },
+      });
+      if (existing) return existing;
+    }
+    throw err;
+  }
 }

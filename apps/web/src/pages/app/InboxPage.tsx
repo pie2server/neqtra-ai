@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Inbox,
@@ -91,6 +91,7 @@ interface ConversationListItem {
   subject: string | null;
   status: string;
   priority: string;
+  intent?: string | null;
   unreadCount: number;
   lastMessageAt: string | null;
   contact: {
@@ -111,6 +112,7 @@ interface ConversationDetail {
   subject: string | null;
   status: string;
   priority: string;
+  intent?: string | null;
   unreadCount: number;
   tags: string[];
   assignedToId: string | null;
@@ -144,8 +146,18 @@ interface ConversationDetail {
   aiPreview: { enabled: boolean; stage: string; message: string };
 }
 
+interface SavedInboxView {
+  id: string;
+  name: string;
+  channel: '' | 'email' | 'linkedin' | 'whatsapp';
+  replyFilter: 'all' | 'needs_reply' | 'waiting_on_lead';
+  categoryGroup: 'all' | 'positive' | 'other' | 'negative' | 'automated';
+}
+
 export function InboxPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const agentFilterId = searchParams.get('agent');
   const queryClient = useQueryClient();
   const { activeOrgId, activeWorkspaceId } = useAuthStore();
   const pushToast = useToastStore((s) => s.push);
@@ -153,12 +165,20 @@ export function InboxPage() {
 
   const [folder, setFolder] = useState<PrimaryFolder>('all');
   const [replyFilter, setReplyFilter] = useState<'all' | 'needs_reply' | 'waiting_on_lead'>('all');
+  const [categoryGroup, setCategoryGroup] = useState<'all' | 'positive' | 'other' | 'negative' | 'automated'>('all');
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const [timeFilter, setTimeFilter] = useState<'any' | 'today' | '7d' | '30d'>('any');
   const [channelFilter, setChannelFilter] = useState<'' | 'email' | 'linkedin' | 'whatsapp'>('');
   const [layoutMode, setLayoutMode] = useState<'split' | 'focus'>('split');
   const [search, setSearch] = useState('');
   const [showFiltersBar, setShowFiltersBar] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [importsOpen, setImportsOpen] = useState(false);
+  const [createViewOpen, setCreateViewOpen] = useState(false);
+  const [newViewName, setNewViewName] = useState('');
+  const [activeSavedViewId, setActiveSavedViewId] = useState<string | null>(null);
+  const [pendingSendSeconds, setPendingSendSeconds] = useState<number | null>(null);
+  const sendTimerRef = useRef<number | null>(null);
 
   // Custom labels (persisted per workspace in localStorage)
   const labelsKey = `neqtra_inbox_labels_${activeWorkspaceId || activeOrgId || 'default'}`;
@@ -210,6 +230,34 @@ export function InboxPage() {
     return 'all';
   }, [folder]);
 
+  const workspacesQuery = useQuery({
+    queryKey: ['inbox-workspaces', activeOrgId],
+    queryFn: () =>
+      api.get<Array<{ id: string; name: string; companyProfile: Record<string, unknown> | null }>>(
+        '/workspaces'
+      ),
+    enabled: Boolean(activeOrgId),
+  });
+
+  const activeWorkspaceObj =
+    workspacesQuery.data?.find((w) => w.id === activeWorkspaceId) ?? workspacesQuery.data?.[0];
+  const savedViews = ((activeWorkspaceObj?.companyProfile?.inboxViews as SavedInboxView[] | undefined) ?? []);
+
+  const saveViewsMutation = useMutation({
+    mutationFn: (views: SavedInboxView[]) => {
+      if (!activeWorkspaceObj) throw new Error('No workspace');
+      return api.patch(`/workspaces/${activeWorkspaceObj.id}`, {
+        companyProfile: { ...(activeWorkspaceObj.companyProfile ?? {}), inboxViews: views },
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['inbox-workspaces', activeOrgId] });
+      setCreateViewOpen(false);
+      setNewViewName('');
+      pushToast({ title: 'Saved inbox view', variant: 'success' });
+    },
+  });
+
   const listQuery = useQuery({
     queryKey: ['conversations', activeOrgId, activeWorkspaceId, apiView, search, channelFilter],
     queryFn: () => {
@@ -235,6 +283,19 @@ export function InboxPage() {
       if (folder === 'escalated' && c.priority !== 'HIGH' && c.priority !== 'URGENT') {
         return false;
       }
+      if (unreadOnly && c.unreadCount === 0) {
+        return false;
+      }
+      if (categoryGroup !== 'all') {
+        const intent = c.intent ?? 'UNKNOWN';
+        const isPos = ['INTERESTED', 'MEETING_REQUEST', 'REQUESTING_PRICING', 'REQUESTING_INFO', 'TECHNICAL_QUESTION', 'PARTNERSHIP_INQUIRY', 'EXISTING_CUSTOMER'].includes(intent);
+        const isNeg = ['NOT_INTERESTED', 'UNSUBSCRIBE', 'COMPLAINT'].includes(intent);
+        const isAuto = intent === 'OUT_OF_OFFICE';
+        if (categoryGroup === 'positive' && !isPos) return false;
+        if (categoryGroup === 'negative' && !isNeg) return false;
+        if (categoryGroup === 'automated' && !isAuto) return false;
+        if (categoryGroup === 'other' && (isPos || isNeg || isAuto)) return false;
+      }
       if (replyFilter === 'needs_reply') {
         const needs =
           c.unreadCount > 0 ||
@@ -255,7 +316,7 @@ export function InboxPage() {
       }
       return true;
     });
-  }, [listQuery.data, folder, replyFilter, timeFilter]);
+  }, [listQuery.data, folder, replyFilter, timeFilter, unreadOnly, categoryGroup]);
 
   const activeConversationId =
     selectedId && filteredConversations.some((c) => c.id === selectedId)
@@ -266,6 +327,33 @@ export function InboxPage() {
     queryKey: ['conversation', activeConversationId],
     queryFn: () => api.get<ConversationDetail>(`/conversations/${activeConversationId}`),
     enabled: Boolean(activeConversationId),
+  });
+
+  const approvalsQuery = useQuery({
+    queryKey: ['inbox-pending-approvals', activeOrgId, activeWorkspaceId],
+    queryFn: () =>
+      api.get<Array<{ id: string; proposedReply: string; conversation: { id: string }; agent: { name: string } | null }>>(
+        '/ai/approvals?status=PENDING'
+      ),
+    enabled: Boolean(activeOrgId),
+  });
+
+  const activePendingApproval = (approvalsQuery.data ?? []).find(
+    (a) => a.conversation.id === activeConversationId
+  );
+
+  const approveReplyMutation = useMutation({
+    mutationFn: ({ id, action, editedReply }: { id: string; action: 'approve' | 'reject'; editedReply?: string }) =>
+      api.post(`/ai/approvals/${id}/${action}`, editedReply ? { editedReply } : { reason: 'Rejected in Inbox' }),
+    onSuccess: (_res, vars) => {
+      queryClient.invalidateQueries({ queryKey: ['inbox-pending-approvals'] });
+      queryClient.invalidateQueries({ queryKey: ['conversation', activeConversationId] });
+      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      pushToast({
+        title: vars.action === 'approve' ? 'AI draft approved' : 'AI draft rejected',
+        variant: vars.action === 'approve' ? 'success' : 'default',
+      });
+    },
   });
 
   const teamQuery = useQuery({
@@ -609,13 +697,21 @@ export function InboxPage() {
               </select>
             </div>
 
-            {/* View Imports / New Conversation */}
+            {/* View Imports & New Thread */}
+            <button
+              type="button"
+              onClick={() => setImportsOpen(true)}
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-xs font-medium text-[#111827] transition-colors"
+            >
+              <History className="h-3.5 w-3.5 text-[#4B5563]" />
+              <span>View imports</span>
+            </button>
             <button
               type="button"
               onClick={() => setNewConvOpen(true)}
               className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-xs font-medium text-[#111827] transition-colors"
             >
-              <History className="h-3.5 w-3.5 text-[#4B5563]" />
+              <Plus className="h-3.5 w-3.5 text-[#4B5563]" />
               <span>New thread</span>
             </button>
           </div>
@@ -680,31 +776,51 @@ export function InboxPage() {
 
         {/* Optional Expanded Filter Strip */}
         {showFiltersBar && (
-          <div className="px-4 py-2 border-b border-[#EFEFF2] bg-[#FAFAFB] flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-[#6B7280] font-medium">Quick views:</span>
-            {['all', 'pending_approvals', 'escalated', 'archived'].map((f) => (
+          <div className="px-4 py-2.5 border-b border-[#EFEFF2] bg-[#FAFAFB] flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-[#6B7280] font-medium">Category:</span>
+            {(
+              [
+                { id: 'all', label: 'All' },
+                { id: 'positive', label: 'Positive' },
+                { id: 'other', label: 'Other' },
+                { id: 'negative', label: 'Negative' },
+                { id: 'automated', label: 'Automated / OOO' },
+              ] as const
+            ).map((cat) => (
               <button
-                key={f}
+                key={cat.id}
                 type="button"
-                onClick={() => setFolder(f as PrimaryFolder)}
+                onClick={() => setCategoryGroup(cat.id)}
                 className={`px-2.5 py-1 rounded-full border transition-colors ${
-                  folder === f
+                  categoryGroup === cat.id
                     ? 'bg-[#111827] text-white border-[#111827]'
                     : 'bg-white text-[#4B5563] border-[#E5E7EB] hover:border-[#D1D5DB]'
                 }`}
               >
-                {f.replace(/_/g, ' ')}
+                {cat.label}
               </button>
             ))}
-            {(search || channelFilter || replyFilter !== 'all' || timeFilter !== 'any') && (
+            <label className="inline-flex items-center gap-1.5 ml-2 text-xs text-[#374151] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={unreadOnly}
+                onChange={(e) => setUnreadOnly(e.target.checked)}
+              />
+              Unread only
+            </label>
+            {agentFilterId && <Badge variant="brand">Agent scoped</Badge>}
+            {(search || channelFilter || replyFilter !== 'all' || timeFilter !== 'any' || unreadOnly || categoryGroup !== 'all') && (
               <button
                 type="button"
                 onClick={() => {
                   setSearch('');
                   setChannelFilter('');
                   setReplyFilter('all');
+                  setCategoryGroup('all');
+                  setUnreadOnly(false);
                   setTimeFilter('any');
                   setFolder('all');
+                  setActiveSavedViewId(null);
                 }}
                 className="ml-auto text-xs font-medium text-[#111827] hover:underline"
               >
@@ -753,13 +869,33 @@ export function InboxPage() {
                 </button>
               );
             })}
+            {savedViews.map((sv) => {
+              const active = activeSavedViewId === sv.id;
+              return (
+                <button
+                  key={sv.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveSavedViewId(sv.id);
+                    setChannelFilter(sv.channel);
+                    setReplyFilter(sv.replyFilter);
+                    setCategoryGroup(sv.categoryGroup);
+                  }}
+                  className={`px-3 py-2.5 text-xs font-medium border-r border-[#F1F3F6] ${
+                    active ? 'text-[#141414] font-semibold bg-[#FCFCFC]' : 'text-[#6B7280] hover:text-[#111827]'
+                  }`}
+                >
+                  {sv.name}
+                </button>
+              );
+            })}
             <button
               type="button"
-              onClick={() => navigate('/app/integrations')}
-              title="Connect another channel"
-              className="px-3 py-2.5 text-[#6B7280] hover:text-[#111827] hover:bg-[#FAFAFB] transition-colors"
+              onClick={() => setCreateViewOpen(true)}
+              title="Save current filter as custom view"
+              className="px-3 py-2.5 text-xs font-medium text-[#6B7280] hover:text-[#111827] hover:bg-[#FAFAFB] inline-flex items-center gap-1 transition-colors"
             >
-              <Plus className="h-3.5 w-3.5" />
+              <Plus className="h-3.5 w-3.5" /> Create view
             </button>
           </div>
 
@@ -925,17 +1061,28 @@ export function InboxPage() {
                       value={detail.assignedToId}
                       onChange={(uid) => assignMutation.mutate(uid)}
                     />
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() =>
-                        updateConvMutation.mutate({
-                          status: detail.status === 'ARCHIVED' ? 'OPEN' : 'ARCHIVED',
-                        })
-                      }
-                    >
-                      <Archive className="h-3.5 w-3.5" />
-                    </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        title="Escalate for human takeover"
+                        onClick={() => {
+                          updateConvMutation.mutate({ priority: 'HIGH', status: 'WAITING_FOR_TEAM' });
+                          pushToast({ title: 'Escalated to human team', variant: 'warning' });
+                        }}
+                      >
+                        <Hand className="h-3.5 w-3.5" /> Takeover
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() =>
+                          updateConvMutation.mutate({
+                            status: detail.status === 'ARCHIVED' ? 'OPEN' : 'ARCHIVED',
+                          })
+                        }
+                      >
+                        <Archive className="h-3.5 w-3.5" />
+                      </Button>
                   </div>
                 </div>
 
@@ -956,6 +1103,55 @@ export function InboxPage() {
                           >
                             Connect
                           </Link>
+                        </div>
+                      )}
+
+                      {activePendingApproval && (
+                        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-2.5 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold text-emerald-900 flex items-center gap-1.5">
+                              <Bot className="h-3.5 w-3.5" />
+                              Pending AI Approval ({activePendingApproval.agent?.name ?? 'Inbox Agent'})
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <Button
+                                size="sm"
+                                onClick={() =>
+                                  approveReplyMutation.mutate({
+                                    id: activePendingApproval.id,
+                                    action: 'approve',
+                                  })
+                                }
+                              >
+                                Approve
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => {
+                                  setDraftText(activePendingApproval.proposedReply);
+                                  setComposerMode('reply');
+                                }}
+                              >
+                                Edit in composer
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() =>
+                                  approveReplyMutation.mutate({
+                                    id: activePendingApproval.id,
+                                    action: 'reject',
+                                  })
+                                }
+                              >
+                                Reject
+                              </Button>
+                            </div>
+                          </div>
+                          <p className="text-[#141414] whitespace-pre-wrap leading-relaxed bg-white/80 rounded-lg p-2.5 border border-emerald-100">
+                            {activePendingApproval.proposedReply}
+                          </p>
                         </div>
                       )}
 
@@ -1057,13 +1253,56 @@ export function InboxPage() {
                           }
                           className="flex-1 rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#111827] resize-none"
                         />
-                        <Button
-                          size="sm"
-                          disabled={!draftText.trim() || sendMessageMutation.isPending}
-                          onClick={() => sendMessageMutation.mutate()}
-                        >
-                          <Send className="h-3.5 w-3.5" />
-                        </Button>
+                        {pendingSendSeconds !== null ? (
+                          <div className="flex items-center gap-2">
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => {
+                                if (sendTimerRef.current) window.clearInterval(sendTimerRef.current);
+                                setPendingSendSeconds(null);
+                              }}
+                            >
+                              Undo ({pendingSendSeconds}s)
+                            </Button>
+                            <Button
+                              size="sm"
+                              onClick={() => {
+                                if (sendTimerRef.current) window.clearInterval(sendTimerRef.current);
+                                setPendingSendSeconds(null);
+                                sendMessageMutation.mutate();
+                              }}
+                            >
+                              Send now
+                            </Button>
+                          </div>
+                        ) : (
+                          <Button
+                            size="sm"
+                            disabled={!draftText.trim() || sendMessageMutation.isPending}
+                            onClick={() => {
+                              if (composerMode !== 'reply') {
+                                sendMessageMutation.mutate();
+                                return;
+                              }
+                              setPendingSendSeconds(5);
+                              let remaining = 5;
+                              if (sendTimerRef.current) window.clearInterval(sendTimerRef.current);
+                              sendTimerRef.current = window.setInterval(() => {
+                                remaining -= 1;
+                                if (remaining <= 0) {
+                                  if (sendTimerRef.current) window.clearInterval(sendTimerRef.current);
+                                  setPendingSendSeconds(null);
+                                  sendMessageMutation.mutate();
+                                } else {
+                                  setPendingSendSeconds(remaining);
+                                }
+                              }, 1000);
+                            }}
+                          >
+                            <Send className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1145,6 +1384,77 @@ export function InboxPage() {
                 <span className="text-[#4B5563]">Close popovers</span>
                 <kbd className="px-2 py-0.5 rounded border border-[#E5E7EB] font-mono">Esc</kbd>
               </div>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* View Imports Modal */}
+      {importsOpen && (
+        <div className="fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4">
+          <Card className="w-full max-w-md p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-[#141414]">Lead Imports</h3>
+              <button type="button" onClick={() => setImportsOpen(false)} className="text-[#666666]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs text-[#666666] leading-relaxed">
+              Import CSV prospect lists or review synced leads in Leads CRM. Imported leads appear
+              automatically as outbound replies arrive.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="secondary" onClick={() => setImportsOpen(false)}>
+                Close
+              </Button>
+              <Button size="sm" onClick={() => navigate('/app/leads')}>
+                Open Leads CRM
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* Create Saved View Modal */}
+      {createViewOpen && (
+        <div className="fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4">
+          <Card className="w-full max-w-sm p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-[#141414]">Create Inbox View</h3>
+              <button type="button" onClick={() => setCreateViewOpen(false)} className="text-[#666666]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <input
+              type="text"
+              value={newViewName}
+              onChange={(e) => setNewViewName(e.target.value)}
+              placeholder="E.g. Warm LinkedIn Replies"
+              className="w-full h-9 rounded-lg border border-[#E5E5E5] px-3 text-xs"
+            />
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="secondary" onClick={() => setCreateViewOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                loading={saveViewsMutation.isPending}
+                disabled={newViewName.trim().length < 2}
+                onClick={() =>
+                  saveViewsMutation.mutate([
+                    ...savedViews,
+                    {
+                      id: `${Date.now()}`,
+                      name: newViewName.trim(),
+                      channel: channelFilter,
+                      replyFilter,
+                      categoryGroup,
+                    },
+                  ])
+                }
+              >
+                Save View
+              </Button>
             </div>
           </Card>
         </div>

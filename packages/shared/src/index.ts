@@ -116,3 +116,5 @@ export function slugify(input: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 48);
 }
+
+export * from './experience.js';

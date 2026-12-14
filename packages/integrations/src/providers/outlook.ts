@@ -1,3 +1,5 @@
+import { secureFetch } from '../core/secure-fetch.js';
+import { ProviderHttpError, resilientFetch } from '../core/http.js';
 import type { ConnectionTestResult, NormalizedEmailMessage, SendEmailInput } from '../core/types.js';
 
 export const OUTLOOK_SCOPES = ['offline_access', 'User.Read', 'Mail.Read', 'Mail.Send'];
@@ -29,7 +31,7 @@ export async function exchangeOutlookOAuthCode(input: {
   code: string;
   codeVerifier?: string | null;
 }) {
-  const res = await fetch('https://login.microsoftonline.com/common/oauth2/v2.0/token', {
+  const res = await secureFetch('https://login.microsoftonline.com/common/oauth2/v2.0/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -53,10 +55,38 @@ export async function exchangeOutlookOAuthCode(input: {
   };
 }
 
+export async function refreshOutlookToken(input: {
+  clientId: string;
+  clientSecret: string;
+  refreshToken: string;
+}) {
+  const res = await secureFetch('https://login.microsoftonline.com/common/oauth2/v2.0/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: input.clientId,
+      client_secret: input.clientSecret,
+      refresh_token: input.refreshToken,
+      grant_type: 'refresh_token',
+      scope: OUTLOOK_SCOPES.join(' '),
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) {
+    throw new Error(`Outlook token refresh failed (${res.status})`);
+  }
+  return (await res.json()) as {
+    access_token: string;
+    refresh_token?: string;
+    expires_in: number;
+    scope?: string;
+  };
+}
+
 export async function testOutlookConnection(accessToken: string): Promise<ConnectionTestResult> {
   const start = Date.now();
   try {
-    const res = await fetch('https://graph.microsoft.com/v1.0/me', {
+    const res = await secureFetch('https://graph.microsoft.com/v1.0/me', {
       headers: { Authorization: `Bearer ${accessToken}` },
       signal: AbortSignal.timeout(10_000),
     });
@@ -89,7 +119,7 @@ export async function fetchOutlookMessages(
   accessToken: string,
   top = 10
 ): Promise<NormalizedEmailMessage[]> {
-  const res = await fetch(
+  const res = await secureFetch(
     `https://graph.microsoft.com/v1.0/me/messages?$top=${top}&$select=id,conversationId,subject,from,toRecipients,bodyPreview,receivedDateTime`,
     {
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -121,8 +151,12 @@ export async function fetchOutlookMessages(
   }));
 }
 
-export async function sendOutlookMessage(input: SendEmailInput): Promise<{ sent: boolean }> {
-  const res = await fetch('https://graph.microsoft.com/v1.0/me/sendMail', {
+export async function sendOutlookMessage(input: SendEmailInput): Promise<{
+  sent: boolean;
+  externalMessageId?: string;
+}> {
+  const res = await resilientFetch('https://graph.microsoft.com/v1.0/me/sendMail', {
+    provider: 'OUTLOOK',
     method: 'POST',
     headers: {
       Authorization: `Bearer ${input.accessToken}`,
@@ -133,13 +167,29 @@ export async function sendOutlookMessage(input: SendEmailInput): Promise<{ sent:
         subject: input.subject,
         body: { contentType: input.bodyHtml ? 'HTML' : 'Text', content: input.bodyHtml ?? input.bodyText },
         toRecipients: [{ emailAddress: { address: input.to } }],
+        ...(input.cc?.length
+          ? { ccRecipients: input.cc.map((address) => ({ emailAddress: { address } })) }
+          : {}),
+        ...(input.bcc?.length
+          ? { bccRecipients: input.bcc.map((address) => ({ emailAddress: { address } })) }
+          : {}),
+        ...(input.threadId ? { conversationId: input.threadId } : {}),
       },
       saveToSentItems: true,
     }),
-    signal: AbortSignal.timeout(15_000),
+    timeoutMs: 15_000,
+    maxRetries: 2,
   });
   if (!res.ok) {
-    throw new Error(`Outlook sendMail failed (${res.status})`);
+    const errText = (await res.text()).slice(0, 300);
+    throw new ProviderHttpError({
+      provider: 'OUTLOOK',
+      status: res.status,
+      message: `Outlook sendMail failed (${res.status}): ${errText}`,
+      retryAfterMs: res.headers.get('retry-after') ? Number(res.headers.get('retry-after')) * 1000 : undefined,
+    });
   }
-  return { sent: true };
+  const externalMessageId =
+    res.headers.get('request-id') ?? res.headers.get('client-request-id') ?? undefined;
+  return { sent: true, externalMessageId };
 }

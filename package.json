@@ -10,7 +10,7 @@
   "scripts": {
     "dev:api": "npm --workspace=@neqtra/api run dev",
     "dev:web": "npm --workspace=@neqtra/web run dev",
-    "build": "npm --workspace=@neqtra/types run build && npm --workspace=@neqtra/shared run build && npm --workspace=@neqtra/database run build && npm --workspace=@neqtra/api run build && npm --workspace=@neqtra/web run build",
+    "build": "npm --workspace=@neqtra/types run build && npm --workspace=@neqtra/shared run build && npm --workspace=@neqtra/database run build && npm --workspace=@neqtra/integrations run build && npm --workspace=@neqtra/ai-engine run build && npm --workspace=@neqtra/api run build && npm --workspace=@neqtra/web run build",
     "typecheck": "npm --workspaces --if-present run typecheck",
     "test": "npm --workspaces --if-present run test",
     "db:generate": "npm --workspace=@neqtra/database run generate",

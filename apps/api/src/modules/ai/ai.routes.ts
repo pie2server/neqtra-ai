@@ -9,6 +9,7 @@ import {
   evaluateMessageSafety,
 } from '@neqtra/ai-engine';
 import { env } from '../../config/env.js';
+import { allowsPrivateNetworkFor, assertSafeExternalUrl } from '../../lib/ssrf.js';
 import {
   requireAuth,
   requirePermission,
@@ -17,12 +18,14 @@ import {
 } from '../../middleware/auth.js';
 import {
   enforceAIUsageBudget,
+  executeMeteredAICall,
   getAIEngine,
   recordAIUsage,
   resolveProviderRuntimeConfig,
 } from './ai.runtime.js';
 import { getChannelAdapter } from '../../lib/adapters.js';
 import { recordActivityEvent } from '../../lib/activity.js';
+import { processIncomingMessageLifecycle } from './agent-lifecycle.service.js';
 
 export const aiRouter = Router();
 
@@ -140,6 +143,10 @@ aiRouter.post(
         })
         .parse(req.body);
 
+      if (input.baseUrl) {
+        await assertSafeExternalUrl(input.baseUrl, { allowPrivate: allowsPrivateNetworkFor(input.type) });
+      }
+
       const encryptedApiKey = input.apiKey
         ? encryptSecret(input.apiKey, env.ENCRYPTION_KEY)
         : null;
@@ -214,7 +221,8 @@ aiRouter.post(
 
       const result = await getAIEngine().testProvider(runtime);
 
-      if (provider.organizationId === req.tenant!.organizationId || req.auth!.isPlatformAdmin) {
+      // Platform-wide providers are tested/updated only via /admin/ai/providers.
+      if (provider.organizationId === req.tenant!.organizationId) {
         await prisma.aIProvider.update({
           where: { id: provider.id },
           data: {
@@ -256,6 +264,10 @@ aiRouter.patch(
           isDefault: z.boolean().optional(),
         })
         .parse(req.body);
+
+      if (input.baseUrl) {
+        await assertSafeExternalUrl(input.baseUrl, { allowPrivate: allowsPrivateNetworkFor(provider.type) });
+      }
 
       const updated = await prisma.aIProvider.update({
         where: { id: provider.id },
@@ -314,11 +326,13 @@ aiRouter.get(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const workspaceId = await resolveWorkspaceId(req);
+      const includeArchived = req.query.archived === 'true';
       const agents = await prisma.aIAgent.findMany({
         where: {
           organizationId: req.tenant!.organizationId,
           workspaceId,
           deletedAt: null,
+          ...(includeArchived ? { status: 'ARCHIVED' } : { status: { not: 'ARCHIVED' } }),
         },
         include: {
           configuration: true,
@@ -334,6 +348,8 @@ aiRouter.get(
     }
   }
 );
+
+const jsonRecordSchema = z.record(z.any()).optional();
 
 aiRouter.post(
   '/agents',
@@ -362,6 +378,10 @@ aiRouter.post(
           maxMessageLength: z.coerce.number().int().min(100).max(5000).default(1500),
           maxDailyActions: z.coerce.number().int().min(1).max(5000).default(100),
           dailyBudgetUsd: z.coerce.number().min(0.1).max(1000).default(10),
+          workingHours: jsonRecordSchema,
+          automationRules: jsonRecordSchema,
+          escalationRules: jsonRecordSchema,
+          approvalSettings: jsonRecordSchema,
           allowlistedTools: z
             .array(z.string())
             .default(['get_lead_details', 'search_knowledge', 'add_lead_note']),
@@ -394,6 +414,10 @@ aiRouter.post(
                 maxOutputTokens: input.maxOutputTokens,
                 maxMessageLength: input.maxMessageLength,
                 maxDailyActions: input.maxDailyActions,
+                workingHours: (input.workingHours ?? undefined) as Prisma.InputJsonValue | undefined,
+                automationRules: (input.automationRules ?? undefined) as Prisma.InputJsonValue | undefined,
+                escalationRules: (input.escalationRules ?? undefined) as Prisma.InputJsonValue | undefined,
+                approvalSettings: (input.approvalSettings ?? undefined) as Prisma.InputJsonValue | undefined,
                 promptVersion: 1,
               },
             },
@@ -437,6 +461,7 @@ aiRouter.get(
         where: {
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
           deletedAt: null,
         },
         include: {
@@ -464,6 +489,7 @@ aiRouter.patch(
         where: {
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
           deletedAt: null,
         },
         include: { configuration: true },
@@ -474,15 +500,23 @@ aiRouter.patch(
         .object({
           name: z.string().trim().min(2).max(100).optional(),
           description: z.string().max(500).nullable().optional(),
+          type: z.enum(AGENT_TYPES).optional(),
           executionMode: z.enum(['SUGGEST_ONLY', 'APPROVAL_REQUIRED', 'AUTONOMOUS']).optional(),
           modelId: z.string().uuid().nullable().optional(),
+          businessPurpose: z.string().max(500).nullable().optional(),
           systemInstructions: z.string().trim().min(10).max(8000).optional(),
           communicationStyle: z.string().optional(),
           tone: z.string().optional(),
+          supportedLanguages: z.array(z.string()).optional(),
+          connectedChannels: z.array(z.string()).optional(),
           temperature: z.coerce.number().min(0).max(2).optional(),
           maxOutputTokens: z.coerce.number().int().min(100).max(4096).optional(),
           maxDailyActions: z.coerce.number().int().min(1).max(5000).optional(),
           dailyBudgetUsd: z.coerce.number().min(0.1).max(1000).optional(),
+          workingHours: jsonRecordSchema,
+          automationRules: jsonRecordSchema,
+          escalationRules: jsonRecordSchema,
+          approvalSettings: jsonRecordSchema,
           allowlistedTools: z.array(z.string()).optional(),
         })
         .parse(req.body);
@@ -495,18 +529,26 @@ aiRouter.patch(
           data: {
             name: input.name,
             description: input.description,
+            type: input.type,
             executionMode: input.executionMode,
             modelId: input.modelId,
             dailyBudgetUsd: input.dailyBudgetUsd,
             currentVersion: nextVersion,
             configuration: {
               update: {
+                businessPurpose: input.businessPurpose,
                 systemInstructions: input.systemInstructions,
                 communicationStyle: input.communicationStyle,
                 tone: input.tone,
+                supportedLanguages: input.supportedLanguages,
+                connectedChannels: input.connectedChannels,
                 temperature: input.temperature,
                 maxOutputTokens: input.maxOutputTokens,
                 maxDailyActions: input.maxDailyActions,
+                workingHours: input.workingHours as Prisma.InputJsonValue | undefined,
+                automationRules: input.automationRules as Prisma.InputJsonValue | undefined,
+                escalationRules: input.escalationRules as Prisma.InputJsonValue | undefined,
+                approvalSettings: input.approvalSettings as Prisma.InputJsonValue | undefined,
                 promptVersion: nextVersion,
               },
             },
@@ -556,6 +598,7 @@ aiRouter.delete(
         where: {
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
           deletedAt: null,
         },
       });
@@ -588,6 +631,7 @@ aiRouter.post(
         where: {
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
           deletedAt: null,
         },
         include: { configuration: true, model: true, policies: true },
@@ -607,65 +651,73 @@ aiRouter.post(
         })
         .parse(req.body);
 
-      await enforceAIUsageBudget(agent.organizationId, agent.workspaceId);
+      const { result: aiTestOut, creditsAlreadyReserved } = await executeMeteredAICall(
+        { organizationId: agent.organizationId, workspaceId: agent.workspaceId, creditsCost: 1 },
+        async () => {
+          const runtime = await resolveProviderRuntimeConfig({
+            organizationId: agent.organizationId,
+            providerId: input.providerId ?? agent.model?.providerId,
+            modelKey: input.modelKey ?? agent.model?.modelKey,
+            temperature: input.temperature ?? agent.configuration!.temperature,
+            maxOutputTokens: agent.configuration!.maxOutputTokens,
+            fallbackModelKey: agent.configuration!.fallbackModelKey,
+          });
 
-      const runtime = await resolveProviderRuntimeConfig({
-        organizationId: agent.organizationId,
-        providerId: input.providerId ?? agent.model?.providerId,
-        modelKey: input.modelKey ?? agent.model?.modelKey,
-        temperature: input.temperature ?? agent.configuration.temperature,
-        maxOutputTokens: agent.configuration.maxOutputTokens,
-        fallbackModelKey: agent.configuration.fallbackModelKey,
-      });
+          // Retrieve tenant-isolated approved knowledge chunks
+          const chunks = await prisma.knowledgeChunk.findMany({
+            where: {
+              organizationId: agent.organizationId,
+              document: { workspaceId: agent.workspaceId, status: 'READY' },
+            },
+            include: { document: { select: { id: true, title: true } } },
+            take: 120,
+          });
 
-      // Retrieve tenant-isolated approved knowledge chunks
-      const chunks = await prisma.knowledgeChunk.findMany({
-        where: {
-          organizationId: agent.organizationId,
-          document: { workspaceId: agent.workspaceId, status: 'READY' },
-        },
-        include: { document: { select: { id: true, title: true } } },
-        take: 120,
-      });
+          const citations = rankKnowledgeChunks(
+            input.message,
+            chunks.map((c) => ({
+              documentId: c.document.id,
+              documentTitle: c.document.title,
+              chunkIndex: c.chunkIndex,
+              content: c.content,
+              embedding: Array.isArray(c.embeddingJson) ? (c.embeddingJson as number[]) : null,
+            })),
+            4
+          );
 
-      const citations = rankKnowledgeChunks(
-        input.message,
-        chunks.map((c) => ({
-          documentId: c.document.id,
-          documentTitle: c.document.title,
-          chunkIndex: c.chunkIndex,
-          content: c.content,
-          embedding: Array.isArray(c.embeddingJson) ? (c.embeddingJson as number[]) : null,
-        })),
-        4
+          const engine = getAIEngine();
+          const confidenceThreshold = agent.policies[0]?.confidenceThreshold ?? 0.75;
+          const { classification, safety, completion: clsCompletion } = await engine.classifyMessage({
+            config: runtime,
+            messageText: input.message,
+            confidenceThreshold,
+          });
+
+          const leadScore = engine.scoreLead({
+            classification,
+            email: input.email ?? 'alex@enterprise.io',
+            company: input.company ?? 'Enterprise Corp',
+            jobTitle: 'VP Sales',
+            messageCount: 1,
+          });
+
+          const { reply, completion: replyCompletion } = await engine.generateReply({
+            config: runtime,
+            systemInstructions: agent.configuration!.systemInstructions,
+            communicationStyle: agent.configuration!.communicationStyle,
+            contactName: input.contactName,
+            company: input.company,
+            conversationHistory: [{ role: 'user', content: input.message }],
+            knowledgeCitations: citations,
+            maxMessageLength: agent.configuration!.maxMessageLength,
+          });
+
+          return { citations, classification, safety, clsCompletion, leadScore, reply, replyCompletion };
+        }
       );
 
-      const engine = getAIEngine();
-      const confidenceThreshold = agent.policies[0]?.confidenceThreshold ?? 0.75;
-      const { classification, safety, completion: clsCompletion } = await engine.classifyMessage({
-        config: runtime,
-        messageText: input.message,
-        confidenceThreshold,
-      });
-
-      const leadScore = engine.scoreLead({
-        classification,
-        email: input.email ?? 'alex@enterprise.io',
-        company: input.company ?? 'Enterprise Corp',
-        jobTitle: 'VP Sales',
-        messageCount: 1,
-      });
-
-      const { reply, completion: replyCompletion } = await engine.generateReply({
-        config: runtime,
-        systemInstructions: agent.configuration.systemInstructions,
-        communicationStyle: agent.configuration.communicationStyle,
-        contactName: input.contactName,
-        company: input.company,
-        conversationHistory: [{ role: 'user', content: input.message }],
-        knowledgeCitations: citations,
-        maxMessageLength: agent.configuration.maxMessageLength,
-      });
+      const { citations, classification, safety, clsCompletion, leadScore, reply, replyCompletion } =
+        aiTestOut;
 
       // Persist playground session + messages (strictly isolated from real customer Inbox)
       const session = input.sessionId
@@ -728,6 +780,7 @@ aiRouter.post(
         outputTokens: totalOutput,
         estimatedCostUsd: totalCost,
         latencyMs: clsCompletion.latencyMs + replyCompletion.latencyMs,
+        creditsAlreadyReserved,
       });
 
       res.json({
@@ -764,6 +817,7 @@ aiRouter.post(
         where: {
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
           deletedAt: null,
         },
       });
@@ -796,6 +850,7 @@ aiRouter.post(
         where: {
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
           deletedAt: null,
         },
       });
@@ -811,6 +866,111 @@ aiRouter.post(
   }
 );
 
+aiRouter.post(
+  '/agents/:id/archive',
+  requirePermission('agents:write'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const agent = await prisma.aIAgent.findFirst({
+        where: {
+          id: String(req.params.id),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+          deletedAt: null,
+        },
+      });
+      if (!agent) throw new NotFoundError('AIAgent');
+      const nextStatus = agent.status === 'ARCHIVED' ? 'PAUSED' : 'ARCHIVED';
+      const updated = await prisma.aIAgent.update({
+        where: { id: agent.id },
+        data: { status: nextStatus },
+      });
+      res.json({ success: true, data: updated });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+aiRouter.post(
+  '/agents/:id/duplicate',
+  requirePermission('agents:write'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const source = await prisma.aIAgent.findFirst({
+        where: {
+          id: String(req.params.id),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+          deletedAt: null,
+        },
+        include: { configuration: true, policies: true },
+      });
+      if (!source) throw new NotFoundError('AIAgent');
+
+      const copy = await prisma.$transaction(async (tx) => {
+        const created = await tx.aIAgent.create({
+          data: {
+            organizationId: source.organizationId,
+            workspaceId: source.workspaceId,
+            modelId: source.modelId,
+            name: `${source.name} (Copy)`,
+            description: source.description,
+            category: source.category,
+            type: source.type,
+            executionMode: source.executionMode,
+            status: 'DRAFT',
+            currentVersion: 1,
+            dailyBudgetUsd: source.dailyBudgetUsd,
+            ...(source.configuration
+              ? {
+                  configuration: {
+                    create: {
+                      businessPurpose: source.configuration.businessPurpose,
+                      systemInstructions: source.configuration.systemInstructions,
+                      communicationStyle: source.configuration.communicationStyle,
+                      tone: source.configuration.tone,
+                      supportedLanguages: source.configuration.supportedLanguages,
+                      connectedChannels: source.configuration.connectedChannels,
+                      temperature: source.configuration.temperature,
+                      maxOutputTokens: source.configuration.maxOutputTokens,
+                      maxMessageLength: source.configuration.maxMessageLength,
+                      fallbackModelKey: source.configuration.fallbackModelKey,
+                      workingHours: (source.configuration.workingHours ?? undefined) as Prisma.InputJsonValue | undefined,
+                      automationRules: (source.configuration.automationRules ?? undefined) as Prisma.InputJsonValue | undefined,
+                      escalationRules: (source.configuration.escalationRules ?? undefined) as Prisma.InputJsonValue | undefined,
+                      approvalSettings: (source.configuration.approvalSettings ?? undefined) as Prisma.InputJsonValue | undefined,
+                      maxDailyActions: source.configuration.maxDailyActions,
+                      promptVersion: 1,
+                    },
+                  },
+                }
+              : {}),
+            ...(source.policies[0]
+              ? {
+                  policies: {
+                    create: {
+                      organizationId: source.organizationId,
+                      workspaceId: source.workspaceId,
+                      allowlistedTools: source.policies[0].allowlistedTools,
+                      confidenceThreshold: source.policies[0].confidenceThreshold,
+                    },
+                  },
+                }
+              : {}),
+          },
+          include: { configuration: true, policies: true },
+        });
+        return created;
+      });
+
+      res.status(201).json({ success: true, data: copy });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 aiRouter.get(
   '/agents/:id/executions',
   requirePermission('agents:read'),
@@ -820,11 +980,43 @@ aiRouter.get(
         where: {
           agentId: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
         },
         orderBy: { createdAt: 'desc' },
         take: 50,
       });
       res.json({ success: true, data: executions });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+aiRouter.get(
+  '/agents/:id/redraft-history',
+  requirePermission('agents:read'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const approvals = await prisma.approvalRequest.findMany({
+        where: {
+          agentId: String(req.params.id),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+          status: { in: ['APPROVED', 'EDITED_AND_APPROVED', 'REJECTED'] },
+        },
+        include: {
+          conversation: {
+            select: {
+              id: true,
+              subject: true,
+              contact: { select: { firstName: true, lastName: true, email: true } },
+            },
+          },
+        },
+        orderBy: { updatedAt: 'desc' },
+        take: 25,
+      });
+      res.json({ success: true, data: approvals });
     } catch (err) {
       next(err);
     }
@@ -849,15 +1041,19 @@ aiRouter.post(
         })
         .parse(req.body);
 
-      await enforceAIUsageBudget(req.tenant!.organizationId, workspaceId);
-      const runtime = await resolveProviderRuntimeConfig({
-        organizationId: req.tenant!.organizationId,
-      });
-
-      const { classification, safety, completion } = await getAIEngine().classifyMessage({
-        config: runtime,
-        messageText: input.messageText,
-      });
+      const { result: clsOut, creditsAlreadyReserved } = await executeMeteredAICall(
+        { organizationId: req.tenant!.organizationId, workspaceId, creditsCost: 1 },
+        async () => {
+          const runtime = await resolveProviderRuntimeConfig({
+            organizationId: req.tenant!.organizationId,
+          });
+          return getAIEngine().classifyMessage({
+            config: runtime,
+            messageText: input.messageText,
+          });
+        }
+      );
+      const { classification, safety, completion } = clsOut;
 
       const record = await prisma.aIClassification.create({
         data: {
@@ -906,6 +1102,7 @@ aiRouter.post(
         outputTokens: completion.outputTokens,
         estimatedCostUsd: completion.estimatedCostUsd,
         latencyMs: completion.latencyMs,
+        creditsAlreadyReserved,
       });
 
       res.status(201).json({ success: true, data: { record, classification, safety } });
@@ -921,7 +1118,11 @@ aiRouter.get(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const record = await prisma.aIClassification.findFirst({
-        where: { id: String(req.params.id), organizationId: req.tenant!.organizationId },
+        where: {
+          id: String(req.params.id),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+        },
       });
       if (!record) throw new NotFoundError('AIClassification');
       res.json({ success: true, data: record });
@@ -955,7 +1156,11 @@ aiRouter.post(
         .parse(req.body);
 
       const conversation = await prisma.conversation.findFirst({
-        where: { id: input.conversationId, organizationId: req.tenant!.organizationId },
+        where: {
+          id: input.conversationId,
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+        },
         include: {
           contact: { include: { leads: { where: { deletedAt: null }, take: 1 } } },
           messages: { orderBy: { createdAt: 'asc' }, take: 12 },
@@ -983,74 +1188,85 @@ aiRouter.post(
             orderBy: { updatedAt: 'desc' },
           });
 
-      await enforceAIUsageBudget(conversation.organizationId, conversation.workspaceId);
-
-      const runtime = await resolveProviderRuntimeConfig({
-        organizationId: conversation.organizationId,
-        providerId: agent?.model?.providerId,
-        modelKey: agent?.model?.modelKey,
-        temperature: agent?.configuration?.temperature,
-        maxOutputTokens: agent?.configuration?.maxOutputTokens,
-      });
-
-      const latestInbound =
-        [...conversation.messages].reverse().find((m) => m.direction === 'INBOUND')?.bodyText ??
-        conversation.subject ??
-        'General inquiry';
-
-      // Retrieve tenant-isolated RAG knowledge
-      const chunks = await prisma.knowledgeChunk.findMany({
-        where: {
+      const { result: genOut, creditsAlreadyReserved } = await executeMeteredAICall(
+        {
           organizationId: conversation.organizationId,
-          document: { workspaceId: conversation.workspaceId, status: 'READY' },
+          workspaceId: conversation.workspaceId,
+          creditsCost: 1,
         },
-        include: { document: { select: { id: true, title: true } } },
-        take: 120,
-      });
-      const citations = rankKnowledgeChunks(
-        latestInbound,
-        chunks.map((c) => ({
-          documentId: c.document.id,
-          documentTitle: c.document.title,
-          chunkIndex: c.chunkIndex,
-          content: c.content,
-          embedding: Array.isArray(c.embeddingJson) ? (c.embeddingJson as number[]) : null,
-        })),
-        4
+        async () => {
+          const runtime = await resolveProviderRuntimeConfig({
+            organizationId: conversation.organizationId,
+            providerId: agent?.model?.providerId,
+            modelKey: agent?.model?.modelKey,
+            temperature: agent?.configuration?.temperature,
+            maxOutputTokens: agent?.configuration?.maxOutputTokens,
+          });
+
+          const latestInbound =
+            [...conversation.messages].reverse().find((m) => m.direction === 'INBOUND')?.bodyText ??
+            conversation.subject ??
+            'General inquiry';
+
+          // Retrieve tenant-isolated RAG knowledge
+          const chunks = await prisma.knowledgeChunk.findMany({
+            where: {
+              organizationId: conversation.organizationId,
+              document: { workspaceId: conversation.workspaceId, status: 'READY' },
+            },
+            include: { document: { select: { id: true, title: true } } },
+            take: 120,
+          });
+          const citations = rankKnowledgeChunks(
+            latestInbound,
+            chunks.map((c) => ({
+              documentId: c.document.id,
+              documentTitle: c.document.title,
+              chunkIndex: c.chunkIndex,
+              content: c.content,
+              embedding: Array.isArray(c.embeddingJson) ? (c.embeddingJson as number[]) : null,
+            })),
+            4
+          );
+
+          const engine = getAIEngine();
+          const { classification, safety, completion: clsComp } = await engine.classifyMessage({
+            config: runtime,
+            messageText: latestInbound,
+            confidenceThreshold: agent?.policies[0]?.confidenceThreshold ?? 0.75,
+          });
+
+          // Suppress marketing replies if contact opted out
+          if (safety.optOutDetected || conversation.contact.optedOut) {
+            await prisma.contact.update({
+              where: { id: conversation.contactId },
+              data: { optedOut: true },
+            });
+          }
+
+          const { reply, completion: repComp } = await engine.generateReply({
+            config: runtime,
+            systemInstructions:
+              agent?.configuration?.systemInstructions ??
+              'You are a helpful B2B sales specialist. Only use approved company knowledge.',
+            communicationStyle: agent?.configuration?.communicationStyle ?? 'professional',
+            contactName: `${conversation.contact.firstName} ${conversation.contact.lastName ?? ''}`.trim(),
+            company: conversation.contact.company,
+            conversationHistory: conversation.messages.map((m) => ({
+              role: m.direction === 'INBOUND' ? ('user' as const) : ('assistant' as const),
+              content: m.bodyText,
+            })),
+            knowledgeCitations: citations,
+            modifier: input.modifier,
+            targetLanguage: input.targetLanguage,
+            maxMessageLength: agent?.configuration?.maxMessageLength ?? 1500,
+          });
+
+          return { engine, citations, classification, safety, clsComp, reply, repComp };
+        }
       );
 
-      const engine = getAIEngine();
-      const { classification, safety, completion: clsComp } = await engine.classifyMessage({
-        config: runtime,
-        messageText: latestInbound,
-        confidenceThreshold: agent?.policies[0]?.confidenceThreshold ?? 0.75,
-      });
-
-      // Suppress marketing replies if contact opted out
-      if (safety.optOutDetected || conversation.contact.optedOut) {
-        await prisma.contact.update({
-          where: { id: conversation.contactId },
-          data: { optedOut: true },
-        });
-      }
-
-      const { reply, completion: repComp } = await engine.generateReply({
-        config: runtime,
-        systemInstructions:
-          agent?.configuration?.systemInstructions ??
-          'You are a helpful B2B sales specialist. Only use approved company knowledge.',
-        communicationStyle: agent?.configuration?.communicationStyle ?? 'professional',
-        contactName: `${conversation.contact.firstName} ${conversation.contact.lastName ?? ''}`.trim(),
-        company: conversation.contact.company,
-        conversationHistory: conversation.messages.map((m) => ({
-          role: m.direction === 'INBOUND' ? ('user' as const) : ('assistant' as const),
-          content: m.bodyText,
-        })),
-        knowledgeCitations: citations,
-        modifier: input.modifier,
-        targetLanguage: input.targetLanguage,
-        maxMessageLength: agent?.configuration?.maxMessageLength ?? 1500,
-      });
+      const { engine, citations, classification, safety, clsComp, reply, repComp } = genOut;
 
       // Update Lead Score & History if linked lead exists
       const linkedLead = conversation.contact.leads[0];
@@ -1132,6 +1348,7 @@ aiRouter.post(
             recipientAddress: conversation.contact.email,
             subject: conversation.subject ?? undefined,
             bodyText: reply,
+            threadId: conversation.externalThreadId ?? undefined,
             idempotencyKey: `auto_${draft.id}`,
           });
           if (dispatch.delivered) {
@@ -1215,6 +1432,7 @@ aiRouter.post(
         outputTokens: clsComp.outputTokens + repComp.outputTokens,
         estimatedCostUsd: Number((clsComp.estimatedCostUsd + repComp.estimatedCostUsd).toFixed(6)),
         latencyMs: clsComp.latencyMs + repComp.latencyMs,
+        creditsAlreadyReserved,
       });
 
       res.status(201).json({
@@ -1242,7 +1460,11 @@ aiRouter.post(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const existing = await prisma.aIReplyDraft.findFirst({
-        where: { id: String(req.params.id), organizationId: req.tenant!.organizationId },
+        where: {
+          id: String(req.params.id),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+        },
       });
       if (!existing) throw new NotFoundError('AIReplyDraft');
 
@@ -1262,18 +1484,28 @@ aiRouter.post(
         })
         .parse(req.body ?? {});
 
-      const runtime = await resolveProviderRuntimeConfig({
-        organizationId: existing.organizationId,
-      });
-      const { reply, completion } = await getAIEngine().generateReply({
-        config: runtime,
-        systemInstructions: 'Rewrite the draft reply while preserving factual accuracy.',
-        communicationStyle: existing.tone,
-        contactName: 'Prospect',
-        conversationHistory: [{ role: 'user', content: existing.draftText }],
-        modifier: input.modifier,
-        targetLanguage: input.targetLanguage,
-      });
+      const { result: regenOut, creditsAlreadyReserved } = await executeMeteredAICall(
+        {
+          organizationId: existing.organizationId,
+          workspaceId: existing.workspaceId,
+          creditsCost: 1,
+        },
+        async () => {
+          const runtime = await resolveProviderRuntimeConfig({
+            organizationId: existing.organizationId,
+          });
+          return getAIEngine().generateReply({
+            config: runtime,
+            systemInstructions: 'Rewrite the draft reply while preserving factual accuracy.',
+            communicationStyle: existing.tone,
+            contactName: 'Prospect',
+            conversationHistory: [{ role: 'user', content: existing.draftText }],
+            modifier: input.modifier,
+            targetLanguage: input.targetLanguage,
+          });
+        }
+      );
+      const { reply, completion } = regenOut;
 
       const updated = await prisma.aIReplyDraft.update({
         where: { id: existing.id },
@@ -1292,6 +1524,7 @@ aiRouter.post(
         outputTokens: completion.outputTokens,
         estimatedCostUsd: completion.estimatedCostUsd,
         latencyMs: completion.latencyMs,
+        creditsAlreadyReserved,
       });
 
       res.json({ success: true, data: updated });
@@ -1347,6 +1580,7 @@ aiRouter.post(
         where: {
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
           status: 'PENDING',
         },
         include: { conversation: { include: { contact: true } } },
@@ -1364,6 +1598,7 @@ aiRouter.post(
         recipientAddress: approval.conversation.contact.email,
         subject: approval.conversation.subject ?? undefined,
         bodyText: finalText,
+        threadId: approval.conversation.externalThreadId ?? undefined,
         idempotencyKey: `approval_${approval.id}`,
       });
 
@@ -1442,6 +1677,7 @@ aiRouter.post(
         where: {
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
           status: 'PENDING',
         },
       });
@@ -1609,11 +1845,7 @@ aiRouter.post(
 
       // Server-side RBAC check independent of AI request
       if (
-        !hasPermission(
-          req.tenant!.role,
-          tool.requiredPermission as Permission,
-          req.auth!.isPlatformAdmin
-        )
+        !hasPermission(req.tenant!.role, tool.requiredPermission as Permission)
       ) {
         throw new ForbiddenError(`Missing tool permission: ${tool.requiredPermission}`);
       }
@@ -1713,6 +1945,42 @@ aiRouter.post(
       });
 
       res.json({ success: true, data: { execution, output } });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+aiRouter.post(
+  '/process-incoming',
+  requirePermission('inbox:reply'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const workspaceId = await resolveWorkspaceId(req);
+      const input = z
+        .object({
+          contactEmail: z.string().trim().email(),
+          firstName: z.string().trim().optional(),
+          lastName: z.string().trim().optional(),
+          company: z.string().trim().optional(),
+          jobTitle: z.string().trim().optional(),
+          channel: z.enum(['email', 'linkedin', 'whatsapp', 'webhook']).default('email'),
+          subject: z.string().trim().max(255).optional(),
+          bodyText: z.string().trim().min(1).max(8000),
+          externalThreadId: z.string().trim().optional(),
+          externalMessageId: z.string().trim().optional(),
+          agentId: z.string().uuid().optional(),
+        })
+        .parse(req.body);
+
+      const result = await processIncomingMessageLifecycle({
+        organizationId: req.tenant!.organizationId,
+        workspaceId,
+        actorId: req.auth!.userId,
+        ...input,
+      });
+
+      res.status(201).json({ success: true, data: result });
     } catch (err) {
       next(err);
     }

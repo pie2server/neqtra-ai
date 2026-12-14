@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Workflow,
@@ -15,12 +16,15 @@ import {
   Trash2,
   Save,
   Rocket,
-  ArrowRight,
+  SlidersHorizontal,
+  GitBranch,
+  GripVertical,
 } from 'lucide-react';
 import { api, ApiClientError } from '../../lib/api';
 import { useAuthStore } from '../../store/auth';
 import { useToastStore } from '../../store/toast';
 import { Button } from '../../components/ui/Button';
+import { Drawer } from '../../components/ui/Drawer';
 import { Input } from '../../components/ui/Input';
 import { Badge, Card, EmptyState, Skeleton } from '../../components/ui/Primitives';
 
@@ -94,22 +98,42 @@ interface SequenceDTO {
 
 const NODE_LIBRARY = [
   { group: 'Triggers', type: 'trigger', label: 'New Lead Trigger', config: { event: 'lead.created' } },
+  { group: 'Triggers', type: 'trigger', label: 'Outbound Reply Trigger', config: { event: 'conversation.message' } },
+  { group: 'Triggers', type: 'trigger', label: 'Meeting Booked Trigger', config: { event: 'meeting.booked' } },
+  { group: 'Triggers', type: 'trigger', label: 'Meeting No-Show Trigger', config: { event: 'meeting.no_show' } },
   { group: 'AI Nodes', type: 'ai_classify', label: 'AI Classify Message', config: {} },
+  { group: 'AI Nodes', type: 'ai_classify', label: 'Sentiment & Intent Gate', config: { intent: 'INTERESTED' } },
+  { group: 'AI Nodes', type: 'comm_notify_team', label: 'Generate AI Draft Reply', config: { action: 'generate_draft' } },
   { group: 'Logic', type: 'condition', label: 'If / Else Condition', config: { logic: 'AND', rules: [{ field: 'trigger.score', operator: 'gte', value: 75 }] } },
   { group: 'CRM Actions', type: 'crm_add_note', label: 'Add Lead Note', config: { content: 'Automated workflow note' } },
   { group: 'CRM Actions', type: 'crm_update_lead', label: 'Update Lead Status', config: { status: 'Qualified' } },
-  { group: 'Communication', type: 'comm_notify_team', label: 'Notify Sales Team', config: { title: 'Workflow Notification' } },
+  { group: 'Communication', type: 'comm_notify_team', label: 'Notify Sales Team (Slack)', config: { title: 'Workflow Notification' } },
+  { group: 'Communication', type: 'crm_update_lead', label: 'Propose / Book Meeting Slot', config: { action: 'propose_meeting' } },
+  { group: 'Communication', type: 'comm_notify_team', label: 'Enroll in Follow-up Sequence', config: { action: 'enroll_sequence' } },
   { group: 'Control', type: 'delay', label: 'Delay / Wait', config: { durationMinutes: 60 } },
   { group: 'Control', type: 'request_approval', label: 'Request Human Approval', config: { actionSummary: 'Approve automated action' } },
-  { group: 'Integrations', type: 'n8n_trigger', label: 'Execute n8n Workflow', config: {} },
+  { group: 'Integrations', type: 'n8n_trigger', label: 'Execute n8n / Webhook', config: {} },
 ];
 
 export function AutomationPage() {
+  const location = useLocation();
+  const isFollowUpsRoute = location.pathname.startsWith('/app/follow-ups');
   const queryClient = useQueryClient();
   const { activeOrgId, activeWorkspaceId } = useAuthStore();
   const pushToast = useToastStore((s) => s.push);
 
-  const [tab, setTab] = useState<Tab>('workflows');
+  const [tab, setTab] = useState<Tab>(isFollowUpsRoute ? 'sequences' : 'workflows');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'ACTIVE' | 'DRAFT'>('all');
+  const [testDrawerOpen, setTestDrawerOpen] = useState(false);
+  const [settingsDrawerOpen, setSettingsDrawerOpen] = useState(false);
+  const [stopOnReply, setStopOnReply] = useState(true);
+  const [stopOnMeeting, setStopOnMeeting] = useState(true);
+
+  useEffect(() => {
+    if (isFollowUpsRoute) {
+      setTab('sequences');
+    }
+  }, [isFollowUpsRoute]);
   const [editingWorkflow, setEditingWorkflow] = useState<WorkflowDTO | null>(null);
   const [builderName, setBuilderName] = useState('New Sales Automation');
   const [builderNodes, setBuilderNodes] = useState<DefNode[]>([
@@ -117,6 +141,45 @@ export function AutomationPage() {
   ]);
   const [builderEdges, setBuilderEdges] = useState<DefEdge[]>([]);
   const [selectedNodeKey, setSelectedNodeKey] = useState<string | null>('trigger_1');
+  const [draggingKey, setDraggingKey] = useState<string | null>(null);
+  const dragOriginRef = useRef<{
+    nodeKey: string;
+    startClientX: number;
+    startClientY: number;
+    origX: number;
+    origY: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!draggingKey) return;
+    const onMove = (e: PointerEvent) => {
+      const orig = dragOriginRef.current;
+      if (!orig) return;
+      const dx = e.clientX - orig.startClientX;
+      const dy = e.clientY - orig.startClientY;
+      setBuilderNodes((prev) =>
+        prev.map((n) =>
+          n.nodeKey === orig.nodeKey
+            ? {
+                ...n,
+                positionX: Math.max(16, Math.round(orig.origX + dx)),
+                positionY: Math.max(16, Math.round(orig.origY + dy)),
+              }
+            : n
+        )
+      );
+    };
+    const onUp = () => {
+      dragOriginRef.current = null;
+      setDraggingKey(null);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [draggingKey]);
 
   // Sequence creation state
   const [seqName, setSeqName] = useState('');
@@ -206,8 +269,18 @@ export function AutomationPage() {
   });
 
   const publishMutation = useMutation({
-    mutationFn: (id: string) => api.post(`/workflows/${id}/publish`),
-    onSuccess: () => {
+    mutationFn: async (id: string) => {
+      await api.patch(`/workflows/${id}`, {
+        name: builderName,
+        triggerType: String(builderNodes[0]?.config?.event ?? 'lead.created'),
+        definition: { nodes: builderNodes, edges: builderEdges },
+      });
+      return api.post<{ workflow: WorkflowDTO }>(`/workflows/${id}/publish`);
+    },
+    onSuccess: (res) => {
+      if (res?.workflow) {
+        setEditingWorkflow(res.workflow);
+      }
       queryClient.invalidateQueries({ queryKey: ['workflows'] });
       queryClient.invalidateQueries({ queryKey: ['workflow-metrics'] });
       pushToast({ title: 'Immutable workflow version published & activated', variant: 'success' });
@@ -219,6 +292,7 @@ export function AutomationPage() {
       api.post(`/workflows/${id}/execute`, {
         triggerData: { score: 85, messageText: 'Interested in Enterprise demo', dealValueCents: 1500000 },
         syncWait: true,
+        useDraft: true,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['workflows'] });
@@ -286,12 +360,28 @@ export function AutomationPage() {
   const addNodeToCanvas = (item: (typeof NODE_LIBRARY)[number]) => {
     const key = `${item.type}_${builderNodes.length + 1}`;
     const last = builderNodes[builderNodes.length - 1];
+    let posX = 24;
+    let posY = 24;
+    for (let slot = 0; slot < 40; slot++) {
+      const candidateX = 24 + (slot % 3) * 240;
+      const candidateY = 24 + Math.floor(slot / 3) * 126;
+      const collides = builderNodes.some(
+        (n) =>
+          Math.abs((n.positionX ?? 24) - candidateX) < 220 &&
+          Math.abs((n.positionY ?? 24) - candidateY) < 96
+      );
+      if (!collides) {
+        posX = candidateX;
+        posY = candidateY;
+        break;
+      }
+    }
     const nextNode: DefNode = {
       nodeKey: key,
       nodeType: item.type,
       label: item.label,
-      positionX: (last?.positionX ?? 60) + 220,
-      positionY: 100,
+      positionX: posX,
+      positionY: posY,
       config: { ...item.config },
     };
     setBuilderNodes([...builderNodes, nextNode]);
@@ -301,11 +391,26 @@ export function AutomationPage() {
         {
           sourceNodeKey: last.nodeKey,
           targetNodeKey: key,
-          conditionBranch: last.nodeType === 'condition' ? 'true' : undefined,
+          conditionBranch:
+            last.nodeType === 'condition'
+              ? 'true'
+              : last.nodeType === 'request_approval'
+                ? 'approved'
+                : undefined,
         },
       ]);
     }
     setSelectedNodeKey(key);
+  };
+
+  const autoArrangeNodes = () => {
+    setBuilderNodes((prev) =>
+      prev.map((n, idx) => ({
+        ...n,
+        positionX: 24 + (idx % 3) * 240,
+        positionY: 24 + Math.floor(idx / 3) * 126,
+      }))
+    );
   };
 
   const selectedNode = builderNodes.find((n) => n.nodeKey === selectedNodeKey) ?? null;
@@ -399,9 +504,36 @@ export function AutomationPage() {
       {/* TAB: WORKFLOWS */}
       {tab === 'workflows' && (
         <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1 rounded-lg bg-[#F5F5F5] p-1">
+              {(
+                [
+                  { id: 'all', label: 'All workflows' },
+                  { id: 'ACTIVE', label: 'Live' },
+                  { id: 'DRAFT', label: 'Drafts' },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setStatusFilter(f.id)}
+                  className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${
+                    statusFilter === f.id
+                      ? 'bg-white text-[#141414] shadow-card'
+                      : 'text-[#666666] hover:text-[#141414]'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-[#666666]">
+              {(workflowsQuery.data ?? []).filter((w) => statusFilter === 'all' || w.status === statusFilter).length} workflows
+            </p>
+          </div>
           {workflowsQuery.isLoading ? (
             <Skeleton className="h-32 w-full" />
-          ) : !workflowsQuery.data?.length ? (
+          ) : !(workflowsQuery.data ?? []).filter((w) => statusFilter === 'all' || w.status === statusFilter).length ? (
             <Card>
               <EmptyState
                 icon={<Workflow className="h-5 w-5" />}
@@ -415,7 +547,9 @@ export function AutomationPage() {
               />
             </Card>
           ) : (
-            workflowsQuery.data.map((wf) => (
+            (workflowsQuery.data ?? [])
+              .filter((w) => statusFilter === 'all' || w.status === statusFilter)
+              .map((wf) => (
               <Card key={wf.id} className="p-4 flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-2">
@@ -497,8 +631,14 @@ export function AutomationPage() {
                   <Button
                     size="sm"
                     variant="secondary"
-                    loading={testRunMutation.isPending}
-                    onClick={() => testRunMutation.mutate(editingWorkflow.id)}
+                    onClick={() => setSettingsDrawerOpen(true)}
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" /> Settings
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setTestDrawerOpen(true)}
                   >
                     <Play className="h-3.5 w-3.5" /> Test
                   </Button>
@@ -523,7 +663,7 @@ export function AutomationPage() {
               <div className="space-y-1.5">
                 {NODE_LIBRARY.map((item) => (
                   <button
-                    key={item.type}
+                    key={`${item.type}-${item.label}`}
                     onClick={() => addNodeToCanvas(item)}
                     className="w-full text-left p-2.5 rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-xs transition-colors"
                   >
@@ -534,35 +674,157 @@ export function AutomationPage() {
               </div>
             </Card>
 
-            {/* Center: Visual DAG Canvas */}
-            <Card className="lg:col-span-6 p-5 bg-[#F8F9FB] min-h-[380px]">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#9CA3AF] mb-4">
-                Workflow Execution Flow ({builderNodes.length} nodes · {builderEdges.length} connections)
-              </p>
-              <div className="flex flex-col items-center gap-3">
-                {builderNodes.map((node, idx) => (
-                  <div key={node.nodeKey} className="w-full max-w-sm flex flex-col items-center">
-                    <button
-                      onClick={() => setSelectedNodeKey(node.nodeKey)}
-                      className={`w-full text-left p-3.5 rounded-xl border bg-white shadow-card transition-all ${
-                        selectedNodeKey === node.nodeKey
-                          ? 'border-[#111827] ring-1 ring-[#111827]'
-                          : 'border-[#E5E7EB] hover:border-[#D1D5DB]'
-                      }`}
+            {/* Center: Interactive 2D Drag-and-Drop DAG Canvas */}
+            <Card className="lg:col-span-6 p-4 bg-[#FAF8F5] flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#666666]">
+                  Drag nodes to reposition · {builderNodes.length} nodes · {builderEdges.length} branches
+                </p>
+                <Button size="sm" variant="secondary" onClick={autoArrangeNodes}>
+                  Auto-arrange
+                </Button>
+              </div>
+              <div className="relative w-full h-[460px] rounded-xl border border-[#E5E5E5] bg-white overflow-auto select-none">
+                {(() => {
+                  const canvasWidth = Math.max(
+                    760,
+                    ...builderNodes.map((n) => (n.positionX ?? 24) + 240)
+                  );
+                  const canvasHeight = Math.max(
+                    440,
+                    ...builderNodes.map((n) => (n.positionY ?? 24) + 120)
+                  );
+                  return (
+                    <div
+                      className="relative bg-[radial-gradient(#E5E7EB_1px,transparent_1px)] [background-size:18px_18px]"
+                      style={{ width: canvasWidth, height: canvasHeight }}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[#111827]">{node.label}</span>
-                        <Badge variant={node.nodeType.startsWith('ai_') ? 'brand' : 'neutral'}>
-                          {node.nodeType}
-                        </Badge>
-                      </div>
-                      <p className="text-[10px] font-mono text-[#6B7280] mt-1">{node.nodeKey}</p>
-                    </button>
-                    {idx < builderNodes.length - 1 && (
-                      <ArrowRight className="h-4 w-4 text-[#9CA3AF] rotate-90 my-1" />
-                    )}
-                  </div>
-                ))}
+                      <svg
+                        className="absolute inset-0 pointer-events-none"
+                        width={canvasWidth}
+                        height={canvasHeight}
+                      >
+                        <defs>
+                          <marker
+                            id="wf-arrow"
+                            viewBox="0 0 10 10"
+                            refX="8"
+                            refY="5"
+                            markerWidth="6"
+                            markerHeight="6"
+                            orient="auto-start-reverse"
+                          >
+                            <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748B" />
+                          </marker>
+                        </defs>
+                        {builderEdges.map((edge, idx) => {
+                          const src = builderNodes.find((n) => n.nodeKey === edge.sourceNodeKey);
+                          const dst = builderNodes.find((n) => n.nodeKey === edge.targetNodeKey);
+                          if (!src || !dst) return null;
+                          const x1 = (src.positionX ?? 24) + 105;
+                          const y1 = (src.positionY ?? 24) + 74;
+                          const x2 = (dst.positionX ?? 24) + 105;
+                          const y2 = dst.positionY ?? 24;
+                          const midX = (x1 + x2) / 2;
+                          const midY = (y1 + y2) / 2;
+                          return (
+                            <g key={`${edge.sourceNodeKey}-${edge.targetNodeKey}-${idx}`}>
+                              <path
+                                d={`M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`}
+                                fill="none"
+                                stroke={
+                                  edge.conditionBranch === 'false' ||
+                                  edge.conditionBranch === 'rejected'
+                                    ? '#DC2626'
+                                    : edge.conditionBranch === 'true' ||
+                                        edge.conditionBranch === 'approved'
+                                      ? '#17823E'
+                                      : '#94A3B8'
+                                }
+                                strokeWidth="1.75"
+                                markerEnd="url(#wf-arrow)"
+                              />
+                              {edge.conditionBranch && (
+                                <g transform={`translate(${midX}, ${midY})`}>
+                                  <rect
+                                    x="-26"
+                                    y="-9"
+                                    width="52"
+                                    height="18"
+                                    rx="9"
+                                    fill="#FFFFFF"
+                                    stroke="#E5E5E5"
+                                  />
+                                  <text
+                                    textAnchor="middle"
+                                    dominantBaseline="central"
+                                    fontSize="9"
+                                    fontWeight="600"
+                                    fill="#141414"
+                                  >
+                                    {edge.conditionBranch}
+                                  </text>
+                                </g>
+                              )}
+                            </g>
+                          );
+                        })}
+                      </svg>
+
+                      {builderNodes.map((node) => {
+                        const x = node.positionX ?? 24;
+                        const y = node.positionY ?? 24;
+                        const active = selectedNodeKey === node.nodeKey;
+                        return (
+                          <div
+                            key={node.nodeKey}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => setSelectedNodeKey(node.nodeKey)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                setSelectedNodeKey(node.nodeKey);
+                              }
+                            }}
+                            onPointerDown={(e) => {
+                              setSelectedNodeKey(node.nodeKey);
+                              dragOriginRef.current = {
+                                nodeKey: node.nodeKey,
+                                startClientX: e.clientX,
+                                startClientY: e.clientY,
+                                origX: x,
+                                origY: y,
+                              };
+                              setDraggingKey(node.nodeKey);
+                            }}
+                            style={{ left: x, top: y, width: 210 }}
+                            className={`absolute p-3 rounded-xl border bg-white shadow-card cursor-grab active:cursor-grabbing transition-shadow ${
+                              active
+                                ? 'border-[#141414] ring-2 ring-[#141414]/20 z-10'
+                                : 'border-[#E5E5E5] hover:border-[#9CA3AF]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="inline-flex items-center gap-1 min-w-0">
+                                <GripVertical className="h-3.5 w-3.5 text-[#9CA3AF] shrink-0" />
+                                <span className="text-xs font-semibold text-[#111827] truncate">
+                                  {node.label}
+                                </span>
+                              </span>
+                              <Badge variant={node.nodeType.startsWith('ai_') ? 'brand' : 'neutral'}>
+                                {node.nodeType}
+                              </Badge>
+                            </div>
+                            <p className="text-[10px] font-mono text-[#6B7280] mt-1 truncate">
+                              {node.nodeKey} ({x}, {y})
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </div>
             </Card>
 
@@ -607,6 +869,101 @@ export function AutomationPage() {
                       }}
                       className="w-full rounded-lg border border-[#E5E7EB] p-2 font-mono text-[11px]"
                     />
+                  </div>
+                  <div className="space-y-2 pt-1 border-t border-[#E5E5E5]">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-[#141414] flex items-center gap-1">
+                        <GitBranch className="h-3.5 w-3.5" /> Outgoing Branches
+                      </span>
+                      {builderNodes.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const fallbackTarget = builderNodes.find(
+                              (n) => n.nodeKey !== selectedNode.nodeKey
+                            );
+                            if (!fallbackTarget) return;
+                            setBuilderEdges((es) => [
+                              ...es,
+                              {
+                                sourceNodeKey: selectedNode.nodeKey,
+                                targetNodeKey: fallbackTarget.nodeKey,
+                                conditionBranch:
+                                  selectedNode.nodeType === 'condition'
+                                    ? 'true'
+                                    : selectedNode.nodeType === 'request_approval'
+                                      ? 'approved'
+                                      : 'default',
+                              },
+                            ]);
+                          }}
+                          className="text-[11px] font-semibold text-[#17823E] hover:underline"
+                        >
+                          + Add Branch
+                        </button>
+                      )}
+                    </div>
+                    {builderEdges
+                      .map((edge, idx) => ({ edge, idx }))
+                      .filter(({ edge }) => edge.sourceNodeKey === selectedNode.nodeKey)
+                      .map(({ edge, idx }) => (
+                        <div
+                          key={`${edge.sourceNodeKey}-${idx}`}
+                          className="rounded-lg border border-[#E5E5E5] bg-[#FAF8F5] p-2 space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <select
+                              aria-label="Branch condition"
+                              value={edge.conditionBranch ?? 'default'}
+                              onChange={(e) => {
+                                const val = e.target.value as DefEdge['conditionBranch'];
+                                setBuilderEdges((es) =>
+                                  es.map((item, i) =>
+                                    i === idx ? { ...item, conditionBranch: val } : item
+                                  )
+                                );
+                              }}
+                              className="h-7 rounded border border-[#E5E5E5] bg-white px-2 text-[11px]"
+                            >
+                              <option value="default">default</option>
+                              <option value="true">true</option>
+                              <option value="false">false</option>
+                              <option value="approved">approved</option>
+                              <option value="rejected">rejected</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setBuilderEdges((es) => es.filter((_, i) => i !== idx))
+                              }
+                              className="text-[11px] text-[#DC2626] hover:underline"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                          <select
+                            aria-label="Target node"
+                            value={edge.targetNodeKey}
+                            onChange={(e) => {
+                              const nextTarget = e.target.value;
+                              setBuilderEdges((es) =>
+                                es.map((item, i) =>
+                                  i === idx ? { ...item, targetNodeKey: nextTarget } : item
+                                )
+                              );
+                            }}
+                            className="w-full h-7 rounded border border-[#E5E5E5] bg-white px-2 text-[11px]"
+                          >
+                            {builderNodes
+                              .filter((n) => n.nodeKey !== selectedNode.nodeKey)
+                              .map((n) => (
+                                <option key={n.nodeKey} value={n.nodeKey}>
+                                  {n.label} ({n.nodeKey})
+                                </option>
+                              ))}
+                          </select>
+                        </div>
+                      ))}
                   </div>
                   {selectedNode.nodeType !== 'trigger' && (
                     <Button
@@ -783,6 +1140,92 @@ export function AutomationPage() {
           </div>
         </div>
       )}
+
+      {/* Test Workflow Drawer */}
+      <Drawer
+        open={testDrawerOpen}
+        onClose={() => setTestDrawerOpen(false)}
+        title={`Test Workflow${editingWorkflow ? `: ${editingWorkflow.name}` : ''}`}
+        subtitle="Runs this workflow against the backend execution engine with your saved nodes."
+      >
+        <div className="space-y-4 text-xs">
+          <div className="rounded-xl border border-[#E5E5E5] bg-[#FAF8F5] p-3.5 space-y-2">
+            <p className="font-semibold text-[#141414]">Execution Summary</p>
+            <p className="text-[#4B5563]">
+              Nodes: <span className="font-mono font-semibold">{builderNodes.length}</span> · Edges:{' '}
+              <span className="font-mono font-semibold">{builderEdges.length}</span>
+            </p>
+            <div className="space-y-1.5 pt-1">
+              {builderNodes.map((n, idx) => (
+                <div
+                  key={n.nodeKey}
+                  className="flex items-center justify-between rounded-lg bg-white border border-[#E5E5E5] px-2.5 py-1.5"
+                >
+                  <span className="font-medium text-[#141414]">
+                    {idx + 1}. {n.label}
+                  </span>
+                  <span className="font-mono text-[10px] text-[#666666]">{n.nodeType}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          {editingWorkflow && (
+            <Button
+              size="sm"
+              className="w-full"
+              loading={testRunMutation.isPending}
+              onClick={() => {
+                testRunMutation.mutate(editingWorkflow.id);
+                setTestDrawerOpen(false);
+              }}
+            >
+              <Play className="h-3.5 w-3.5" /> Execute Workflow Test Run
+            </Button>
+          )}
+        </div>
+      </Drawer>
+
+      {/* Workflow Settings Drawer */}
+      <Drawer
+        open={settingsDrawerOpen}
+        onClose={() => setSettingsDrawerOpen(false)}
+        title="Workflow Stop & Retry Policy"
+        subtitle="Configure global exit conditions and approval safety rules."
+      >
+        <div className="space-y-4 text-xs">
+          <label className="flex items-start justify-between gap-3 rounded-xl border border-[#E5E5E5] p-3.5 cursor-pointer">
+            <div>
+              <p className="font-semibold text-[#141414]">Stop sequence on prospect reply</p>
+              <p className="text-[#666666] mt-0.5">
+                Immediately halts pending follow-ups when an inbound message arrives.
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={stopOnReply}
+              onChange={(e) => setStopOnReply(e.target.checked)}
+              className="mt-0.5 accent-[#17823E]"
+            />
+          </label>
+          <label className="flex items-start justify-between gap-3 rounded-xl border border-[#E5E5E5] p-3.5 cursor-pointer">
+            <div>
+              <p className="font-semibold text-[#141414]">Stop sequence on booked meeting</p>
+              <p className="text-[#666666] mt-0.5">
+                Cancels scheduled workflow reminders once a calendar invite is confirmed.
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={stopOnMeeting}
+              onChange={(e) => setStopOnMeeting(e.target.checked)}
+              className="mt-0.5 accent-[#17823E]"
+            />
+          </label>
+          <p className="text-[11px] text-[#666666]">
+            Engine-level stop-on-reply and opt-out guards are enforced automatically in backend sequence workers.
+          </p>
+        </div>
+      </Drawer>
     </div>
   );
 }

@@ -1,23 +1,66 @@
 import 'dotenv/config';
 import { z } from 'zod';
 
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().positive().default(4000),
-  APP_URL: z.string().url().default('http://localhost:5173'),
-  API_URL: z.string().url().default('http://localhost:4000'),
-  CORS_ORIGINS: z.string().default('http://localhost:5173'),
-  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
-  REDIS_URL: z.string().default('redis://localhost:6379'),
-  JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
-  JWT_REFRESH_SECRET: z.string().min(16, 'JWT_REFRESH_SECRET must be at least 16 characters'),
-  JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
-  JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
-  ENCRYPTION_KEY: z
-    .string()
-    .regex(/^[0-9a-fA-F]{64}$/, 'ENCRYPTION_KEY must be a 64-char hex string')
-    .default('0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'),
-});
+const DEV_JWT_SECRET = 'dev-jwt-secret-change-in-production-0001';
+const DEV_JWT_REFRESH_SECRET = 'dev-jwt-refresh-secret-change-in-production-0002';
+const DEV_ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().positive().default(4000),
+    APP_URL: z.string().url().default('http://localhost:5173'),
+    API_URL: z.string().url().default('http://localhost:4000'),
+    CORS_ORIGINS: z.string().default('http://localhost:5173'),
+    DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+    REDIS_URL: z.string().default('redis://localhost:6379'),
+    JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
+    JWT_REFRESH_SECRET: z.string().min(16, 'JWT_REFRESH_SECRET must be at least 16 characters'),
+    JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
+    JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
+    // Lets OLLAMA providers reach loopback/private networks. Only for operator-trusted,
+    // self-hosted deployments: every tenant's Ollama URL gets this allowance. Default off.
+    OLLAMA_ALLOW_PRIVATE_NETWORK: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
+    ENCRYPTION_KEY: z
+      .string()
+      .regex(/^[0-9a-fA-F]{64}$/, 'ENCRYPTION_KEY must be a 64-char hex string')
+      .default(DEV_ENCRYPTION_KEY),
+  })
+  .superRefine((val, ctx) => {
+    if (val.NODE_ENV === 'production') {
+      if (val.JWT_SECRET === DEV_JWT_SECRET) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['JWT_SECRET'],
+          message: 'Default dev JWT_SECRET is forbidden in production',
+        });
+      }
+      if (val.JWT_REFRESH_SECRET === DEV_JWT_REFRESH_SECRET) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['JWT_REFRESH_SECRET'],
+          message: 'Default dev JWT_REFRESH_SECRET is forbidden in production',
+        });
+      }
+      if (val.JWT_SECRET === val.JWT_REFRESH_SECRET) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['JWT_REFRESH_SECRET'],
+          message: 'JWT_REFRESH_SECRET must differ from JWT_SECRET in production',
+        });
+      }
+      if (val.ENCRYPTION_KEY.toLowerCase() === DEV_ENCRYPTION_KEY) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ENCRYPTION_KEY'],
+          message: 'Default dev ENCRYPTION_KEY is forbidden in production',
+        });
+      }
+    }
+  });
 
 const parsed = envSchema.safeParse({
   NODE_ENV: process.env.NODE_ENV,
@@ -27,11 +70,16 @@ const parsed = envSchema.safeParse({
   CORS_ORIGINS: process.env.CORS_ORIGINS,
   DATABASE_URL:
     process.env.DATABASE_URL ??
-    'postgresql://neqtra:neqtra_dev_password@localhost:5432/neqtra_ai?schema=public',
+    (process.env.NODE_ENV === 'production'
+      ? ''
+      : 'postgresql://neqtra:neqtra_dev_password@localhost:5432/neqtra_ai?schema=public'),
   REDIS_URL: process.env.REDIS_URL,
-  JWT_SECRET: process.env.JWT_SECRET ?? 'dev-jwt-secret-change-in-production-0001',
+  OLLAMA_ALLOW_PRIVATE_NETWORK: process.env.OLLAMA_ALLOW_PRIVATE_NETWORK,
+  JWT_SECRET:
+    process.env.JWT_SECRET ?? (process.env.NODE_ENV === 'production' ? '' : DEV_JWT_SECRET),
   JWT_REFRESH_SECRET:
-    process.env.JWT_REFRESH_SECRET ?? 'dev-jwt-refresh-secret-change-in-production-0002',
+    process.env.JWT_REFRESH_SECRET ??
+    (process.env.NODE_ENV === 'production' ? '' : DEV_JWT_REFRESH_SECRET),
   JWT_ACCESS_EXPIRES_IN: process.env.JWT_ACCESS_EXPIRES_IN,
   JWT_REFRESH_EXPIRES_IN: process.env.JWT_REFRESH_EXPIRES_IN,
   ENCRYPTION_KEY: process.env.ENCRYPTION_KEY,

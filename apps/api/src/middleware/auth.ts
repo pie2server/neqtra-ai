@@ -1,14 +1,25 @@
 import type { NextFunction, Request, Response } from 'express';
 import { prisma } from '@neqtra/database';
 import { ForbiddenError, UnauthorizedError } from '@neqtra/shared';
-import { hasPermission, type OrganizationRole, type Permission } from '@neqtra/types';
+import {
+  hasAdminPermission,
+  hasPermission,
+  type AdminPermission,
+  type AuthImpersonationDTO,
+  type OrganizationRole,
+  type Permission,
+} from '@neqtra/types';
 import { verifyAccessToken } from '../lib/jwt.js';
+import { logger } from '../lib/logger.js';
+import { isImpersonationRequestAllowed } from './impersonation-policy.js';
 
 export interface AuthenticatedRequest extends Request {
   auth?: {
     userId: string;
     email: string;
     isPlatformAdmin: boolean;
+    adminPermissions: string[];
+    impersonation?: AuthImpersonationDTO | null;
   };
   tenant?: {
     organizationId: string;
@@ -17,9 +28,97 @@ export interface AuthenticatedRequest extends Request {
   };
 }
 
+type AuthContext = NonNullable<AuthenticatedRequest['auth']>;
+type TenantContext = NonNullable<AuthenticatedRequest['tenant']>;
+
+/**
+ * Verifies an access token against the database: user active, sessions not revoked,
+ * impersonation session (if any) still active. Shared by requireAuth and the SSE stream.
+ */
+export async function resolveAuthContext(token: string): Promise<AuthContext> {
+  let payload: ReturnType<typeof verifyAccessToken> & { iat?: number };
+  try {
+    payload = verifyAccessToken(token);
+  } catch {
+    throw new UnauthorizedError('Invalid or expired authentication token');
+  }
+
+  const user = await prisma.user.findFirst({
+    where: { id: payload.sub, deletedAt: null },
+    select: {
+      id: true,
+      email: true,
+      isPlatformAdmin: true,
+      adminPermissions: true,
+      sessionsRevokedAt: true,
+    },
+  });
+
+  if (!user) {
+    throw new UnauthorizedError('Account not found or deactivated');
+  }
+
+  // Tokens issued before an admin "revoke sessions" are dead. Tokens without iatMs fall back
+  // to iat (seconds), which rounds down, so same-second legacy tokens are rejected conservatively.
+  const issuedAtMs = payload.iatMs ?? (payload.iat ?? 0) * 1000;
+  if (user.sessionsRevokedAt && issuedAtMs < user.sessionsRevokedAt.getTime()) {
+    throw new UnauthorizedError('Session has been revoked');
+  }
+
+  let impersonation: AuthImpersonationDTO | null = null;
+  if (payload.impersonation) {
+    const sess = await prisma.impersonationSession.findFirst({
+      where: {
+        id: payload.impersonation.sessionId,
+        targetUserId: user.id,
+        organizationId: payload.impersonation.organizationId,
+        endedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      include: {
+        organization: { select: { id: true, name: true, deletedAt: true } },
+        adminUser: {
+          select: { deletedAt: true, isPlatformAdmin: true, adminPermissions: true, sessionsRevokedAt: true },
+        },
+      },
+    });
+    if (!sess || sess.organization.deletedAt) {
+      throw new UnauthorizedError('Impersonation session expired or revoked');
+    }
+    // The session lives only as long as its initiating admin keeps the right to start it.
+    const admin = sess.adminUser;
+    if (
+      admin.deletedAt ||
+      !hasAdminPermission(admin.isPlatformAdmin, admin.adminPermissions, 'admin:impersonate') ||
+      (admin.sessionsRevokedAt && admin.sessionsRevokedAt.getTime() > sess.createdAt.getTime())
+    ) {
+      throw new UnauthorizedError('Impersonation session expired or revoked');
+    }
+    impersonation = {
+      sessionId: sess.id,
+      adminUserId: sess.adminUserId,
+      targetUserId: user.id,
+      targetEmail: user.email,
+      organizationId: sess.organizationId,
+      organizationName: sess.organization.name,
+      reason: sess.reason,
+      expiresAt: sess.expiresAt.toISOString(),
+    };
+  }
+
+  return {
+    userId: user.id,
+    email: user.email,
+    // Explicitly strip Super Admin powers whenever operating inside a customer impersonation session
+    isPlatformAdmin: impersonation ? false : user.isPlatformAdmin,
+    adminPermissions: impersonation ? [] : user.adminPermissions,
+    impersonation,
+  };
+}
+
 export async function requireAuth(
   req: AuthenticatedRequest,
-  _res: Response,
+  res: Response,
   next: NextFunction
 ): Promise<void> {
   try {
@@ -30,21 +129,22 @@ export async function requireAuth(
       throw new UnauthorizedError('Missing Bearer authentication token');
     }
 
-    const payload = verifyAccessToken(token);
-    const user = await prisma.user.findFirst({
-      where: { id: payload.sub, deletedAt: null },
-      select: { id: true, email: true, isPlatformAdmin: true },
-    });
-
-    if (!user) {
-      throw new UnauthorizedError('Account not found or deactivated');
+    req.auth = await resolveAuthContext(token);
+    if (req.auth.impersonation) {
+      const path = (req.baseUrl + req.path) || req.originalUrl.split('?')[0];
+      const allowed = isImpersonationRequestAllowed(req.method, path);
+      if (!allowed || (req.method !== 'GET' && req.method !== 'HEAD')) {
+        auditImpersonatedRequest(req, res, req.auth, allowed);
+      }
+      if (!allowed) {
+        next(
+          new ForbiddenError(
+            'This action is not available during support impersonation (see impersonation policy)'
+          )
+        );
+        return;
+      }
     }
-
-    req.auth = {
-      userId: user.id,
-      email: user.email,
-      isPlatformAdmin: user.isPlatformAdmin,
-    };
 
     next();
   } catch (err) {
@@ -57,10 +157,83 @@ export async function requireAuth(
 }
 
 /**
- * Resolves and verifies tenant membership strictly against OrganizationMember.
- * Prevents cross-tenant access by verifying organizationId (and optional workspaceId)
- * before any downstream route handler executes.
+ * Attributes every write (and every blocked request) made under impersonation to the real
+ * admin. Uses 'close', which also fires when the client aborts mid-request.
  */
+function auditImpersonatedRequest(
+  req: Request,
+  res: Response,
+  auth: AuthContext,
+  allowed: boolean
+): void {
+  const imp = auth.impersonation!;
+  res.on('close', () => {
+    prisma.auditLog
+      .create({
+        data: {
+          organizationId: imp.organizationId,
+          userId: imp.adminUserId,
+          action: 'ADMIN_IMPERSONATION_REQUEST',
+          resource: 'ImpersonationSession',
+          resourceId: imp.sessionId,
+          details: {
+            method: req.method,
+            path: req.originalUrl.split('?')[0],
+            statusCode: res.statusCode,
+            completed: res.writableFinished,
+            blockedByPolicy: !allowed,
+            targetUserId: imp.targetUserId,
+          },
+          ipAddress: req.ip,
+        },
+      })
+      .catch((err) => logger.error({ err, sessionId: imp.sessionId }, 'Failed to write impersonation audit log'));
+  });
+}
+
+/**
+ * Tenant access requires an active membership of an existing, non-suspended organization.
+ * Being a platform admin grants nothing here. Impersonation is locked to its session's org.
+ */
+export async function resolveTenantContext(
+  auth: AuthContext,
+  organizationId: string | undefined,
+  workspaceId: string | undefined
+): Promise<TenantContext> {
+  if (!organizationId) {
+    throw new ForbiddenError('Missing X-Organization-Id tenant context header');
+  }
+
+  if (auth.impersonation && organizationId !== auth.impersonation.organizationId) {
+    throw new ForbiddenError('Impersonation session is locked to a single organization');
+  }
+
+  const membership = await prisma.organizationMember.findUnique({
+    where: { organizationId_userId: { organizationId, userId: auth.userId } },
+    include: { organization: { select: { status: true, deletedAt: true } } },
+  });
+
+  if (!membership || membership.organization.deletedAt) {
+    throw new ForbiddenError('You do not have access to this organization');
+  }
+
+  if (membership.organization.status === 'SUSPENDED') {
+    throw new ForbiddenError('Organization is suspended');
+  }
+
+  if (workspaceId) {
+    const workspace = await prisma.workspace.findFirst({
+      where: { id: workspaceId, organizationId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!workspace) {
+      throw new ForbiddenError('Workspace does not belong to the active organization');
+    }
+  }
+
+  return { organizationId, workspaceId, role: membership.role as OrganizationRole };
+}
+
 export async function requireTenantContext(
   req: AuthenticatedRequest,
   _res: Response,
@@ -82,48 +255,7 @@ export async function requireTenantContext(
       (typeof req.query.workspaceId === 'string' && req.query.workspaceId.trim()) ||
       undefined;
 
-    if (!organizationId) {
-      throw new ForbiddenError('Missing X-Organization-Id tenant context header');
-    }
-
-    const membership = await prisma.organizationMember.findUnique({
-      where: {
-        organizationId_userId: {
-          organizationId,
-          userId: req.auth.userId,
-        },
-      },
-      include: {
-        organization: { select: { id: true, status: true, deletedAt: true } },
-      },
-    });
-
-    if (!membership || membership.organization.deletedAt) {
-      if (!req.auth.isPlatformAdmin) {
-        throw new ForbiddenError('You do not have access to this organization');
-      }
-    }
-
-    if (membership?.organization.status === 'SUSPENDED' && !req.auth.isPlatformAdmin) {
-      throw new ForbiddenError('Organization is suspended');
-    }
-
-    if (workspaceId) {
-      const workspace = await prisma.workspace.findFirst({
-        where: { id: workspaceId, organizationId, deletedAt: null },
-        select: { id: true },
-      });
-      if (!workspace) {
-        throw new ForbiddenError('Workspace does not belong to the active organization');
-      }
-    }
-
-    req.tenant = {
-      organizationId,
-      workspaceId,
-      role: (membership?.role ?? 'ORG_OWNER') as OrganizationRole,
-    };
-
+    req.tenant = await resolveTenantContext(req.auth, organizationId, workspaceId);
     next();
   } catch (err) {
     next(err);
@@ -137,7 +269,7 @@ export function requirePermission(permission: Permission) {
       return;
     }
 
-    const allowed = hasPermission(req.tenant.role, permission, req.auth.isPlatformAdmin);
+    const allowed = hasPermission(req.tenant.role, permission);
     if (!allowed) {
       next(new ForbiddenError(`Missing required permission: ${permission}`));
       return;
@@ -152,8 +284,42 @@ export function requirePlatformAdmin(
   _res: Response,
   next: NextFunction
 ): void {
+  if (req.auth?.impersonation) {
+    next(new ForbiddenError('Super Admin endpoints are disabled during support impersonation'));
+    return;
+  }
   if (!req.auth?.isPlatformAdmin) {
     next(new ForbiddenError('Platform Super Admin access required'));
+    return;
+  }
+  next();
+}
+
+export function requireAdminPermission(permission: AdminPermission) {
+  return (req: AuthenticatedRequest, _res: Response, next: NextFunction): void => {
+    if (req.auth?.impersonation || !req.auth?.isPlatformAdmin) {
+      next(new ForbiddenError('Platform Super Admin access required'));
+      return;
+    }
+    if (!hasAdminPermission(req.auth.isPlatformAdmin, req.auth.adminPermissions, permission)) {
+      next(new ForbiddenError(`Missing required admin permission: ${permission}`));
+      return;
+    }
+    next();
+  };
+}
+
+export function rejectDuringImpersonation(
+  req: AuthenticatedRequest,
+  _res: Response,
+  next: NextFunction
+): void {
+  if (req.auth?.impersonation) {
+    next(
+      new ForbiddenError(
+        'High-risk billing, credential, and security mutations are blocked during customer impersonation'
+      )
+    );
     return;
   }
   next();

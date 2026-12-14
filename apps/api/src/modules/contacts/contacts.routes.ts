@@ -9,6 +9,7 @@ import {
   type AuthenticatedRequest,
 } from '../../middleware/auth.js';
 import { recordActivityEvent } from '../../lib/activity.js';
+import { sanitizeCsvCell } from '../../lib/csv.js';
 import { realtimeBus } from '../../lib/realtime.js';
 
 export const contactsRouter = Router();
@@ -149,10 +150,7 @@ contactsRouter.get(
       });
 
       const header = 'firstName,lastName,email,phone,company,jobTitle,location,country,source,tags';
-      const escapeCsv = (val: string | null | undefined) => {
-        const s = (val ?? '').replace(/"/g, '""');
-        return `"${s}"`;
-      };
+      const escapeCsv = sanitizeCsvCell;
       const rows = contacts.map((c) =>
         [
           escapeCsv(c.firstName),
@@ -260,6 +258,7 @@ contactsRouter.get(
         where: {
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
           deletedAt: null,
         },
         include: {
@@ -299,6 +298,7 @@ contactsRouter.patch(
         where: {
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
           deletedAt: null,
         },
       });
@@ -344,6 +344,7 @@ contactsRouter.delete(
         where: {
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
           deletedAt: null,
         },
       });

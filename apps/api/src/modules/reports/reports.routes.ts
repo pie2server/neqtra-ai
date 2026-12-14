@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma, type Prisma } from '@neqtra/database';
 import { NotFoundError } from '@neqtra/shared';
+import { sanitizeCsvCell } from '../../lib/csv.js';
 import {
   requireAuth,
   requirePermission,
@@ -79,9 +80,16 @@ reportsRouter.get(
         });
         csv = [
           'provider,model,requestType,inputTokens,outputTokens,estimatedCostUsd,createdAt',
-          ...rows.map(
-            (r) =>
-              `${r.providerType},${r.modelKey},${r.requestType},${r.inputTokens},${r.outputTokens},${r.estimatedCostUsd},${r.createdAt.toISOString()}`
+          ...rows.map((r) =>
+            [
+              sanitizeCsvCell(r.providerType),
+              sanitizeCsvCell(r.modelKey),
+              sanitizeCsvCell(r.requestType),
+              r.inputTokens,
+              r.outputTokens,
+              r.estimatedCostUsd,
+              r.createdAt.toISOString(),
+            ].join(',')
           ),
         ].join('\n');
       } else {
@@ -92,9 +100,16 @@ reportsRouter.get(
         });
         csv = [
           'email,company,status,score,dealValueUsd,source,createdAt',
-          ...leads.map(
-            (l) =>
-              `"${l.contact.email}","${l.contact.company ?? ''}","${l.status}",${l.score},${(l.dealValueCents / 100).toFixed(2)},"${l.source ?? ''}",${l.createdAt.toISOString()}`
+          ...leads.map((l) =>
+            [
+              sanitizeCsvCell(l.contact.email),
+              sanitizeCsvCell(l.contact.company ?? ''),
+              sanitizeCsvCell(l.status),
+              l.score,
+              (l.dealValueCents / 100).toFixed(2),
+              sanitizeCsvCell(l.source ?? ''),
+              l.createdAt.toISOString(),
+            ].join(',')
           ),
         ].join('\n');
       }

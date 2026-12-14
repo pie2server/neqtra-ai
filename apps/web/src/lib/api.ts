@@ -15,9 +15,42 @@ export class ApiClientError extends Error {
   }
 }
 
-async function rawFetch<T>(path: string, options: RequestInit = {}, retry = true): Promise<T> {
-  const { accessToken, refreshToken, activeOrgId, activeWorkspaceId, setTokens, clearSession } =
-    useAuthStore.getState();
+let refreshInFlight: Promise<string | null> | null = null;
+
+/**
+ * Exchanges the stored refresh token for a new access token. Concurrent callers share one
+ * request (refresh tokens rotate, so parallel refreshes would race). A rejected refresh
+ * (revoked/expired) clears the session; a network failure keeps it and returns null.
+ */
+export function refreshAccessToken(): Promise<string | null> {
+  refreshInFlight ??= (async () => {
+    const { refreshToken, setTokens, clearSession } = useAuthStore.getState();
+    if (!refreshToken) return null;
+    let res: Response;
+    try {
+      res = await fetch(`${API_BASE}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+      });
+    } catch {
+      return null;
+    }
+    if (!res.ok) {
+      clearSession();
+      return null;
+    }
+    const json = (await res.json()) as { data: { accessToken: string; refreshToken: string } };
+    setTokens(json.data.accessToken, json.data.refreshToken);
+    return json.data.accessToken;
+  })().finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+}
+
+async function rawFetch<T>(path: string, options: RequestInit = {}, retry = true, envelope = false): Promise<T> {
+  const { accessToken, refreshToken, activeOrgId, activeWorkspaceId } = useAuthStore.getState();
 
   const headers = new Headers(options.headers);
   if (!headers.has('Content-Type') && options.body) {
@@ -36,17 +69,9 @@ async function rawFetch<T>(path: string, options: RequestInit = {}, retry = true
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
 
   if (res.status === 401 && retry && refreshToken && !path.startsWith('/auth/')) {
-    const refreshRes = await fetch(`${API_BASE}/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken }),
-    });
-    if (refreshRes.ok) {
-      const refreshData = await refreshRes.json();
-      setTokens(refreshData.data.accessToken, refreshData.data.refreshToken);
-      return rawFetch<T>(path, options, false);
-    } else {
-      clearSession();
+    // Another caller may already have refreshed while this request was in flight.
+    if (useAuthStore.getState().accessToken !== accessToken || (await refreshAccessToken())) {
+      return rawFetch<T>(path, options, false, envelope);
     }
   }
 
@@ -60,11 +85,20 @@ async function rawFetch<T>(path: string, options: RequestInit = {}, retry = true
     );
   }
 
-  return json.data as T;
+  return (envelope ? json : json.data) as T;
+}
+
+export interface PageMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
 }
 
 export const api = {
   get: <T>(path: string) => rawFetch<T>(path, { method: 'GET' }),
+  /** For paginated endpoints: returns the rows and the `meta` that `get` drops. */
+  getPage: <T>(path: string) => rawFetch<{ data: T[]; meta: PageMeta }>(path, { method: 'GET' }, true, true),
   post: <T>(path: string, body?: unknown) =>
     rawFetch<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
   patch: <T>(path: string, body?: unknown) =>

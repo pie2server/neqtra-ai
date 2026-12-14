@@ -3,13 +3,21 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma, type OrgRole } from '@neqtra/database';
 import { ConflictError, ForbiddenError, NotFoundError, sha256 } from '@neqtra/shared';
+import { hasPermission } from '@neqtra/types';
 import {
+  rejectDuringImpersonation,
   requireAuth,
   requirePermission,
   requireTenantContext,
   type AuthenticatedRequest,
 } from '../../middleware/auth.js';
 import { realtimeBus } from '../../lib/realtime.js';
+import {
+  assertOwnerWouldRemain,
+  revokeIneligibleMemberApiKeys,
+  revokeStaleMemberInvitations,
+  withOrgOwnershipLock,
+} from '../../lib/org-ownership.js';
 
 export const teamRouter = Router();
 
@@ -20,6 +28,16 @@ const ORG_ROLES = [
   'SALES_REP',
   'VIEWER',
 ] as const;
+
+/** ORG_ROLES is ordered most → least privileged; true if role a ranks above role b. */
+const outranks = (a: string, b: string) =>
+  ORG_ROLES.indexOf(a as (typeof ORG_ROLES)[number]) < ORG_ROLES.indexOf(b as (typeof ORG_ROLES)[number]);
+
+function assertNoUpwardRoleChange(actorRole: string, ...roles: string[]): void {
+  if (roles.some((r) => outranks(r, actorRole))) {
+    throw new ForbiddenError('You cannot assign or manage a role above your own');
+  }
+}
 
 /**
  * POST /api/v1/team/invitations/accept
@@ -35,18 +53,53 @@ teamRouter.post(
 
       const invitation = await prisma.teamInvitation.findUnique({
         where: { tokenHash },
-        include: { organization: { select: { id: true, name: true } } },
+        include: { organization: { select: { id: true, name: true, status: true, deletedAt: true } } },
       });
 
       if (!invitation || invitation.status !== 'PENDING' || invitation.expiresAt < new Date()) {
         throw new NotFoundError('Valid pending invitation');
       }
 
+      if (!invitation.organization || invitation.organization.deletedAt || invitation.organization.status === 'SUSPENDED') {
+        throw new ForbiddenError('Organization is suspended or unavailable');
+      }
+
       if (invitation.email.toLowerCase() !== req.auth!.email.toLowerCase()) {
         throw new ForbiddenError('This invitation was issued for a different email address');
       }
 
-      const member = await prisma.$transaction(async (tx) => {
+      const outcome = await withOrgOwnershipLock(invitation.organizationId, async (tx) => {
+        const inviter = await tx.organizationMember.findUnique({
+          where: {
+            organizationId_userId: {
+              organizationId: invitation.organizationId,
+              userId: invitation.invitedById,
+            },
+          },
+          include: { user: { select: { deletedAt: true } } },
+        });
+
+        if (
+          !inviter ||
+          inviter.user.deletedAt ||
+          !hasPermission(inviter.role, 'org:members:manage') ||
+          outranks(invitation.role, inviter.role)
+        ) {
+          await tx.teamInvitation.updateMany({
+            where: { id: invitation.id, status: 'PENDING' },
+            data: { status: 'REVOKED' },
+          });
+          return { staleInviter: true as const };
+        }
+
+        const claimed = await tx.teamInvitation.updateMany({
+          where: { id: invitation.id, status: 'PENDING', expiresAt: { gt: new Date() } },
+          data: { status: 'ACCEPTED', acceptedAt: new Date() },
+        });
+        if (claimed.count === 0) {
+          return { alreadyConsumed: true as const };
+        }
+
         const created = await tx.organizationMember.upsert({
           where: {
             organizationId_userId: {
@@ -63,11 +116,6 @@ teamRouter.post(
           },
         });
 
-        await tx.teamInvitation.update({
-          where: { id: invitation.id },
-          data: { status: 'ACCEPTED', acceptedAt: new Date() },
-        });
-
         await tx.auditLog.create({
           data: {
             organizationId: invitation.organizationId,
@@ -78,8 +126,16 @@ teamRouter.post(
           },
         });
 
-        return created;
+        return { staleInviter: false as const, alreadyConsumed: false as const, member: created };
       });
+
+      if (outcome.staleInviter) {
+        throw new ForbiddenError('This invitation is no longer authorized by an active administrator');
+      }
+      if (outcome.alreadyConsumed) {
+        throw new NotFoundError('Valid pending invitation');
+      }
+      const member = outcome.member;
 
       realtimeBus.emit(invitation.organizationId, 'team.updated', {
         action: 'member_joined',
@@ -178,6 +234,8 @@ teamRouter.get(
 teamRouter.post(
   '/invitations',
   requirePermission('org:members:manage'),
+  // An impersonating admin must not mint a standing invitation (e.g. to their own email).
+  rejectDuringImpersonation,
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const input = z
@@ -188,6 +246,7 @@ teamRouter.post(
         .parse(req.body);
 
       const organizationId = req.tenant!.organizationId;
+      assertNoUpwardRoleChange(req.tenant!.role, input.role);
 
       const existingMember = await prisma.organizationMember.findFirst({
         where: { organizationId, user: { email: input.email } },
@@ -200,15 +259,21 @@ teamRouter.post(
       const tokenHash = sha256(rawToken);
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
-      const invitation = await prisma.teamInvitation.create({
-        data: {
-          organizationId,
-          email: input.email,
-          role: input.role as OrgRole,
-          tokenHash,
-          invitedById: req.auth!.userId,
-          expiresAt,
-        },
+      const invitation = await prisma.$transaction(async (tx) => {
+        await tx.teamInvitation.updateMany({
+          where: { organizationId, email: input.email, status: 'PENDING' },
+          data: { status: 'REVOKED' },
+        });
+        return tx.teamInvitation.create({
+          data: {
+            organizationId,
+            email: input.email,
+            role: input.role as OrgRole,
+            tokenHash,
+            invitedById: req.auth!.userId,
+            expiresAt,
+          },
+        });
       });
 
       await prisma.auditLog.create({
@@ -264,29 +329,42 @@ teamRouter.delete(
 teamRouter.patch(
   '/members/:memberId',
   requirePermission('org:members:manage'),
+  rejectDuringImpersonation,
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const { role } = z.object({ role: z.enum(ORG_ROLES) }).parse(req.body);
       const organizationId = req.tenant!.organizationId;
 
-      const member = await prisma.organizationMember.findFirst({
-        where: { id: String(req.params.memberId), organizationId },
-      });
-      if (!member) throw new NotFoundError('OrganizationMember');
-
-      if (member.role === 'ORG_OWNER' && role !== 'ORG_OWNER') {
-        const ownerCount = await prisma.organizationMember.count({
-          where: { organizationId, role: 'ORG_OWNER' },
+      const updated = await withOrgOwnershipLock(organizationId, async (tx) => {
+        const member = await tx.organizationMember.findFirst({
+          where: { id: String(req.params.memberId), organizationId },
         });
-        if (ownerCount <= 1) {
-          throw new ForbiddenError('Cannot demote the last Organization Owner');
+        if (!member) throw new NotFoundError('OrganizationMember');
+        // Blocks e.g. AGENCY_ADMIN → ORG_OWNER on itself, and touching members ranked above the actor.
+        assertNoUpwardRoleChange(req.tenant!.role, role, member.role);
+        if (role !== 'ORG_OWNER') {
+          await assertOwnerWouldRemain(tx, organizationId, member.role, () =>
+            new ForbiddenError('Cannot demote the last Organization Owner')
+          );
         }
-      }
-
-      const updated = await prisma.organizationMember.update({
-        where: { id: member.id },
-        data: { role: role as OrgRole },
-        include: { user: { select: { id: true, email: true, fullName: true } } },
+        const nextMember = await tx.organizationMember.update({
+          where: { id: member.id },
+          data: { role: role as OrgRole },
+          include: { user: { select: { id: true, email: true, fullName: true } } },
+        });
+        await revokeStaleMemberInvitations(tx, {
+          organizationId,
+          userId: member.userId,
+          newRole: role,
+        });
+        await revokeIneligibleMemberApiKeys(tx, {
+          organizationId,
+          userId: member.userId,
+          newRole: role,
+          actorUserId: req.auth!.userId,
+          reason: 'MEMBER_ROLE_DOWNGRADED',
+        });
+        return nextMember;
       });
 
       realtimeBus.emit(organizationId, 'team.updated', {
@@ -308,21 +386,30 @@ teamRouter.delete(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const organizationId = req.tenant!.organizationId;
-      const member = await prisma.organizationMember.findFirst({
-        where: { id: String(req.params.memberId), organizationId },
-      });
-      if (!member) throw new NotFoundError('OrganizationMember');
-
-      if (member.role === 'ORG_OWNER') {
-        const ownerCount = await prisma.organizationMember.count({
-          where: { organizationId, role: 'ORG_OWNER' },
+      const member = await withOrgOwnershipLock(organizationId, async (tx) => {
+        const target = await tx.organizationMember.findFirst({
+          where: { id: String(req.params.memberId), organizationId },
         });
-        if (ownerCount <= 1) {
-          throw new ForbiddenError('Cannot remove the last Organization Owner');
-        }
-      }
-
-      await prisma.organizationMember.delete({ where: { id: member.id } });
+        if (!target) throw new NotFoundError('OrganizationMember');
+        assertNoUpwardRoleChange(req.tenant!.role, target.role);
+        await assertOwnerWouldRemain(tx, organizationId, target.role, () =>
+          new ForbiddenError('Cannot remove the last Organization Owner')
+        );
+        await tx.organizationMember.delete({ where: { id: target.id } });
+        await revokeStaleMemberInvitations(tx, {
+          organizationId,
+          userId: target.userId,
+          newRole: null,
+        });
+        await revokeIneligibleMemberApiKeys(tx, {
+          organizationId,
+          userId: target.userId,
+          newRole: null,
+          actorUserId: req.auth!.userId,
+          reason: 'MEMBER_REMOVED',
+        });
+        return target;
+      });
 
       realtimeBus.emit(organizationId, 'team.updated', {
         action: 'member_removed',

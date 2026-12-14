@@ -1,3 +1,5 @@
+import { secureFetch } from '../core/secure-fetch.js';
+import { ProviderHttpError, resilientFetch } from '../core/http.js';
 import type { ConnectionTestResult, NormalizedEmailMessage, SendEmailInput } from '../core/types.js';
 
 export const GMAIL_SCOPES = [
@@ -34,7 +36,7 @@ export async function exchangeGmailOAuthCode(input: {
   code: string;
   codeVerifier?: string | null;
 }) {
-  const res = await fetch('https://oauth2.googleapis.com/token', {
+  const res = await secureFetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -64,7 +66,7 @@ export async function refreshGmailToken(input: {
   clientSecret: string;
   refreshToken: string;
 }) {
-  const res = await fetch('https://oauth2.googleapis.com/token', {
+  const res = await secureFetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -84,7 +86,7 @@ export async function refreshGmailToken(input: {
 export async function testGmailConnection(accessToken: string): Promise<ConnectionTestResult> {
   const start = Date.now();
   try {
-    const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile', {
+    const res = await secureFetch('https://gmail.googleapis.com/gmail/v1/users/me/profile', {
       headers: { Authorization: `Bearer ${accessToken}` },
       signal: AbortSignal.timeout(10_000),
     });
@@ -138,7 +140,8 @@ export async function sendGmailMessage(input: SendEmailInput): Promise<{
   threadId: string;
 }> {
   const raw = buildGmailRawMime(input);
-  const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+  const res = await resilientFetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+    provider: 'GMAIL',
     method: 'POST',
     headers: {
       Authorization: `Bearer ${input.accessToken}`,
@@ -148,10 +151,17 @@ export async function sendGmailMessage(input: SendEmailInput): Promise<{
       raw,
       ...(input.threadId ? { threadId: input.threadId } : {}),
     }),
-    signal: AbortSignal.timeout(15_000),
+    timeoutMs: 15_000,
+    maxRetries: 2,
   });
   if (!res.ok) {
-    throw new Error(`Gmail send failed (${res.status}): ${(await res.text()).slice(0, 200)}`);
+    const errText = (await res.text()).slice(0, 300);
+    throw new ProviderHttpError({
+      provider: 'GMAIL',
+      status: res.status,
+      message: `Gmail send failed (${res.status}): ${errText}`,
+      retryAfterMs: res.headers.get('retry-after') ? Number(res.headers.get('retry-after')) * 1000 : undefined,
+    });
   }
   return (await res.json()) as { id: string; threadId: string };
 }
@@ -160,7 +170,7 @@ export async function fetchGmailMessages(
   accessToken: string,
   maxResults = 10
 ): Promise<NormalizedEmailMessage[]> {
-  const listRes = await fetch(
+  const listRes = await secureFetch(
     `https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${maxResults}`,
     {
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -174,7 +184,7 @@ export async function fetchGmailMessages(
   const results: NormalizedEmailMessage[] = [];
 
   for (const item of (list.messages ?? []).slice(0, maxResults)) {
-    const msgRes = await fetch(
+    const msgRes = await secureFetch(
       `https://gmail.googleapis.com/gmail/v1/users/me/messages/${item.id}?format=full`,
       {
         headers: { Authorization: `Bearer ${accessToken}` },

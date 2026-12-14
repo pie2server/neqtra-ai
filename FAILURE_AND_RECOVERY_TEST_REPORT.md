@@ -1,0 +1,20 @@
+# FAILURE AND RECOVERY TEST REPORT — NEQTRA AI
+
+**Date:** 2026-12-12  
+**Test Environment:** Local Docker PostgreSQL 17.12 (`neqtra-postgres`, `localhost:5433`) + Local Docker Redis 7 (`neqtra-redis`, `127.0.0.1:6379`) + Spawned Node OS worker processes (`apps/api/src/worker.ts`)
+
+---
+
+## Resilience & Recovery Matrix
+
+| Failure Scenario | Test Method | Status | Observed Evidence |
+| :--- | :--- | :--- | :--- |
+| **Redis unavailable during job processing** | `staging-validation.test.ts` + `distributed-infra.test.ts` pointed `REDIS_URL` to unreachable `127.0.0.1:6399` and tested rate-limiter exception fallback | **PASS** | `enqueueWorkflowExecutionJob()` returned `{ queued: false, via: 'postgres-fallback' }` cleanly without throwing; `enforceProviderRateLimit()` resolved using local fallback; `runWorkerRecoveryTick()` reclaims persisted Postgres rows upon recovery. |
+| **Worker restart / crash (`SIGKILL` mid-job)** | `staging-validation.test.ts` seeded stalled `RUNNING` `WorkflowExecution` (>6 min old) and spawned fresh OS worker `tsx src/worker.ts` (`WORKER_ID=stg-crash-recovery-*`); `distributed-infra.test.ts` also verified `SIGTERM` clean drain (`exit 0`) | **PASS** | Fresh worker automatically executed startup `runWorkerRecoveryTick()` and completed stalled workflow cleanly (`status: COMPLETED`, `nodeExecutions.length: 2`). |
+| **Duplicate webhook delivery** | `distributed-infra.test.ts` & `stage4.test.ts` delivered identical signed webhooks with shared idempotency keys | **PASS** | First request returned `201 { duplicate: false }`; replay returned `200 { duplicate: true }` without creating duplicate conversation/message rows. |
+| **Provider rate limiting (`429`) & `5xx` errors** | `packages/integrations/src/integrations.test.ts` (`resilientFetch` mock HTTP `429` -> `200`), `p0-remediation.test.ts` (`401`/`429`/`500` channel failures), & `distributed-infra.test.ts` (two `ioredis` clients sharing Redis Lua `GMAIL` bucket) | **PASS** *(HTTP mocked)* | `resilientFetch` retried `429` with backoff; Redis Lua enforced `3` max per `5s` across independent clients; failed outbound sends recorded `FAILED` rather than synthetic `SENT`. Live vendor rate-limit headers `NOT_RUN` (`BLOCKED`). |
+| **OAuth token expiry and refresh** | `staging-validation.test.ts` (`resolveFreshOAuthAccessToken` with expired `OAuthToken` + controlled Google token response) | **PASS** *(HTTP mocked)* | Detected expired access token (`expiresAt < now + 120s`), exchanged refresh token, rotated `OAuthToken.encryptedAccessToken` in DB, and returned fresh token. Live Google/Microsoft token rotation `BLOCKED`. |
+| **AI provider failure (`5xx` / outage)** | `staging-validation.test.ts` injected failing `AICompletionTransport` (`Error: Simulated 503 OpenAI Outage`) on `/api/v1/ai/classify` | **PASS** *(HTTP mocked)* | Route returned `500` and atomic `releaseAICreditReservation()` restored `Subscription.creditsRemaining` to exact pre-call balance (`no credit burn on failure`). Live vendor timeout/fallback `BLOCKED`. |
+| **Duplicate outbound message prevention** | `p0-remediation.test.ts` & `stage2.test.ts` (`POST /conversations/:id/messages` with repeated `idempotencyKey`) + `security-hardening.test.ts` cross-tenant check | **PASS** | Duplicate `idempotencyKey` within same tenant conversation returned existing message (`200`) with only `1` provider send attempt; cross-tenant reuse rejected with `409`. |
+| **Workspace & tenant isolation** | `staging-validation.test.ts`, `audit-verification.test.ts`, `distributed-infra.test.ts` (cross-org `404`/`403`, cross-workspace `0` leaks, SSE Pub/Sub workspace filter, DLQ `/failed-jobs`) | **PASS** | Zero cross-tenant or cross-workspace data exposure observed. |
+| **PostgreSQL backup & actual restore drill** | Executed live against `neqtra-postgres` (`pg_dump (PostgreSQL) 17.12` custom dump `/tmp/neqtra_drill.dump` -> created fresh DB `neqtra_restore_drill` -> `pg_restore` -> verified SQL queries -> dropped drill DB) | **PASS** | Restored cleanly with exact table/migration integrity: `_prisma_migrations = 9`, `Organization = 2`. |

@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '@neqtra/database';
 import { NotFoundError, slugify } from '@neqtra/shared';
+import { isValidIanaTimeZone } from '../../lib/timezone.js';
 import {
   requireAuth,
   requirePermission,
@@ -12,16 +13,24 @@ import {
 
 export const workspacesRouter = Router();
 
+const timezoneSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .refine((val) => isValidIanaTimeZone(val), { message: 'Invalid IANA timezone identifier' });
+
 const createWorkspaceSchema = z.object({
   name: z.string().trim().min(2).max(100),
-  timezone: z.string().trim().min(1).max(64).default('UTC'),
+  timezone: timezoneSchema.default('UTC'),
   defaultLanguage: z.string().trim().min(2).max(10).default('en'),
 });
 
 const updateWorkspaceSchema = z.object({
   name: z.string().trim().min(2).max(100).optional(),
-  timezone: z.string().trim().min(1).max(64).optional(),
+  timezone: timezoneSchema.optional(),
   defaultLanguage: z.string().trim().min(2).max(10).optional(),
+  companyProfile: z.record(z.any()).optional(),
 });
 
 workspacesRouter.use(requireAuth, requireTenantContext);
@@ -147,9 +156,23 @@ workspacesRouter.patch(
         throw new NotFoundError('Workspace');
       }
 
+      const mergedCompanyProfile =
+        input.companyProfile &&
+        typeof existing.companyProfile === 'object' &&
+        existing.companyProfile !== null &&
+        !Array.isArray(existing.companyProfile)
+          ? {
+              ...(existing.companyProfile as Record<string, unknown>),
+              ...input.companyProfile,
+            }
+          : input.companyProfile;
+
       const updated = await prisma.workspace.update({
         where: { id: existing.id },
-        data: input,
+        data: {
+          ...input,
+          ...(mergedCompanyProfile !== undefined ? { companyProfile: mergedCompanyProfile } : {}),
+        },
       });
 
       res.json({ success: true, data: updated });

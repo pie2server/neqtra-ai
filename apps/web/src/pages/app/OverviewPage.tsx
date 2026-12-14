@@ -32,7 +32,7 @@ import {
   Mail,
   MessageSquare,
 } from 'lucide-react';
-import type { DashboardMetricsDTO } from '@neqtra/types';
+import type { DashboardMetricsDTO, EffectiveAppExperienceDTO } from '@neqtra/types';
 import { api } from '../../lib/api';
 import { useAuthStore } from '../../store/auth';
 import { Badge, Card, EmptyState, Skeleton } from '../../components/ui/Primitives';
@@ -61,6 +61,7 @@ export function OverviewPage() {
   const navigate = useNavigate();
   const { activeOrgId, activeWorkspaceId } = useAuthStore();
   const [days, setDays] = useState(14);
+  const [selectedAgentId, setSelectedAgentId] = useState('');
   const [showHowItWorks, setShowHowItWorks] = useState(true);
 
   const dismissKey = `neqtra_dashboard_setup_dismissed_${activeWorkspaceId || activeOrgId || 'default'}`;
@@ -72,9 +73,23 @@ export function OverviewPage() {
     }
   });
 
+  const runtimeQuery = useQuery({
+    queryKey: ['auth-runtime', activeOrgId],
+    queryFn: () =>
+      api.get<{ effectiveExperience?: EffectiveAppExperienceDTO }>('/auth/runtime'),
+    enabled: Boolean(activeOrgId),
+    staleTime: 15_000,
+  });
+  const dashExp = runtimeQuery.data?.effectiveExperience?.appExperience.dashboard;
+  const widgetMap = new Map((dashExp?.widgets ?? []).map((w) => [w.key, w]));
+  const isWidgetVisible = (key: string) => widgetMap.get(key as never)?.visible !== false;
+
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['dashboard', activeOrgId, activeWorkspaceId, days],
-    queryFn: () => api.get<DashboardMetricsDTO>(`/analytics/dashboard?days=${days}`),
+    queryKey: ['dashboard', activeOrgId, activeWorkspaceId, days, selectedAgentId],
+    queryFn: () =>
+      api.get<DashboardMetricsDTO>(
+        `/analytics/dashboard?days=${days}${selectedAgentId ? `&agentId=${encodeURIComponent(selectedAgentId)}` : ''}`
+      ),
     enabled: Boolean(activeOrgId),
   });
 
@@ -134,7 +149,7 @@ export function OverviewPage() {
 
   const completedSteps = setupSteps.filter((s) => s.done).length;
   const nextStep = setupSteps.find((s) => !s.done);
-  const showSetupHero = !setupDismissed && completedSteps < setupSteps.length;
+  const showSetupHero = !setupDismissed && completedSteps < setupSteps.length && isWidgetVisible('setup_hero');
 
   const isEmptyWorkspace =
     !isLoading &&
@@ -178,11 +193,12 @@ export function OverviewPage() {
                 Setup
               </p>
               <h1 className="text-xl sm:text-2xl font-display font-bold text-[#111827] mt-1">
-                Get your first agent live
+                {dashExp?.setupHeroTitle ?? 'Get your first agent live'}
               </h1>
               <p className="text-xs text-[#6B7280] mt-1 flex flex-wrap items-center gap-2">
                 <span>
-                  Next: {nextStep ? nextStep.title.toLowerCase() : 'all steps completed'}
+                  {dashExp?.setupHeroSubtitle ??
+                    `Next: ${nextStep ? nextStep.title.toLowerCase() : 'all steps completed'}`}
                 </span>
                 <span className="text-[#D1D5DB]">·</span>
                 <button
@@ -507,7 +523,20 @@ export function OverviewPage() {
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Filter by agent"
+                value={selectedAgentId}
+                onChange={(e) => setSelectedAgentId(e.target.value)}
+                className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs font-medium text-[#374151] focus:outline-none focus:border-[#2563EB]"
+              >
+                <option value="">All agents</option>
+                {(agentsQuery.data ?? []).map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
               <select
                 aria-label="Date range"
                 value={days}
@@ -517,6 +546,7 @@ export function OverviewPage() {
                 <option value={7}>Last 7 days</option>
                 <option value={14}>Last 14 days</option>
                 <option value={30}>Last 30 days</option>
+                <option value={90}>Last 90 days</option>
               </select>
               <Button variant="secondary" size="sm" onClick={() => refetch()}>
                 <RefreshCw className="h-3.5 w-3.5" /> Refresh
@@ -525,6 +555,7 @@ export function OverviewPage() {
           </div>
 
           {/* KPI Cards */}
+          {isWidgetVisible('kpi_strip') && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
             {isLoading
               ? Array.from({ length: 6 }).map((_, idx) => (
@@ -550,9 +581,117 @@ export function OverviewPage() {
                   );
                 })}
           </div>
+          )}
+
+          {/* Reply Funnel Breakdown (Underfive-style) */}
+          {isWidgetVisible('reply_funnel') && data?.intentBreakdown && (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <Card className="p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+                    Reply Categories
+                  </h3>
+                  <Badge variant="success">{data.positiveRate ?? 0}% positive</Badge>
+                </div>
+                <div className="space-y-2 text-xs">
+                  <div className="flex items-center justify-between text-[#111827]">
+                    <span>Meeting request</span>
+                    <span className="font-semibold tabular-nums">
+                      {data.intentBreakdown.positive.meetingRequest}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[#111827]">
+                    <span>Interested</span>
+                    <span className="font-semibold tabular-nums">
+                      {data.intentBreakdown.positive.interested}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[#111827]">
+                    <span>Information request</span>
+                    <span className="font-semibold tabular-nums">
+                      {data.intentBreakdown.positive.infoRequest}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[#111827]">
+                    <span>Referral</span>
+                    <span className="font-semibold tabular-nums">
+                      {data.intentBreakdown.positive.referral}
+                    </span>
+                  </div>
+                </div>
+              </Card>
+
+              <Card className="p-5 space-y-3">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+                  Other &amp; Negative
+                </h3>
+                <div className="space-y-2 text-xs">
+                  <div className="flex items-center justify-between text-[#374151]">
+                    <span>Follow-up / OOO</span>
+                    <span className="font-semibold tabular-nums">
+                      {data.intentBreakdown.other.followUp}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[#374151]">
+                    <span>Uncategorized</span>
+                    <span className="font-semibold tabular-nums">
+                      {data.intentBreakdown.other.uncategorized}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[#DC2626]">
+                    <span>Not interested</span>
+                    <span className="font-semibold tabular-nums">
+                      {data.intentBreakdown.negative.notInterested}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[#DC2626]">
+                    <span>Unsubscribe / Do not contact</span>
+                    <span className="font-semibold tabular-nums">
+                      {data.intentBreakdown.negative.unsubscribe +
+                        data.intentBreakdown.negative.doNotContact}
+                    </span>
+                  </div>
+                </div>
+              </Card>
+
+              <Card className="p-5 space-y-3">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+                  Inbound &amp; Agent Delivery
+                </h3>
+                <div className="space-y-2 text-xs">
+                  <div className="flex items-center justify-between text-[#111827]">
+                    <span>Received from people</span>
+                    <span className="font-semibold tabular-nums">
+                      {data.receivedBreakdown?.humanReplies ?? 0}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[#6B7280]">
+                    <span>Automated / OOO</span>
+                    <span className="font-semibold tabular-nums">
+                      {data.receivedBreakdown?.automatedReplies ?? 0}
+                    </span>
+                  </div>
+                  <div className="pt-2 border-t border-[#F1F3F6] flex items-center justify-between text-[#059669]">
+                    <span>Sent by agents</span>
+                    <span className="font-semibold tabular-nums">
+                      {data.sentBreakdown?.sent ?? 0}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[#D97706]">
+                    <span>Pending approval / Failed</span>
+                    <span className="font-semibold tabular-nums">
+                      {(data.sentBreakdown?.pending ?? 0) + (data.sentBreakdown?.failed ?? 0)}
+                    </span>
+                  </div>
+                </div>
+              </Card>
+            </div>
+          )}
 
           {/* Charts + Recent Conversations */}
+          {(isWidgetVisible('daily_activity_chart') || isWidgetVisible('recent_conversations')) && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            {isWidgetVisible('daily_activity_chart') && (
             <Card className="lg:col-span-2 p-5">
               <div className="flex items-center justify-between mb-4">
                 <div>
@@ -615,7 +754,9 @@ export function OverviewPage() {
                 </div>
               )}
             </Card>
+            )}
 
+            {isWidgetVisible('recent_conversations') && (
             <Card className="p-5 flex flex-col">
               <div className="flex items-center justify-between mb-4">
                 <div>
@@ -665,11 +806,14 @@ export function OverviewPage() {
                 </div>
               )}
             </Card>
+            )}
           </div>
+          )}
         </>
       )}
 
       {/* ==================== BOTTOM SECTION: INBOX AGENTS ==================== */}
+      {isWidgetVisible('inbox_agents_summary') && (
       <section className="space-y-3 pt-1">
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -690,7 +834,7 @@ export function OverviewPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {(agentsQuery.data ?? []).slice(0, 5).map((agent) => (
-            <Link key={agent.id} to="/app/agents" className="block">
+            <Link key={agent.id} to={`/app/agents/${agent.id}/edit`} className="block">
               <Card className="p-5 h-full flex flex-col justify-between gap-3 hover:border-[#D1D5DB] transition-colors">
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -714,7 +858,7 @@ export function OverviewPage() {
                 <div className="flex items-center justify-between pt-2 border-t border-[#F1F3F6] text-[11px] text-[#6B7280]">
                   <span>{agent.executionMode.replace(/_/g, ' ')}</span>
                   <span className="font-medium text-[#111827] inline-flex items-center gap-1">
-                    Open <ArrowRight className="h-3 w-3" />
+                    Configure <ArrowRight className="h-3 w-3" />
                   </span>
                 </div>
               </Card>
@@ -739,6 +883,7 @@ export function OverviewPage() {
           </button>
         </div>
       </section>
+      )}
     </div>
   );
 }

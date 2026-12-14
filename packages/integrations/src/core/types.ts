@@ -58,6 +58,7 @@ export interface NormalizedEmailMessage {
 export interface SendEmailInput {
   accessToken: string;
   fromEmail?: string;
+  senderEmail?: string;
   to: string;
   cc?: string[];
   bcc?: string[];
@@ -67,6 +68,13 @@ export interface SendEmailInput {
   threadId?: string;
   inReplyTo?: string;
   references?: string;
+  campaignId?: string;
+  emailStatsId?: string;
+  replyToUuid?: string;
+  contactId?: string;
+  replyToActivityId?: string;
+  sendUserId?: string;
+  idempotencyKey?: string;
 }
 
 export interface AvailabilitySlot {
@@ -148,6 +156,112 @@ export function verifyWebhookSignature(
   }
   const ok = crypto.timingSafeEqual(expectedBuf, actualBuf);
   return ok ? { valid: true } : { valid: false, reason: 'Invalid HMAC signature' };
+}
+
+/**
+ * Verifies inbound integration webhooks across supported provider signature schemes
+ * using timing-safe comparisons over exact raw HTTP request bytes and replay windows.
+ */
+export function verifyProviderInboundWebhookSignature(input: {
+  provider: string;
+  rawBody: Buffer | string;
+  headers: Record<string, string | string[] | undefined>;
+  secret: string;
+  toleranceSeconds?: number;
+}): { valid: boolean; scheme: string; reason?: string } {
+  const tolerance = input.toleranceSeconds ?? 300;
+  const rawStr = Buffer.isBuffer(input.rawBody) ? input.rawBody.toString('utf8') : input.rawBody;
+  const getHdr = (name: string): string | undefined => {
+    const val = input.headers[name.toLowerCase()];
+    return Array.isArray(val) ? val[0] : typeof val === 'string' ? val : undefined;
+  };
+
+  // 1. Standard Neqtra t=<ts>,v1=<hex> signature (supported across custom/generic providers)
+  const neqtraSig = getHdr('x-neqtra-signature');
+  if (neqtraSig) {
+    const res = verifyWebhookSignature(rawStr, neqtraSig, input.secret, tolerance);
+    return { ...res, scheme: 'neqtra-v1' };
+  }
+
+  const provider = input.provider.toUpperCase();
+
+  // 2. Slack signing scheme: X-Slack-Signature: v0=<hex> + X-Slack-Request-Timestamp
+  if (provider === 'SLACK') {
+    const slackSig = getHdr('x-slack-signature');
+    const slackTs = getHdr('x-slack-request-timestamp');
+    if (!slackSig || !slackTs) {
+      return { valid: false, scheme: 'slack-v0', reason: 'Missing X-Slack-Signature or X-Slack-Request-Timestamp' };
+    }
+    const tsNum = Number(slackTs);
+    if (!Number.isFinite(tsNum) || Math.abs(Math.floor(Date.now() / 1000) - tsNum) > tolerance) {
+      return { valid: false, scheme: 'slack-v0', reason: 'Slack timestamp outside replay protection window' };
+    }
+    const base = `v0:${slackTs}:${rawStr}`;
+    const expected = `v0=${crypto.createHmac('sha256', input.secret).update(base).digest('hex')}`;
+    const a = Buffer.from(expected, 'utf8');
+    const b = Buffer.from(slackSig.trim(), 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return { valid: false, scheme: 'slack-v0', reason: 'Invalid Slack v0 signature' };
+    }
+    return { valid: true, scheme: 'slack-v0' };
+  }
+
+  // 3. HubSpot signature scheme: X-HubSpot-Signature (v2/v1) or X-HubSpot-Signature-v3 + Timestamp
+  if (provider === 'HUBSPOT') {
+    const hsTs = getHdr('x-hubspot-request-timestamp');
+    const hsSigV3 = getHdr('x-hubspot-signature-v3');
+    const hsSig = getHdr('x-hubspot-signature');
+    if (hsSigV3 && hsTs) {
+      const tsNum = Number(hsTs);
+      const tsSec = tsNum > 1e12 ? Math.floor(tsNum / 1000) : tsNum;
+      if (!Number.isFinite(tsSec) || Math.abs(Math.floor(Date.now() / 1000) - tsSec) > tolerance) {
+        return { valid: false, scheme: 'hubspot-v3', reason: 'HubSpot timestamp outside replay protection window' };
+      }
+      const expectedB64 = crypto
+        .createHmac('sha256', input.secret)
+        .update(`${rawStr}${hsTs}`)
+        .digest('base64');
+      const a = Buffer.from(expectedB64, 'utf8');
+      const b = Buffer.from(hsSigV3.trim(), 'utf8');
+      return a.length === b.length && crypto.timingSafeEqual(a, b)
+        ? { valid: true, scheme: 'hubspot-v3' }
+        : { valid: false, scheme: 'hubspot-v3', reason: 'Invalid HubSpot v3 signature' };
+    }
+    if (hsSig) {
+      const expectedHex = crypto.createHash('sha256').update(`${input.secret}${rawStr}`).digest('hex');
+      const a = Buffer.from(expectedHex, 'hex');
+      const b = Buffer.from(hsSig.trim(), 'hex');
+      return a.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b)
+        ? { valid: true, scheme: 'hubspot-sha256' }
+        : { valid: false, scheme: 'hubspot-sha256', reason: 'Invalid HubSpot signature' };
+    }
+  }
+
+  // 4. Meta / WhatsApp / Standard sha256=<hex> headers (X-Hub-Signature-256, X-Webhook-Signature, X-Signature-256)
+  const shaSig = getHdr('x-hub-signature-256') ?? getHdr('x-webhook-signature') ?? getHdr('x-signature-256');
+  if (shaSig) {
+    const optionalTs = getHdr('x-webhook-timestamp');
+    if (optionalTs) {
+      const tsNum = Number(optionalTs);
+      if (!Number.isFinite(tsNum) || Math.abs(Math.floor(Date.now() / 1000) - tsNum) > tolerance) {
+        return { valid: false, scheme: 'hmac-sha256', reason: 'Webhook timestamp outside replay protection window' };
+      }
+    }
+    const cleanHex = shaSig.trim().replace(/^sha256=/i, '');
+    const expectedHex = crypto.createHmac('sha256', input.secret).update(input.rawBody).digest('hex');
+    const a = Buffer.from(expectedHex, 'hex');
+    const b = Buffer.from(cleanHex, 'hex');
+    if (a.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b)) {
+      return { valid: true, scheme: 'hmac-sha256' };
+    }
+    return { valid: false, scheme: 'hmac-sha256', reason: 'Invalid HMAC-SHA256 webhook signature' };
+  }
+
+  return {
+    valid: false,
+    scheme: 'none',
+    reason: 'Missing webhook authentication signature header',
+  };
 }
 
 /**

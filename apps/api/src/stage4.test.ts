@@ -164,20 +164,35 @@ describe('Stage 4 — Integration Hub, OAuth/PKCE, Webhooks, CRM Mappings, Calen
     expect(challenge.status).toBe(200);
     expect(challenge.text).toBe('CHALLENGE_OK');
 
-    // Unsigned inbound webhook rejected
-    const unsigned = await request(app)
+    // Missing integrationId is rejected (no global shared inbound webhook secret)
+    const missingInteg = await request(app)
       .post('/api/v1/integrations/inbound/instantly')
+      .send({ eventType: 'reply.received' });
+    expect(missingInteg.status).toBe(400);
+
+    // Connect an Instantly integration to receive a unique encrypted per-integration webhook secret
+    const integRes = await authA(request(app).post('/api/v1/integrations/instantly/connect')).send({
+      displayName: 'Stage4 Instantly',
+      credentials: { apiKey: `inst_stage4_${runId}` },
+    });
+    expect(integRes.status).toBe(201);
+    const integId = integRes.body.data.id as string;
+    const secret = integRes.body.data.webhookSecret as string;
+    expect(secret).toBeTruthy();
+
+    // Unsigned inbound webhook against per-integration endpoint rejected
+    const unsigned = await request(app)
+      .post(`/api/v1/integrations/inbound/instantly/${integId}`)
       .send({ eventType: 'reply.received' });
     expect(unsigned.status).toBe(401);
 
     // Valid HMAC signed inbound webhook accepted & duplicate idempotency deduplicated
-    const secret = process.env.INBOUND_WEBHOOK_SECRET || env.JWT_SECRET;
     const body = { eventType: 'reply.received', leadEmail: `test-${runId}@acme.io` };
     const { signatureHeader } = signWebhookPayload(JSON.stringify(body), secret);
     const idem = `wh-idem-${runId}`;
 
     const first = await request(app)
-      .post('/api/v1/integrations/inbound/instantly')
+      .post(`/api/v1/integrations/inbound/instantly/${integId}`)
       .set('X-Neqtra-Signature', signatureHeader)
       .set('X-Idempotency-Key', idem)
       .send(body);
@@ -185,7 +200,7 @@ describe('Stage 4 — Integration Hub, OAuth/PKCE, Webhooks, CRM Mappings, Calen
     expect(first.body.data.duplicate).toBe(false);
 
     const dup = await request(app)
-      .post('/api/v1/integrations/inbound/instantly')
+      .post(`/api/v1/integrations/inbound/instantly/${integId}`)
       .set('X-Neqtra-Signature', signatureHeader)
       .set('X-Idempotency-Key', idem)
       .send(body);

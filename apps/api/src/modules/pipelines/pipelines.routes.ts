@@ -155,6 +155,7 @@ pipelinesRouter.post(
         where: {
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
         },
         include: { stages: { orderBy: { position: 'desc' }, take: 1 } },
       });

@@ -39,7 +39,8 @@ describe('Stage 6 — Analytics, Revenue Intelligence, Usage, Billing Webhooks, 
     });
     await prisma.user.update({
       where: { id: regAdmin.body.data.user.id },
-      data: { isPlatformAdmin: true },
+      // adminPermissions now defaults to [] (least privilege); grant full admin explicitly.
+      data: { isPlatformAdmin: true, adminPermissions: ['*'] },
     });
     const loginAdmin = await request(app).post('/api/v1/auth/login').send({
       email: adminEmail,
@@ -136,83 +137,94 @@ describe('Stage 6 — Analytics, Revenue Intelligence, Usage, Billing Webhooks, 
   });
 
   it('Stripe & Razorpay webhooks enforce HMAC signatures, prevent duplicates, and activate paid subscription + MRR', async () => {
-    const stripeSecret = process.env.STRIPE_WEBHOOK_SECRET || 'whsec_test_stripe_secret';
-    const stripeBody = {
-      id: `evt_stripe_${runId}`,
-      type: 'invoice.paid',
-      data: {
-        object: {
-          id: `in_stripe_${runId}`,
-          amount_paid: 14900,
-          currency: 'usd',
-          metadata: { organizationId: orgA, planCode: 'growth' },
-        },
-      },
-    };
-    const rawStripe = JSON.stringify(stripeBody);
-    const ts = Math.floor(Date.now() / 1000);
-    const sig = crypto
-      .createHmac('sha256', stripeSecret)
-      .update(`${ts}.${rawStripe}`)
-      .digest('hex');
-
-    // Invalid signature rejected (401)
-    const badSig = await request(app)
-      .post('/api/v1/billing/webhooks/stripe')
-      .set('stripe-signature', `t=${ts},v1=0000`)
-      .send(stripeBody);
-    expect(badSig.status).toBe(401);
-
-    // Valid Stripe webhook activates subscription on Growth plan
-    const okStripe = await request(app)
-      .post('/api/v1/billing/webhooks/stripe')
-      .set('stripe-signature', `t=${ts},v1=${sig}`)
-      .send(stripeBody);
-    expect(okStripe.status).toBe(201);
-    expect(okStripe.body.data.duplicate).toBe(false);
-
-    // Duplicate Stripe webhook idempotently ignored
-    const dupStripe = await request(app)
-      .post('/api/v1/billing/webhooks/stripe')
-      .set('stripe-signature', `t=${ts},v1=${sig}`)
-      .send(stripeBody);
-    expect(dupStripe.status).toBe(200);
-    expect(dupStripe.body.data.duplicate).toBe(true);
-
-    // Verify Revenue Intelligence separates CRM ($12,000) vs Subscription MRR ($149) vs Cash Collected ($149)
-    const rev = await authA(request(app).get('/api/v1/analytics/revenue'));
-    expect(rev.status).toBe(200);
-    expect(rev.body.data.crmClosedWonValueCents).toBe(1200000);
-    expect(rev.body.data.subscriptionMrrCents).toBe(14900);
-    expect(rev.body.data.subscriptionArrCents).toBe(14900 * 12);
-    expect(rev.body.data.cashCollectedCents).toBe(14900);
-
-    // Razorpay HMAC verification
-    const rzpSecret = process.env.RAZORPAY_WEBHOOK_SECRET || 'whsec_test_razorpay_secret';
-    const rzpBody = {
-      event: 'payment.captured',
-      payload: {
-        payment: {
-          entity: {
-            id: `pay_rzp_${runId}`,
-            amount: 4900,
-            currency: 'USD',
-            notes: { organizationId: orgA },
+    const prevStripeSecret = process.env.STRIPE_WEBHOOK_SECRET;
+    const prevRzpSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+    const stripeSecret = 'whsec_test_stripe_stage6_only';
+    const rzpSecret = 'whsec_test_rzp_stage6_only';
+    process.env.STRIPE_WEBHOOK_SECRET = stripeSecret;
+    process.env.RAZORPAY_WEBHOOK_SECRET = rzpSecret;
+    try {
+      const stripeBody = {
+        id: `evt_stripe_${runId}`,
+        type: 'invoice.paid',
+        data: {
+          object: {
+            id: `in_stripe_${runId}`,
+            amount_paid: 14900,
+            currency: 'usd',
+            metadata: { organizationId: orgA, planCode: 'growth' },
           },
         },
-      },
-    };
-    const rzpSig = crypto
-      .createHmac('sha256', rzpSecret)
-      .update(JSON.stringify(rzpBody))
-      .digest('hex');
+      };
+      const rawStripe = JSON.stringify(stripeBody);
+      const ts = Math.floor(Date.now() / 1000);
+      const sig = crypto
+        .createHmac('sha256', stripeSecret)
+        .update(`${ts}.${rawStripe}`)
+        .digest('hex');
 
-    const okRzp = await request(app)
-      .post('/api/v1/billing/webhooks/razorpay')
-      .set('x-razorpay-signature', rzpSig)
-      .set('x-razorpay-event-id', `rzp_evt_${runId}`)
-      .send(rzpBody);
-    expect(okRzp.status).toBe(201);
+      // Invalid signature rejected (401)
+      const badSig = await request(app)
+        .post('/api/v1/billing/webhooks/stripe')
+        .set('stripe-signature', `t=${ts},v1=0000`)
+        .send(stripeBody);
+      expect(badSig.status).toBe(401);
+
+      // Valid Stripe webhook activates subscription on Growth plan
+      const okStripe = await request(app)
+        .post('/api/v1/billing/webhooks/stripe')
+        .set('stripe-signature', `t=${ts},v1=${sig}`)
+        .send(stripeBody);
+      expect(okStripe.status).toBe(201);
+      expect(okStripe.body.data.duplicate).toBe(false);
+
+      // Duplicate Stripe webhook idempotently ignored
+      const dupStripe = await request(app)
+        .post('/api/v1/billing/webhooks/stripe')
+        .set('stripe-signature', `t=${ts},v1=${sig}`)
+        .send(stripeBody);
+      expect(dupStripe.status).toBe(200);
+      expect(dupStripe.body.data.duplicate).toBe(true);
+
+      // Verify Revenue Intelligence separates CRM ($12,000) vs Subscription MRR ($149) vs Cash Collected ($149)
+      const rev = await authA(request(app).get('/api/v1/analytics/revenue'));
+      expect(rev.status).toBe(200);
+      expect(rev.body.data.crmClosedWonValueCents).toBe(1200000);
+      expect(rev.body.data.subscriptionMrrCents).toBe(14900);
+      expect(rev.body.data.subscriptionArrCents).toBe(14900 * 12);
+      expect(rev.body.data.cashCollectedCents).toBe(14900);
+
+      // Razorpay HMAC verification
+      const rzpBody = {
+        event: 'payment.captured',
+        payload: {
+          payment: {
+            entity: {
+              id: `pay_rzp_${runId}`,
+              amount: 4900,
+              currency: 'USD',
+              notes: { organizationId: orgA },
+            },
+          },
+        },
+      };
+      const rzpSig = crypto
+        .createHmac('sha256', rzpSecret)
+        .update(JSON.stringify(rzpBody))
+        .digest('hex');
+
+      const okRzp = await request(app)
+        .post('/api/v1/billing/webhooks/razorpay')
+        .set('x-razorpay-signature', rzpSig)
+        .set('x-razorpay-event-id', `rzp_evt_${runId}`)
+        .send(rzpBody);
+      expect(okRzp.status).toBe(201);
+    } finally {
+      if (prevStripeSecret === undefined) delete process.env.STRIPE_WEBHOOK_SECRET;
+      else process.env.STRIPE_WEBHOOK_SECRET = prevStripeSecret;
+      if (prevRzpSecret === undefined) delete process.env.RAZORPAY_WEBHOOK_SECRET;
+      else process.env.RAZORPAY_WEBHOOK_SECRET = prevRzpSecret;
+    }
   });
 
   it('Saved Reports CSV export & SHA-256 hashed API Keys work securely', async () => {

@@ -1,0 +1,12 @@
+-- Additive IntegrationProvider enum values for full 23+ provider reconstruction
+ALTER TYPE "IntegrationProvider" ADD VALUE IF NOT EXISTS 'EMAIL_BISON';
+ALTER TYPE "IntegrationProvider" ADD VALUE IF NOT EXISTS 'PLUSVIBE';
+ALTER TYPE "IntegrationProvider" ADD VALUE IF NOT EXISTS 'HEYREACH';
+ALTER TYPE "IntegrationProvider" ADD VALUE IF NOT EXISTS 'EXPANDI';
+ALTER TYPE "IntegrationProvider" ADD VALUE IF NOT EXISTS 'AIMFOX';
+ALTER TYPE "IntegrationProvider" ADD VALUE IF NOT EXISTS 'GETSALES';
+ALTER TYPE "IntegrationProvider" ADD VALUE IF NOT EXISTS 'GOHIGHLEVEL';
+ALTER TYPE "IntegrationProvider" ADD VALUE IF NOT EXISTS 'CLOSE';
+ALTER TYPE "IntegrationProvider" ADD VALUE IF NOT EXISTS 'ATTIO';
+ALTER TYPE "IntegrationProvider" ADD VALUE IF NOT EXISTS 'FIRECRAWL';
+ALTER TYPE "IntegrationProvider" ADD VALUE IF NOT EXISTS 'AIRSCALE';

@@ -1,6 +1,6 @@
 # Neqtra AI — Development Status
 
-**Last Updated:** 2026-12-11  
+**Last Updated:** 2026-12-12  
 **Current Stage:** Stage 6 — Analytics, Revenue Intelligence, Billing & Super Admin (**Completed & Verified**)  
 **Next Stage:** Stage 7 — Production Hardening, Docker Compose & Coolify Deployment (Awaiting User Go-Ahead)
 
@@ -29,3 +29,12 @@
 - [x] Platform Super Admin API & Console (`/api/v1/admin/*`, `/admin`) with strict `requirePlatformAdmin` separation, tenant suspension (data-preserving), reactivation, plans, feature flags, audit logs, and live system health
 - [x] All 4 Stage 6 frontend screens live (`/app/analytics`, `/app/billing`, `/app/api-keys`, `/admin`) — zero placeholder pages remaining
 - [x] 35/35 automated PostgreSQL integration tests passing across Stages 1–6
+
+---
+
+## Post-Stage 6 Local Enhancements (Uncommitted)
+- [x] **Super Admin Console & Runtime Sync (`/admin/*`, `/api/v1/auth/runtime`)**: Dedicated `AdminLayout`, 7 admin pages (`Overview`, `Tenants`, `Users`, `Plans`, `AI Providers`, `Feature Flags`, `Audit Logs`), and `admin-dashboard.test.ts`
+- [x] **6-Step Inbox Agent Wizard Create & Edit (`/app/agents/new`, `/app/agents/:id/edit`)**: Full hydration from `AgentConfiguration` JSON fields (`workingHours`, `automationRules`, `escalationRules`, `approvalSettings`), 10 sales styles, inbound sequencer/LinkedIn/mailbox modes, trigger/stop rules, reply logic, behaviour toggles, Email/LinkedIn writing notes, standing instructions, inline dry-run Playground, calendar slot/round-robin settings, per-category approval matrix, notifications, and CRM push options
+- [x] **Agent Management & Dashboard Funnel (`/app/agents`, `/app`)**: `Active`/`Archived` tabs, search, `Duplicate`/`Archive`/`Edit` actions (`POST /ai/agents/:id/duplicate`, `/archive`), plus `agentId` filter and Reply Categories / Delivery funnel cards on `GET /api/v1/analytics/dashboard`
+- [x] **Workspace Settings & Public UX (`/app/settings`, `PublicLayout`)**: Escalation Rules, No-Show & Cancellation recovery flows, and Outbound Webhooks tabs; tablet navbar breakpoint (`lg:`) and hero `<h1>` `aria-label` accessibility fix
+- [x] **Developer Documentation**: Updated `README.md`, added `docs/developer-guide.md` and `docs/local-setup-and-testing.md`

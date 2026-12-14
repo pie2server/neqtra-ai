@@ -12,6 +12,13 @@ import {
 import { WORKFLOW_TEMPLATES } from './templates.js';
 import { executeWorkflowRun } from './engine.js';
 import { redactSensitivePayload } from './condition-evaluator.js';
+import {
+  enqueueWorkflowExecutionJob,
+  getWorkerTelemetry,
+  runWorkerRecoveryTick,
+} from '../../workers/scheduler.js';
+import { getBullMQQueueMetrics, getTenantFailedJobs } from '../../workers/queues.js';
+import { getRedisHealth } from '../../lib/redis.js';
 
 export const workflowsRouter = Router();
 
@@ -179,6 +186,7 @@ workflowsRouter.get(
         where: {
           id: String(req.params.executionId),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
         },
         include: {
           workflow: { select: { id: true, name: true, triggerType: true } },
@@ -202,7 +210,11 @@ workflowsRouter.post(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const exec = await prisma.workflowExecution.findFirst({
-        where: { id: String(req.params.executionId), organizationId: req.tenant!.organizationId },
+        where: {
+          id: String(req.params.executionId),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+        },
       });
       if (!exec) throw new NotFoundError('WorkflowExecution');
 
@@ -223,7 +235,11 @@ workflowsRouter.post(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const exec = await prisma.workflowExecution.findFirst({
-        where: { id: String(req.params.executionId), organizationId: req.tenant!.organizationId },
+        where: {
+          id: String(req.params.executionId),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+        },
       });
       if (!exec) throw new NotFoundError('WorkflowExecution');
 
@@ -232,11 +248,22 @@ workflowsRouter.post(
         data: { status: 'PENDING', error: null },
       });
 
-      setImmediate(() => {
-        executeWorkflowRun({ executionId: exec.id, actorId: req.auth!.userId }).catch(() => {});
+      const queued = await enqueueWorkflowExecutionJob({
+        executionId: exec.id,
+        organizationId: exec.organizationId ?? req.tenant!.organizationId,
+        actorId: req.auth!.userId,
+        idempotencySuffix: `retry_${Date.now()}`,
       });
+      if (!queued.queued) {
+        setImmediate(() => {
+          executeWorkflowRun({ executionId: exec.id, actorId: req.auth!.userId }).catch(() => {});
+        });
+      }
 
-      res.json({ success: true, data: { retrying: true, executionId: exec.id } });
+      res.json({
+        success: true,
+        data: { retrying: true, executionId: exec.id, dispatch: queued.via },
+      });
     } catch (err) {
       next(err);
     }
@@ -279,6 +306,7 @@ workflowsRouter.post(
         where: {
           id: String(req.params.approvalId),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
           status: 'PENDING',
         },
       });
@@ -326,6 +354,7 @@ workflowsRouter.post(
         where: {
           id: String(req.params.approvalId),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
           status: 'PENDING',
         },
       });
@@ -450,7 +479,11 @@ workflowsRouter.post(
         .parse(req.body);
 
       const sequence = await prisma.workflowSequence.findFirst({
-        where: { id: String(req.params.sequenceId), organizationId: req.tenant!.organizationId },
+        where: {
+          id: String(req.params.sequenceId),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+        },
         include: { steps: { orderBy: { stepOrder: 'asc' }, take: 1 } },
       });
       if (!sequence) throw new NotFoundError('WorkflowSequence');
@@ -459,6 +492,7 @@ workflowsRouter.post(
         where: {
           id: contactId,
           organizationId: req.tenant!.organizationId,
+          workspaceId: sequence.workspaceId,
           deletedAt: null,
         },
       });
@@ -563,12 +597,125 @@ workflowsRouter.post(
 );
 
 workflowsRouter.get(
+  '/worker-status',
+  requirePermission('workflows:read'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const workspaceId = await resolveWorkspaceId(req);
+      const [scheduledCount, activeEnrollments, waitingExecutions, redis, bullmq] = await Promise.all([
+        prisma.workflowSchedule.count({
+          where: { organizationId: req.tenant!.organizationId, workspaceId, status: 'SCHEDULED' },
+        }),
+        prisma.workflowEnrollment.count({
+          where: { organizationId: req.tenant!.organizationId, workspaceId, status: 'ACTIVE' },
+        }),
+        prisma.workflowExecution.count({
+          where: {
+            organizationId: req.tenant!.organizationId,
+            workspaceId,
+            status: { in: ['WAITING', 'AWAITING_APPROVAL'] },
+          },
+        }),
+        getRedisHealth(),
+        getBullMQQueueMetrics(),
+      ]);
+      res.json({
+        success: true,
+        data: {
+          worker: getWorkerTelemetry(),
+          redis,
+          bullmq,
+          queues: {
+            scheduledDelayJobs: scheduledCount,
+            activeFollowUpEnrollments: activeEnrollments,
+            pausedOrWaitingExecutions: waitingExecutions,
+          },
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+workflowsRouter.get(
+  '/failed-jobs',
+  requirePermission('workflows:read'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const jobs = await getTenantFailedJobs(req.tenant!.organizationId);
+      res.json({ success: true, data: jobs });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+workflowsRouter.post(
+  '/worker-tick',
+  requirePermission('workflows:write'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const { ignoreBusinessHours } = z
+        .object({ ignoreBusinessHours: z.boolean().default(false) })
+        .parse(req.body ?? {});
+      const summary = await runWorkerRecoveryTick({
+        organizationId: req.tenant!.organizationId,
+        ignoreBusinessHours,
+      });
+      res.json({ success: true, data: summary });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+workflowsRouter.post(
+  '/sequences/:id/cancel',
+  requirePermission('workflows:write'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const sequence = await prisma.workflowSequence.findFirst({
+        where: {
+          id: String(req.params.id),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+        },
+      });
+      if (!sequence) throw new NotFoundError('WorkflowSequence');
+
+      const [updatedSeq, updatedEnrollments] = await prisma.$transaction([
+        prisma.workflowSequence.update({
+          where: { id: sequence.id },
+          data: { status: 'PAUSED' },
+        }),
+        prisma.workflowEnrollment.updateMany({
+          where: { sequenceId: sequence.id, status: 'ACTIVE' },
+          data: { status: 'CANCELLED', stopReason: 'Sequence paused/cancelled', completedAt: new Date() },
+        }),
+      ]);
+
+      res.json({
+        success: true,
+        data: { sequence: updatedSeq, cancelledEnrollments: updatedEnrollments.count },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+workflowsRouter.get(
   '/:id',
   requirePermission('workflows:read'),
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const workflow = await prisma.workflow.findFirst({
-        where: { id: String(req.params.id), organizationId: req.tenant!.organizationId },
+        where: {
+          id: String(req.params.id),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+        },
         include: {
           versions: { orderBy: { versionNumber: 'desc' } },
           executions: { orderBy: { startedAt: 'desc' }, take: 15 },
@@ -588,7 +735,11 @@ workflowsRouter.patch(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const existing = await prisma.workflow.findFirst({
-        where: { id: String(req.params.id), organizationId: req.tenant!.organizationId },
+        where: {
+          id: String(req.params.id),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+        },
       });
       if (!existing) throw new NotFoundError('Workflow');
 
@@ -632,7 +783,11 @@ workflowsRouter.post(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const workflow = await prisma.workflow.findFirst({
-        where: { id: String(req.params.id), organizationId: req.tenant!.organizationId },
+        where: {
+          id: String(req.params.id),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+        },
         include: { versions: { orderBy: { versionNumber: 'desc' }, take: 1 } },
       });
       if (!workflow) throw new NotFoundError('Workflow');
@@ -674,7 +829,11 @@ workflowsRouter.post(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const workflow = await prisma.workflow.findFirst({
-        where: { id: String(req.params.id), organizationId: req.tenant!.organizationId },
+        where: {
+          id: String(req.params.id),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+        },
       });
       if (!workflow) throw new NotFoundError('Workflow');
 
@@ -683,6 +842,7 @@ workflowsRouter.post(
           triggerData: z.record(z.unknown()).default({}),
           idempotencyKey: z.string().max(128).optional(),
           syncWait: z.boolean().default(false),
+          useDraft: z.boolean().default(false),
         })
         .parse(req.body ?? {});
 
@@ -701,7 +861,7 @@ workflowsRouter.post(
           organizationId: workflow.organizationId,
           workspaceId: workflow.workspaceId,
           workflowId: workflow.id,
-          versionId: workflow.activeVersionId,
+          versionId: input.useDraft ? null : workflow.activeVersionId,
           idempotencyKey: input.idempotencyKey ?? crypto.randomUUID(),
           triggerEvent: workflow.triggerType,
           status: 'PENDING',
@@ -723,9 +883,17 @@ workflowsRouter.post(
         return;
       }
 
-      setImmediate(() => {
-        executeWorkflowRun({ executionId: execution.id, actorId: req.auth!.userId }).catch(() => {});
+      const queued = await enqueueWorkflowExecutionJob({
+        executionId: execution.id,
+        organizationId: execution.organizationId ?? workflow.organizationId,
+        actorId: req.auth!.userId,
+        idempotencySuffix: 'run',
       });
+      if (!queued.queued) {
+        setImmediate(() => {
+          executeWorkflowRun({ executionId: execution.id, actorId: req.auth!.userId }).catch(() => {});
+        });
+      }
 
       res.status(202).json({ success: true, data: execution });
     } catch (err) {
@@ -740,7 +908,11 @@ workflowsRouter.delete(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const workflow = await prisma.workflow.findFirst({
-        where: { id: String(req.params.id), organizationId: req.tenant!.organizationId },
+        where: {
+          id: String(req.params.id),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+        },
       });
       if (!workflow) throw new NotFoundError('Workflow');
       await prisma.workflow.delete({ where: { id: workflow.id } });

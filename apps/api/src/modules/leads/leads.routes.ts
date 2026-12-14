@@ -9,6 +9,7 @@ import {
   type AuthenticatedRequest,
 } from '../../middleware/auth.js';
 import { recordActivityEvent } from '../../lib/activity.js';
+import { sanitizeCsvCell } from '../../lib/csv.js';
 import { realtimeBus } from '../../lib/realtime.js';
 
 export const leadsRouter = Router();
@@ -306,8 +307,7 @@ leadsRouter.get(
 
       const header =
         'firstName,lastName,email,phone,company,jobTitle,source,score,status,dealValueUsd,ownerEmail';
-      const esc = (v: string | number | null | undefined) =>
-        `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const esc = sanitizeCsvCell;
 
       const rows = leads.map((l) =>
         [
@@ -618,6 +618,7 @@ leadsRouter.get(
         where: {
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
           deletedAt: null,
         },
         include: {
@@ -665,6 +666,7 @@ leadsRouter.patch(
         where: {
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
           deletedAt: null,
         },
         include: { stage: true },
@@ -780,6 +782,7 @@ leadsRouter.post(
         where: {
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
           deletedAt: null,
         },
       });
@@ -823,6 +826,7 @@ leadsRouter.delete(
         where: {
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
           deletedAt: null,
         },
       });
