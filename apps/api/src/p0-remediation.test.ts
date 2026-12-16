@@ -227,7 +227,8 @@ describe('P0 Remediation Regression Suite — Real Delivery, Billing Security & 
           return new Response(JSON.stringify({ id: 'instantly_uuid_404' }), { status: 200 });
         }
         if (u.includes('api.lemlist.com/api/inbox/email')) {
-          return new Response(JSON.stringify({ _id: 'lemlist_act_505' }), { status: 200 });
+          // Documented response (developer.lemlist.com, Send Email): { ok, contactId }, no message id.
+          return new Response(JSON.stringify({ ok: true, contactId: 'ctc_123' }), { status: 200 });
         }
         return new Response('Unexpected URL', { status: 500 });
       });
@@ -320,7 +321,7 @@ describe('P0 Remediation Regression Suite — Real Delivery, Billing Security & 
 
         // Lemlist adapter
         const lemRes = await getProviderAdapter('LEMLIST')!.sendMessage!(
-          { apiKey: 'lem_key' },
+          { apiKey: 'lem_key', sendUserId: 'usr_1', sendUserMailboxId: 'usm_1', sendUserEmail: 'rep@acme.com' },
           {
             accessToken: '',
             to: 'buyer@acme.com',
@@ -331,7 +332,7 @@ describe('P0 Remediation Regression Suite — Real Delivery, Billing Security & 
           }
         );
         expect(lemRes.delivered).toBe(true);
-        expect(lemRes.externalMessageId).toBe('lemlist_act_505');
+        expect(lemRes.externalMessageId).toBeUndefined();
 
         // Per-integration signed delivery-status webhook updates SENT -> DELIVERED honestly
         const whPayload = {

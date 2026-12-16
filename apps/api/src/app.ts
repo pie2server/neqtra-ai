@@ -17,6 +17,8 @@ import { contactsRouter } from './modules/contacts/contacts.routes.js';
 import { leadsRouter } from './modules/leads/leads.routes.js';
 import { pipelinesRouter } from './modules/pipelines/pipelines.routes.js';
 import { inboxRouter } from './modules/inbox/inbox.routes.js';
+import { outboxRouter } from './modules/messaging/outbox.routes.js';
+import { outboxEnabled, outboxReady } from './modules/messaging/outbox.service.js';
 import { teamRouter } from './modules/team/team.routes.js';
 import { aiRouter } from './modules/ai/ai.routes.js';
 import { knowledgeRouter } from './modules/knowledge/knowledge.routes.js';
@@ -87,6 +89,8 @@ export function createApp() {
     try {
       await prisma.$queryRaw`SELECT 1`;
       const redis = await getRedisHealth();
+      // Sending needs the OutboundDelivery table; the flag only selects how UNKNOWN is stored.
+      const outbound = { tableReady: await outboxReady(), unknownStatusEnabled: outboxEnabled() };
       res.json({
         success: true,
         data: {
@@ -94,6 +98,7 @@ export function createApp() {
           service: 'neqtra-api',
           database: 'connected',
           redis,
+          outbound,
           timestamp: new Date().toISOString(),
         },
       });
@@ -120,6 +125,7 @@ export function createApp() {
   app.use('/api/v1/leads', leadsRouter);
   app.use('/api/v1/pipelines', pipelinesRouter);
   app.use('/api/v1/conversations', inboxRouter);
+  app.use('/api/v1/outbound-deliveries', outboxRouter);
   app.use('/api/v1/team', teamRouter);
   app.use('/api/v1/ai', aiRouter);
   app.use('/api/v1/knowledge', knowledgeRouter);

@@ -269,6 +269,8 @@ describe('Continuation Prompt Pack (Prompts 1–5) — Full Platform Verificatio
     });
     expect(agentRes.status).toBe(201);
     const agentId = agentRes.body.data.id;
+    // Only ACTIVE (or TESTING) agents may run automatic replies; this flow exercises production behaviour.
+    await prisma.aIAgent.update({ where: { id: agentId }, data: { status: 'ACTIVE' } });
 
     // 1. Meeting request -> identifies contact, calculates open slots, queues approval (since no external sender connected)
     const meetFlow = await auth(request(app).post('/api/v1/ai/process-incoming')).send({

@@ -372,29 +372,41 @@ export function InboxPage() {
     enabled: newConvOpen,
   });
 
+  // One key per draft: a double-click or a retry of the same text never sends twice.
+  const sendKey = useMemo(() => crypto.randomUUID(), [activeConversationId, draftText]);
   const sendMessageMutation = useMutation({
     mutationFn: () => {
       if (composerMode === 'note') {
-        return api.post(`/conversations/${activeConversationId}/notes`, { content: draftText });
+        return api.post<{ deliveryStatus?: string }>(`/conversations/${activeConversationId}/notes`, { content: draftText });
       }
-      return api.post(`/conversations/${activeConversationId}/messages`, {
+      return api.post<{ deliveryStatus?: string }>(`/conversations/${activeConversationId}/messages`, {
         bodyText: draftText,
         direction: composerMode === 'inbound' ? 'INBOUND' : 'OUTBOUND',
+        idempotencyKey: sendKey,
       });
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       setDraftText('');
       queryClient.invalidateQueries({ queryKey: ['conversation', activeConversationId] });
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
-      pushToast({
-        title:
-          composerMode === 'note'
-            ? 'Internal note added'
-            : composerMode === 'inbound'
-              ? 'Inbound message recorded'
-              : 'Message sent',
-        variant: 'success',
-      });
+      const unconfirmed = composerMode === 'reply' && data?.deliveryStatus !== 'SENT' && data?.deliveryStatus !== 'DELIVERED';
+      pushToast(
+        unconfirmed
+          ? {
+              title: 'Delivery not confirmed',
+              description: 'The provider may have sent it. Check the Sent folder before sending again.',
+              variant: 'warning',
+            }
+          : {
+              title:
+                composerMode === 'note'
+                  ? 'Internal note added'
+                  : composerMode === 'inbound'
+                    ? 'Inbound message recorded'
+                    : 'Message sent',
+              variant: 'success',
+            }
+      );
     },
     onError: (err) => {
       pushToast({

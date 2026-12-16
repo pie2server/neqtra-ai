@@ -26,6 +26,7 @@ import {
 import { getChannelAdapter } from '../../lib/adapters.js';
 import { recordActivityEvent } from '../../lib/activity.js';
 import { processIncomingMessageLifecycle } from './agent-lifecycle.service.js';
+import { approveAndDeliver, isConversationClosed, selectExecutionAgent } from './reply-policy.js';
 
 export const aiRouter = Router();
 
@@ -132,7 +133,7 @@ aiRouter.post(
         .object({
           name: z.string().trim().min(2).max(80),
           type: z.enum(PROVIDER_TYPES),
-          apiKey: z.string().trim().min(4).optional(),
+          apiKey: z.string().trim().min(4).optional().or(z.literal('')),
           baseUrl: z.string().trim().url().optional().or(z.literal('')),
           defaultModelKey: z.string().trim().optional(),
           fallbackModelKey: z.string().trim().optional(),
@@ -253,7 +254,7 @@ aiRouter.patch(
       const input = z
         .object({
           name: z.string().trim().min(2).max(80).optional(),
-          apiKey: z.string().trim().min(4).optional(),
+          apiKey: z.string().trim().min(4).optional().or(z.literal('')),
           baseUrl: z.string().trim().nullable().optional(),
           defaultModelKey: z.string().trim().nullable().optional(),
           fallbackModelKey: z.string().trim().nullable().optional(),
@@ -1168,25 +1169,16 @@ aiRouter.post(
       });
       if (!conversation) throw new NotFoundError('Conversation');
 
-      const agent = input.agentId
-        ? await prisma.aIAgent.findFirst({
-            where: {
-              id: input.agentId,
-              organizationId: req.tenant!.organizationId,
-              deletedAt: null,
-            },
-            include: { configuration: true, model: true, policies: true },
-          })
-        : await prisma.aIAgent.findFirst({
-            where: {
-              organizationId: req.tenant!.organizationId,
-              workspaceId: conversation.workspaceId,
-              status: { in: ['ACTIVE', 'TESTING', 'DRAFT'] },
-              deletedAt: null,
-            },
-            include: { configuration: true, model: true, policies: true },
-            orderBy: { updatedAt: 'desc' },
-          });
+      if (isConversationClosed(conversation.status)) {
+        throw new AppError(409, 'CONVERSATION_CLOSED', 'This conversation is closed. Reopen it to draft a reply.');
+      }
+
+      const { agent, executionMode: mode } = await selectExecutionAgent({
+        organizationId: conversation.organizationId,
+        workspaceId: conversation.workspaceId,
+        agentId: input.agentId,
+        purpose: 'MANUAL_DRAFT',
+      });
 
       const { result: genOut, creditsAlreadyReserved } = await executeMeteredAICall(
         {
@@ -1315,85 +1307,10 @@ aiRouter.post(
         },
       });
 
-      // Execution Mode Governance (SUGGEST_ONLY | APPROVAL_REQUIRED | AUTONOMOUS)
-      const mode = agent?.executionMode ?? 'APPROVAL_REQUIRED';
-      let approvalRequest = null;
-      let autonomousOutcome: 'SUGGESTED' | 'QUEUED_FOR_APPROVAL' | 'SENT_AUTONOMOUSLY' | 'BLOCKED_SAFETY' =
-        'SUGGESTED';
-
-      if (mode === 'APPROVAL_REQUIRED' || (mode === 'AUTONOMOUS' && !safety.safeToAutoSend)) {
-        approvalRequest = await prisma.approvalRequest.create({
-          data: {
-            organizationId: conversation.organizationId,
-            workspaceId: conversation.workspaceId,
-            conversationId: conversation.id,
-            agentId: agent?.id ?? null,
-            proposedReply: reply,
-            status: 'PENDING',
-          },
-        });
-        await prisma.conversation.update({
-          where: { id: conversation.id },
-          data: { status: 'AWAITING_APPROVAL' },
-        });
-        autonomousOutcome = safety.safeToAutoSend ? 'QUEUED_FOR_APPROVAL' : 'BLOCKED_SAFETY';
-      } else if (mode === 'AUTONOMOUS' && safety.safeToAutoSend) {
-        const allowlist = agent?.policies[0]?.allowlistedTools ?? [];
-        if (allowlist.includes('send_email') && !conversation.contact.optedOut) {
-          const adapter = getChannelAdapter(conversation.channel);
-          const dispatch = await adapter.sendMessage({
-            organizationId: conversation.organizationId,
-            workspaceId: conversation.workspaceId,
-            channel: conversation.channel,
-            recipientAddress: conversation.contact.email,
-            subject: conversation.subject ?? undefined,
-            bodyText: reply,
-            threadId: conversation.externalThreadId ?? undefined,
-            idempotencyKey: `auto_${draft.id}`,
-          });
-          if (dispatch.delivered) {
-            await prisma.message.create({
-              data: {
-                organizationId: conversation.organizationId,
-                conversationId: conversation.id,
-                senderType: 'AI_AGENT',
-                direction: 'OUTBOUND',
-                recipientAddress: conversation.contact.email,
-                providerName: dispatch.providerName,
-                bodyText: reply,
-                deliveryStatus: 'SENT',
-                externalMessageId: dispatch.externalMessageId ?? null,
-                idempotencyKey: `auto_${draft.id}`,
-              },
-            });
-            autonomousOutcome = 'SENT_AUTONOMOUSLY';
-          } else {
-            approvalRequest = await prisma.approvalRequest.create({
-              data: {
-                organizationId: conversation.organizationId,
-                workspaceId: conversation.workspaceId,
-                conversationId: conversation.id,
-                agentId: agent?.id ?? null,
-                proposedReply: reply,
-                status: 'PENDING',
-              },
-            });
-            autonomousOutcome = 'QUEUED_FOR_APPROVAL';
-          }
-        } else {
-          approvalRequest = await prisma.approvalRequest.create({
-            data: {
-              organizationId: conversation.organizationId,
-              workspaceId: conversation.workspaceId,
-              conversationId: conversation.id,
-              agentId: agent?.id ?? null,
-              proposedReply: reply,
-              status: 'PENDING',
-            },
-          });
-          autonomousOutcome = 'QUEUED_FOR_APPROVAL';
-        }
-      }
+      // Manual drafts are suggestions for the person who asked: no approval, no send, no status change,
+      // whatever the agent's execution mode. Approvals and sends belong to the automatic-reply path.
+      const autonomousOutcome = 'DRAFT_ONLY' as const;
+      const approvalRequest = null;
 
       if (agent) {
         await prisma.agentExecution.create({
@@ -1575,89 +1492,20 @@ aiRouter.post(
   requirePermission('inbox:approve'),
   async (req: AuthenticatedRequest, res, next) => {
     try {
-      const input = z.object({ editedReply: z.string().trim().min(1).optional() }).parse(req.body ?? {});
-      const approval = await prisma.approvalRequest.findFirst({
-        where: {
-          id: String(req.params.id),
-          organizationId: req.tenant!.organizationId,
-          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
-          status: 'PENDING',
-        },
-        include: { conversation: { include: { contact: true } } },
-      });
-      if (!approval) throw new NotFoundError('Pending ApprovalRequest');
-
-      const finalText = input.editedReply ?? approval.proposedReply;
-      const decisionStatus = input.editedReply ? 'EDITED_AND_APPROVED' : 'APPROVED';
-
-      const adapter = getChannelAdapter(approval.conversation.channel);
-      const dispatch = await adapter.sendMessage({
-        organizationId: approval.organizationId,
-        workspaceId: approval.workspaceId,
-        channel: approval.conversation.channel,
-        recipientAddress: approval.conversation.contact.email,
-        subject: approval.conversation.subject ?? undefined,
-        bodyText: finalText,
-        threadId: approval.conversation.externalThreadId ?? undefined,
-        idempotencyKey: `approval_${approval.id}`,
+      const input = z
+        .object({ editedReply: z.string().trim().min(1).optional(), overrideTakeover: z.boolean().optional() })
+        .parse(req.body ?? {});
+      const result = await approveAndDeliver({
+        approvalId: String(req.params.id),
+        organizationId: req.tenant!.organizationId,
+        workspaceId: req.tenant!.workspaceId,
+        editedReply: input.editedReply,
+        reviewerId: req.auth!.userId,
+        idempotencyKey: `approval_${String(req.params.id)}`,
+        overrideTakeover: input.overrideTakeover,
       });
 
-      const updated = await prisma.$transaction(async (tx) => {
-        const reqUpdated = await tx.approvalRequest.update({
-          where: { id: approval.id },
-          data: {
-            status: decisionStatus,
-            editedReply: input.editedReply ?? null,
-            reviewedById: req.auth!.userId,
-            reviewedAt: new Date(),
-          },
-        });
-
-        await tx.approvalDecision.create({
-          data: {
-            organizationId: approval.organizationId,
-            approvalRequestId: approval.id,
-            decision: decisionStatus,
-            reviewerId: req.auth!.userId,
-            editedText: input.editedReply ?? null,
-          },
-        });
-
-        if (dispatch.delivered) {
-          await tx.message.create({
-            data: {
-              organizationId: approval.organizationId,
-              conversationId: approval.conversationId,
-              senderType: 'AI_AGENT',
-              senderUserId: req.auth!.userId,
-              direction: 'OUTBOUND',
-              recipientAddress: approval.conversation.contact.email,
-              providerName: dispatch.providerName,
-              bodyText: finalText,
-              deliveryStatus: 'SENT',
-              externalMessageId: dispatch.externalMessageId ?? null,
-              idempotencyKey: `approval_${approval.id}`,
-            },
-          });
-          await tx.conversation.update({
-            where: { id: approval.conversationId },
-            data: { status: 'WAITING_FOR_CUSTOMER', lastMessageAt: new Date() },
-          });
-        }
-
-        return reqUpdated;
-      });
-
-      res.json({
-        success: true,
-        data: {
-          approval: updated,
-          delivered: dispatch.delivered,
-          deliveryNote: dispatch.delivered
-            ? 'Approved and dispatched via connected channel.'
-            : dispatch.errorMessage,
-        },
-      });
+      res.json({ success: true, data: result });
     } catch (err) {
       next(err);
     }

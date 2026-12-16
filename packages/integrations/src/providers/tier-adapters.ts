@@ -44,7 +44,7 @@ function asArray(val: unknown): Array<Record<string, unknown>> {
 function failSendResult(
   providerName: string,
   error: string,
-  opts?: { httpStatus?: number; retryable?: boolean; rateLimited?: boolean }
+  opts?: { httpStatus?: number; retryable?: boolean; rateLimited?: boolean; outcomeUnknown?: boolean }
 ): ProviderSendResult {
   return {
     delivered: false,
@@ -53,8 +53,36 @@ function failSendResult(
     httpStatus: opts?.httpStatus,
     retryable: opts?.retryable ?? false,
     rateLimited: opts?.rateLimited ?? false,
+    ...(opts?.outcomeUnknown ? { outcomeUnknown: true } : {}),
     error,
   };
+}
+
+/**
+ * Send-path HTTP status classification, shared by Gmail, Outlook, Smartlead, Instantly and Lemlist.
+ * Only a status that proves the request was refused before processing is retryable (429, 408).
+ * Every 5xx, including 503, leaves the outcome unknown: a gateway or overloaded frontend can
+ * answer 5xx after the backend accepted the message, and none of these providers takes an
+ * idempotency key, so a resend could deliver a second copy.
+ */
+export function classifySendStatus(status: number): { retryable: boolean; rateLimited: boolean; outcomeUnknown: boolean } {
+  return {
+    retryable: status === 429 || status === 408,
+    rateLimited: status === 429,
+    outcomeUnknown: status >= 500,
+  };
+}
+
+/** A thrown send error is retryable only if the request provably never reached the provider. */
+export function classifySendException(err: unknown): { retryable: boolean; outcomeUnknown: boolean } {
+  const code = String(
+    (err as { code?: unknown; cause?: { code?: unknown } } | null)?.cause?.code ??
+      (err as { code?: unknown } | null)?.code ??
+      ''
+  );
+  const neverConnected = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN'].includes(code);
+  const blocked = (err as { name?: string } | null)?.name === 'OutboundRequestBlockedError';
+  return { retryable: neverConnected, outcomeUnknown: !neverConnected && !blocked };
 }
 
 function classifyHttpSendFailure(
@@ -67,11 +95,7 @@ function classifyHttpSendFailure(
     errObj.error ?? errObj.message ?? errObj.raw ?? `${provider} HTTP ${status}`
   ).slice(0, 280);
   const authIssue = status === 401 || status === 403 ? ' (Authentication/permission error)' : '';
-  return failSendResult(provider, `${detail}${authIssue}`, {
-    httpStatus: status,
-    retryable: status === 429 || status >= 500,
-    rateLimited: status === 429,
-  });
+  return failSendResult(provider, `${detail}${authIssue}`, { httpStatus: status, ...classifySendStatus(status) });
 }
 
 async function runProviderSend(
@@ -82,16 +106,13 @@ async function runProviderSend(
     return await fn();
   } catch (err) {
     if (err instanceof ProviderHttpError) {
-      return failSendResult(provider, err.message, {
-        httpStatus: err.status,
-        retryable: err.retryable,
-        rateLimited: err.rateLimited,
-      });
+      const throttled = err.rateLimited ? { rateLimited: true, retryable: err.retryable } : {};
+      return failSendResult(provider, err.message, { httpStatus: err.status, ...classifySendStatus(err.status), ...throttled });
     }
     return failSendResult(
       provider,
       err instanceof Error ? err.message : `${provider} outbound send failed`,
-      { retryable: true }
+      classifySendException(err)
     );
   }
 }
@@ -169,7 +190,8 @@ const gmailAdapter: ProviderAdapter = {
       if (!check.valid) return failSendResult('GMAIL', check.reason ?? 'Missing Gmail accessToken');
       const out = await sendGmailMessage({ ...input, accessToken: c.accessToken });
       if (!out?.id) {
-        return failSendResult('GMAIL', 'Gmail API returned success without external message ID');
+        // A 2xx means Gmail accepted it; without an id it cannot be confirmed, so it is not "failed".
+        return failSendResult('GMAIL', 'Gmail API returned success without external message ID', { outcomeUnknown: true });
       }
       return {
         delivered: true,
@@ -268,6 +290,7 @@ const smartleadAdapter: ProviderAdapter = {
         {
           provider: 'SMARTLEAD',
           method: 'POST',
+          nonIdempotent: true,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             email_stats_id: emailStatsId,
@@ -375,6 +398,7 @@ const instantlyAdapter: ProviderAdapter = {
       }>('https://api.instantly.ai/api/v2/emails/reply', {
         provider: 'INSTANTLY',
         method: 'POST',
+        nonIdempotent: true,
         headers: {
           Authorization: `Bearer ${c.apiKey}`,
           'Content-Type': 'application/json',
@@ -395,7 +419,7 @@ const instantlyAdapter: ProviderAdapter = {
           return failSendResult(
             'INSTANTLY',
             'Instantly returned send_outcome_unknown; check Sent folder manually before retrying to prevent duplicate send.',
-            { httpStatus: res.status, retryable: false }
+            { httpStatus: res.status, retryable: false, outcomeUnknown: true }
           );
         }
         return classifyHttpSendFailure('INSTANTLY', res.status, res.data);
@@ -412,6 +436,43 @@ const instantlyAdapter: ProviderAdapter = {
     }),
   parseWebhook: (p) => defaultWebhookParser(p, 'email'),
 };
+
+interface LemlistSenderChannel { type?: string; id?: string; label?: string; aliases?: string[] }
+
+/**
+ * The sender for POST /api/inbox/email. Explicit integration settings win (sendUserId,
+ * sendUserMailboxId, sendUserEmail); otherwise GET /api/senders is read and a mailbox is chosen
+ * only when it is unambiguous: the one whose address or alias is the From address, or the only
+ * email mailbox in the team. Anything else is a configuration error, never a guess.
+ */
+export async function resolveLemlistSender(
+  c: Record<string, string>,
+  basic: string,
+  fromEmail?: string
+): Promise<{ sendUserId: string; sendUserMailboxId: string; sendUserEmail: string } | { error: string }> {
+  if (c.sendUserId && c.sendUserMailboxId && c.sendUserEmail) {
+    return { sendUserId: c.sendUserId, sendUserMailboxId: c.sendUserMailboxId, sendUserEmail: c.sendUserEmail };
+  }
+  const res = await resilientFetchJson<{ data?: { senders?: { userId?: string; channels?: LemlistSenderChannel[] }[] } }>(
+    'https://api.lemlist.com/api/senders',
+    { provider: 'LEMLIST', headers: { Authorization: `Basic ${basic}` }, timeoutMs: 10_000 }
+  );
+  if (!res.ok) return { error: `Lemlist GET /api/senders failed (HTTP ${res.status}); set sendUserId, sendUserMailboxId and sendUserEmail on the integration.` };
+  const mailboxes = (res.data?.data?.senders ?? []).flatMap((s) =>
+    (s.channels ?? [])
+      .filter((ch) => ch.type === 'email' && s.userId && ch.id && ch.label)
+      .map((ch) => ({ sendUserId: s.userId!, sendUserMailboxId: ch.id!, label: ch.label!, addresses: [ch.label!, ...(ch.aliases ?? [])] }))
+  );
+  const from = fromEmail?.trim().toLowerCase();
+  const matched = from ? mailboxes.filter((m) => m.addresses.some((a) => a.toLowerCase() === from)) : [];
+  const pick = matched.length === 1 ? { ...matched[0], sendUserEmail: fromEmail!.trim() } : mailboxes.length === 1 ? { ...mailboxes[0], sendUserEmail: mailboxes[0].label } : null;
+  if (!pick) {
+    return {
+      error: `Lemlist has ${mailboxes.length} email mailboxes and none is selected; set sendUserId, sendUserMailboxId and sendUserEmail on the integration.`,
+    };
+  }
+  return { sendUserId: pick.sendUserId, sendUserMailboxId: pick.sendUserMailboxId, sendUserEmail: pick.sendUserEmail };
+}
 
 const lemlistAdapter: ProviderAdapter = {
   provider: 'LEMLIST',
@@ -448,50 +509,59 @@ const lemlistAdapter: ProviderAdapter = {
       const check = reqFields(c, ['apiKey']);
       if (!check.valid) return failSendResult('LEMLIST', check.reason ?? 'Missing Lemlist apiKey');
       const basic = Buffer.from(`:${c.apiKey}`).toString('base64');
+      const sender = await resolveLemlistSender(c, basic, input.fromEmail ?? input.senderEmail);
+      if ('error' in sender) return failSendResult('LEMLIST', sender.error, { retryable: false });
       let contactId = input.contactId;
       if (!contactId && input.to) {
-        const lookup = await resilientFetchJson<{ _id?: string; id?: string; contactId?: string }>(
-          `https://api.lemlist.com/api/leads/${encodeURIComponent(input.to)}`,
-          { provider: 'LEMLIST', headers: { Authorization: `Basic ${basic}` } }
+        // GET /api/contacts/{idOrEmail} accepts an email address; the contact id is `_id`.
+        const lookup = await resilientFetchJson<{ _id?: string }>(
+          `https://api.lemlist.com/api/contacts/${encodeURIComponent(input.to)}`,
+          { provider: 'LEMLIST', headers: { Authorization: `Basic ${basic}` }, timeoutMs: 10_000 }
         );
-        if (lookup.ok) {
-          contactId = lookup.data?.contactId ?? lookup.data?._id ?? lookup.data?.id;
-        }
+        if (lookup.ok) contactId = lookup.data?._id;
       }
       if (!contactId) {
         return failSendResult(
           'LEMLIST',
-          'Lemlist POST /api/inbox/email requires an existing Lemlist contactId (lead not found in Lemlist).',
+          'Lemlist POST /api/inbox/email requires an existing Lemlist contact (no contact with this email).',
           { retryable: false }
         );
       }
       const replyToActivityId = input.replyToActivityId ?? input.threadId;
-      const res = await resilientFetchJson<{ _id?: string; id?: string; message?: string }>(
+      const res = await resilientFetchJson<{ ok?: boolean; contactId?: string; error?: string }>(
         'https://api.lemlist.com/api/inbox/email',
         {
           provider: 'LEMLIST',
           method: 'POST',
+          nonIdempotent: true,
           headers: {
             Authorization: `Basic ${basic}`,
             'Content-Type': 'application/json',
           },
+          // Required by the docs: sendUserId, sendUserEmail, sendUserMailboxId, message, contactId|leadId.
           body: JSON.stringify({
+            sendUserId: sender.sendUserId,
+            sendUserEmail: sender.sendUserEmail,
+            sendUserMailboxId: sender.sendUserMailboxId,
             contactId,
-            subject: input.subject,
+            ...(input.subject ? { subject: input.subject } : {}),
             message: input.bodyHtml ?? input.bodyText,
             ...(replyToActivityId ? { replyToActivityId } : {}),
-            ...(input.sendUserId ? { sendUserId: input.sendUserId } : {}),
             ...(input.cc?.length ? { cc: input.cc } : {}),
           }),
           timeoutMs: 15_000,
         }
       );
       if (!res.ok) return classifyHttpSendFailure('LEMLIST', res.status, res.data);
-      const extId = res.data?._id ?? res.data?.id;
+      if (res.data?.ok !== true) {
+        // A 2xx without `ok: true` does not say whether the email went out.
+        return failSendResult('LEMLIST', 'Lemlist answered without ok: true', { httpStatus: res.status, outcomeUnknown: true });
+      }
       return {
         delivered: true,
         deliveryStatus: 'SENT',
-        externalMessageId: extId ? String(extId) : undefined,
+        // The send response carries no message id ({ ok, contactId }), only the contact.
+        externalMessageId: undefined,
         providerName: 'LEMLIST',
         httpStatus: res.status,
         rawResponse: res.data as Record<string, unknown>,

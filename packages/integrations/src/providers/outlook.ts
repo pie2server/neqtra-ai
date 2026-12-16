@@ -178,7 +178,7 @@ export async function sendOutlookMessage(input: SendEmailInput): Promise<{
       saveToSentItems: true,
     }),
     timeoutMs: 15_000,
-    maxRetries: 2,
+    nonIdempotent: true,
   });
   if (!res.ok) {
     const errText = (await res.text()).slice(0, 300);

@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { prisma } from '@neqtra/database';
 import { encryptSecret } from '@neqtra/shared';
 
-delete process.env.OLLAMA_ALLOW_PRIVATE_NETWORK; // default (secure) policy for this file
+process.env.OLLAMA_ALLOW_PRIVATE_NETWORK = 'false'; // secure default for this file, even if a local .env enables it
 const { createApp } = await import('./app.js');
 const { env } = await import('./config/env.js');
 const { isImpersonationRequestAllowed } = await import('./middleware/impersonation-policy.js');

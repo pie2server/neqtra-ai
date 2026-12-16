@@ -24,6 +24,11 @@ const envSchema = z
       .enum(['true', 'false'])
       .default('false')
       .transform((v) => v === 'true'),
+    // G10 transactional outbox. Requires the OutboundDelivery migration; keep false until it is applied.
+    OUTBOUND_OUTBOX_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
     ENCRYPTION_KEY: z
       .string()
       .regex(/^[0-9a-fA-F]{64}$/, 'ENCRYPTION_KEY must be a 64-char hex string')
@@ -75,6 +80,7 @@ const parsed = envSchema.safeParse({
       : 'postgresql://neqtra:neqtra_dev_password@localhost:5432/neqtra_ai?schema=public'),
   REDIS_URL: process.env.REDIS_URL,
   OLLAMA_ALLOW_PRIVATE_NETWORK: process.env.OLLAMA_ALLOW_PRIVATE_NETWORK,
+  OUTBOUND_OUTBOX_ENABLED: process.env.OUTBOUND_OUTBOX_ENABLED,
   JWT_SECRET:
     process.env.JWT_SECRET ?? (process.env.NODE_ENV === 'production' ? '' : DEV_JWT_SECRET),
   JWT_REFRESH_SECRET:

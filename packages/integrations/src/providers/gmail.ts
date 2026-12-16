@@ -135,6 +135,27 @@ export function buildGmailRawMime(input: SendEmailInput): string {
   return Buffer.from(raw, 'utf8').toString('base64url');
 }
 
+/**
+ * Gmail reports some throttles as 403 (developers.google.com/workspace/gmail/api/guides/handle-errors):
+ * rateLimitExceeded / userRateLimitExceeded are retried with backoff; dailyLimitExceeded waits for
+ * the quota to reset. None of them is a credentials problem, so none may disconnect the mailbox.
+ */
+const GMAIL_403_RATE_LIMITS: Record<string, boolean> = {
+  rateLimitExceeded: true,
+  userRateLimitExceeded: true,
+  dailyLimitExceeded: false,
+};
+
+/** `error.errors[0].reason`, or the ErrorInfo `reason` in `error.details`. */
+export function gmailErrorReason(body: string): string | undefined {
+  try {
+    const e = (JSON.parse(body) as { error?: { errors?: { reason?: string }[]; details?: { reason?: string }[] } }).error;
+    return e?.errors?.find((x) => x.reason)?.reason ?? e?.details?.find((x) => x.reason)?.reason;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function sendGmailMessage(input: SendEmailInput): Promise<{
   id: string;
   threadId: string;
@@ -152,15 +173,17 @@ export async function sendGmailMessage(input: SendEmailInput): Promise<{
       ...(input.threadId ? { threadId: input.threadId } : {}),
     }),
     timeoutMs: 15_000,
-    maxRetries: 2,
+    nonIdempotent: true,
   });
   if (!res.ok) {
-    const errText = (await res.text()).slice(0, 300);
+    const body = await res.text();
+    const reason = res.status === 403 ? gmailErrorReason(body) : undefined;
     throw new ProviderHttpError({
       provider: 'GMAIL',
       status: res.status,
-      message: `Gmail send failed (${res.status}): ${errText}`,
+      message: `Gmail send failed (${res.status}${reason ? ` ${reason}` : ''}): ${body.slice(0, 300)}`,
       retryAfterMs: res.headers.get('retry-after') ? Number(res.headers.get('retry-after')) * 1000 : undefined,
+      ...(reason && reason in GMAIL_403_RATE_LIMITS ? { rateLimit: { retryable: GMAIL_403_RATE_LIMITS[reason] } } : {}),
     });
   }
   return (await res.json()) as { id: string; threadId: string };
@@ -171,7 +194,7 @@ export async function fetchGmailMessages(
   maxResults = 10
 ): Promise<NormalizedEmailMessage[]> {
   const listRes = await secureFetch(
-    `https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${maxResults}`,
+    `https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${maxResults}&labelIds=INBOX`,
     {
       headers: { Authorization: `Bearer ${accessToken}` },
       signal: AbortSignal.timeout(15_000),

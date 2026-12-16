@@ -70,6 +70,8 @@ export interface ProviderSendResult {
   httpStatus?: number;
   retryable?: boolean;
   rateLimited?: boolean;
+  /** The provider may have sent the message (5xx other than 503, timeout, dropped connection). Never retry automatically. */
+  outcomeUnknown?: boolean;
   error?: string;
   rawResponse?: Record<string, unknown>;
 }

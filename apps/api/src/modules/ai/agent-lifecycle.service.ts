@@ -1,5 +1,4 @@
 import { prisma, type Prisma } from '@neqtra/database';
-import { NotFoundError } from '@neqtra/shared';
 import { detectEscalationKeyword, rankKnowledgeChunks } from '@neqtra/ai-engine';
 import {
   executeMeteredAICall,
@@ -7,7 +6,13 @@ import {
   recordAIUsage,
   resolveProviderRuntimeConfig,
 } from './ai.runtime.js';
-import { getChannelAdapter } from '../../lib/adapters.js';
+import {
+  deliverReplyGuarded,
+  isHumanTakeover,
+  queueReplyForApproval,
+  selectExecutionAgent,
+  statusAfterCustomerReply,
+} from './reply-policy.js';
 import { recordActivityEvent } from '../../lib/activity.js';
 import { realtimeBus } from '../../lib/realtime.js';
 import { isBusinessHourInTimeZone, normalizeIanaTimeZone } from '../../lib/timezone.js';
@@ -175,7 +180,7 @@ export async function processIncomingMessageLifecycle(input: ProcessIncomingInpu
       data: {
         unreadCount: { increment: 1 },
         lastMessageAt: now,
-        status: 'OPEN',
+        status: statusAfterCustomerReply(conversation.status),
       },
     });
   }
@@ -194,6 +199,33 @@ export async function processIncomingMessageLifecycle(input: ProcessIncomingInpu
     },
   });
 
+  if (isHumanTakeover(conversation)) {
+    // A person owns this conversation: record the inbound message, but run no AI and spend no credits.
+    realtimeBus.emit(
+      input.organizationId,
+      'conversation.updated',
+      { conversationId: conversation.id, outcome: 'HUMAN_TAKEOVER' },
+      input.workspaceId
+    );
+    return {
+      contact,
+      leadId: lead.id,
+      conversationId: conversation.id,
+      inboundMessageId: inboundMessage.id,
+      outboundMessage: null,
+      draft: null,
+      approvalRequest: null,
+      classification: null,
+      leadScore: null,
+      safety: null,
+      grounding: null,
+      matchedEscalationKeyword: null,
+      withinWorkingHours: null,
+      availableSlots: [],
+      outcome: 'HUMAN_TAKEOVER' as const,
+    };
+  }
+
   const history = await prisma.message.findMany({
     where: { conversationId: conversation.id },
     orderBy: { createdAt: 'asc' },
@@ -201,31 +233,18 @@ export async function processIncomingMessageLifecycle(input: ProcessIncomingInpu
   });
 
   // 3. Resolve target Agent & Workspace Policies
-  const [agent, workspace] = await Promise.all([
-    input.agentId
-      ? prisma.aIAgent.findFirst({
-          where: { id: input.agentId, organizationId: input.organizationId, deletedAt: null },
-          include: { configuration: true, model: true, policies: true },
-        })
-      : prisma.aIAgent.findFirst({
-          where: {
-            organizationId: input.organizationId,
-            workspaceId: input.workspaceId,
-            status: { in: ['ACTIVE', 'TESTING', 'DRAFT'] },
-            deletedAt: null,
-          },
-          include: { configuration: true, model: true, policies: true },
-          orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }],
-        }),
+  const [{ agent, executionMode }, workspace] = await Promise.all([
+    selectExecutionAgent({
+      organizationId: input.organizationId,
+      workspaceId: input.workspaceId,
+      agentId: input.agentId,
+      purpose: 'AUTOMATIC_REPLY',
+    }),
     prisma.workspace.findUnique({
       where: { id: input.workspaceId },
       select: { timezone: true, companyProfile: true },
     }),
   ]);
-
-  if (input.agentId && !agent) {
-    throw new NotFoundError('AIAgent');
-  }
 
   // 4. Budget, Atomic Credit Reservation & AI Classification/Scoring/Drafting
   const chunks = await prisma.knowledgeChunk.findMany({
@@ -389,7 +408,7 @@ export async function processIncomingMessageLifecycle(input: ProcessIncomingInpu
     workspace?.timezone
   );
 
-  const mode = agent?.executionMode ?? 'APPROVAL_REQUIRED';
+  const mode = executionMode;
   const safeForAuto =
     safety.safeToAutoSend &&
     grounding.ok &&
@@ -399,94 +418,67 @@ export async function processIncomingMessageLifecycle(input: ProcessIncomingInpu
     classification.intent !== 'OUT_OF_OFFICE' &&
     classification.intent !== 'UNSUBSCRIBE';
 
-  let approvalRequest = null;
-  let outboundMessage = null;
+  let approvalRequest: Prisma.ApprovalRequestGetPayload<object> | null = null;
+  let outboundMessage: Prisma.MessageGetPayload<object> | null = null;
   let outcome:
     | 'SUGGESTED'
     | 'QUEUED_FOR_APPROVAL'
     | 'SENT_AUTONOMOUSLY'
     | 'BLOCKED_SAFETY'
-    | 'ESCALATED' = 'SUGGESTED';
+    | 'ESCALATED'
+    | 'HUMAN_TAKEOVER'
+    | 'DELIVERY_UNKNOWN'
+    | 'CONVERSATION_CLOSED' = 'SUGGESTED';
+  const queueForApproval = async () => {
+    const queued = await queueReplyForApproval({
+      organizationId: input.organizationId,
+      workspaceId: input.workspaceId,
+      conversationId: conversation.id,
+      agentId: agent?.id ?? null,
+      proposedReply: reply,
+    });
+    approvalRequest = queued.approvalRequest;
+    return queued.blocked;
+  };
 
+  // Takeover and closure are re-checked at the moment of queueing or sending, not only at the start:
+  // a person may take over or close the conversation while the reply is being generated.
   if (mode === 'APPROVAL_REQUIRED' || (mode === 'AUTONOMOUS' && !safeForAuto)) {
-    approvalRequest = await prisma.approvalRequest.create({
-      data: {
-        organizationId: input.organizationId,
-        workspaceId: input.workspaceId,
-        conversationId: conversation.id,
-        agentId: agent?.id ?? null,
-        proposedReply: reply,
-        status: 'PENDING',
-      },
-    });
-    await prisma.conversation.update({
-      where: { id: conversation.id },
-      data: { status: 'AWAITING_APPROVAL' },
-    });
-    outcome = matchedEscalationKeyword
-      ? 'ESCALATED'
-      : safety.safeToAutoSend && grounding.ok
-        ? 'QUEUED_FOR_APPROVAL'
-        : 'BLOCKED_SAFETY';
+    const blocked = await queueForApproval();
+    outcome =
+      blocked ??
+      (matchedEscalationKeyword
+        ? 'ESCALATED'
+        : safety.safeToAutoSend && grounding.ok
+          ? 'QUEUED_FOR_APPROVAL'
+          : 'BLOCKED_SAFETY');
   } else if (mode === 'AUTONOMOUS' && safeForAuto) {
     const allowlist = agent?.policies[0]?.allowlistedTools ?? [];
     if (allowlist.includes('send_email')) {
-      const dispatch = await getChannelAdapter(channel).sendMessage({
-        organizationId: input.organizationId,
-        workspaceId: input.workspaceId,
-        channel,
-        recipientAddress: contact.email,
-        subject: conversation.subject ?? undefined,
+      const delivery = await deliverReplyGuarded({
+        conversationId: conversation.id,
+        sender: 'AI_AUTONOMOUS',
         bodyText: reply,
-        threadId: conversation.externalThreadId ?? undefined,
         idempotencyKey: `lifecycle_${draft.id}`,
       });
-
-      if (dispatch.delivered) {
-        outboundMessage = await prisma.message.create({
-          data: {
-            organizationId: input.organizationId,
-            conversationId: conversation.id,
-            senderType: 'AI_AGENT',
-            direction: 'OUTBOUND',
-            recipientAddress: contact.email,
-            providerName: dispatch.providerName,
-            bodyText: reply,
-            deliveryStatus: 'SENT',
-            externalMessageId: dispatch.externalMessageId ?? null,
-            idempotencyKey: `lifecycle_${draft.id}`,
-          },
-        });
-        await prisma.conversation.update({
-          where: { id: conversation.id },
-          data: { status: 'WAITING_FOR_CUSTOMER', lastMessageAt: new Date() },
-        });
+      if (delivery.outcome === 'SENT' || delivery.outcome === 'ALREADY_SENT') {
+        outboundMessage = delivery.message ?? null;
         outcome = 'SENT_AUTONOMOUSLY';
+      } else if (delivery.outcome === 'BLOCKED_HUMAN_TAKEOVER') {
+        outcome = 'HUMAN_TAKEOVER';
+      } else if (delivery.outcome === 'BLOCKED_CLOSED') {
+        outcome = 'CONVERSATION_CLOSED';
+      } else if (delivery.outcome === 'BLOCKED_OPTED_OUT') {
+        outcome = 'BLOCKED_SAFETY';
+      } else if (delivery.outcome === 'DELIVERY_UNKNOWN' || delivery.outcome === 'DELIVERY_IN_PROGRESS') {
+        // The provider may have sent it: queueing an approval would let a person send it twice.
+        outcome = 'DELIVERY_UNKNOWN';
       } else {
-        approvalRequest = await prisma.approvalRequest.create({
-          data: {
-            organizationId: input.organizationId,
-            workspaceId: input.workspaceId,
-            conversationId: conversation.id,
-            agentId: agent?.id ?? null,
-            proposedReply: reply,
-            status: 'PENDING',
-          },
-        });
-        outcome = 'QUEUED_FOR_APPROVAL';
+        // Delivery failed: nothing was sent, a person can approve (and retry) it.
+        outcome = (await queueForApproval()) ?? 'QUEUED_FOR_APPROVAL';
       }
     } else {
-      approvalRequest = await prisma.approvalRequest.create({
-        data: {
-          organizationId: input.organizationId,
-          workspaceId: input.workspaceId,
-          conversationId: conversation.id,
-          agentId: agent?.id ?? null,
-          proposedReply: reply,
-          status: 'PENDING',
-        },
-      });
-      outcome = 'QUEUED_FOR_APPROVAL';
+      outcome = (await queueForApproval()) ?? 'QUEUED_FOR_APPROVAL';
     }
   }
 

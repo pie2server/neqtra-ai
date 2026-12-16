@@ -1,7 +1,14 @@
 import { Worker, type Job } from 'bullmq';
 import { prisma } from '@neqtra/database';
 import { executeWorkflowRun } from '../modules/workflows/engine.js';
-import { getChannelAdapter } from '../lib/adapters.js';
+import { type OutboundMessageResult } from '../lib/adapters.js';
+import {
+  OUTBOX_LEASE_MS,
+  outboxReady,
+  runOutboxTick,
+  sendThroughOutbox,
+  type BlockedCode,
+} from '../modules/messaging/outbox.service.js';
 import { logger } from '../lib/logger.js';
 import { realtimeBus } from '../lib/realtime.js';
 import { createBullMQConnection } from '../lib/redis.js';
@@ -58,6 +65,93 @@ export function isBusinessHourUtc(date = new Date()): boolean {
   return isBusinessHourInTimeZone(date, { timezone: 'UTC', startHour: 8, endHour: 18 });
 }
 
+/** Claim marker. Steps claimed through the outbox say so; any other marker came from code that may
+ * have called the provider without a durable record, so it is never re-run automatically. */
+const DISPATCH_MARKER = '[dispatching via outbox since ';
+const LEGACY_DISPATCH_MARKER = '[dispatching since ';
+const stripMarker = (reason: string) => reason.replace(/^\[dispatching (via outbox )?since [^\]]*\]\s*/, '');
+
+const BLOCK_STOPS: Partial<Record<BlockedCode, { status: string; stopReason: string }>> = {
+  BLOCKED_OPTED_OUT: { status: 'STOPPED_OPT_OUT', stopReason: 'Contact opted out' },
+  BLOCKED_CONTACT_DELETED: { status: 'CANCELLED', stopReason: 'Contact deleted' },
+  BLOCKED_SEQUENCE_CONVERSATION_CLOSED: {
+    status: 'STOPPED_CONVERSATION_CLOSED',
+    stopReason: "Contact's latest conversation was closed or archived",
+  },
+};
+
+/** A guard refused the step. Paused/cancelled enrollments keep the status the person gave them. */
+async function stopForBlock(enrollmentId: string, code: BlockedCode, now: Date) {
+  const stop = BLOCK_STOPS[code];
+  if (stop) {
+    await prisma.workflowEnrollment.updateMany({
+      where: { id: enrollmentId, status: 'ACTIVE' },
+      data: { ...stop, completedAt: now, nextRunAt: null },
+    });
+  }
+  return 'stopped' as const;
+}
+
+/** The provider may have sent the step: hold the enrollment for reconciliation, never resend. */
+async function markDeliveryUnknown(
+  enr: { id: string; organizationId: string; workspaceId: string },
+  stepOrder: number,
+  now: Date,
+  deliveryId: string | null
+) {
+  await prisma.workflowEnrollment.updateMany({
+    where: { id: enr.id, status: 'ACTIVE' },
+    data: {
+      status: 'DELIVERY_UNKNOWN',
+      stopReason: `Step ${stepOrder}: provider outcome unknown${deliveryId ? ` (delivery ${deliveryId})` : ''}; reconcile before resuming`,
+      nextRunAt: null,
+    },
+  });
+  realtimeBus.emit(
+    enr.organizationId,
+    'sequence.delivery_failed',
+    { enrollmentId: enr.id, stepOrder, error: 'Provider outcome unknown', outcomeUnknown: true },
+    enr.workspaceId
+  );
+  return 'failed' as const;
+}
+
+/**
+ * Enrollments whose worker died after claiming a step (ACTIVE, nextRunAt null, marker older than
+ * the lease). An outbox claim is re-run: the step's key returns the recorded outcome (an UNKNOWN
+ * step is held, never resent). A legacy claim has no record of whether the provider was called,
+ * so the step is held as DELIVERY_UNKNOWN for a person instead.
+ */
+export async function recoverStuckEnrollments(now = new Date()) {
+  const stuck = await prisma.workflowEnrollment.findMany({
+    where: {
+      status: 'ACTIVE',
+      nextRunAt: null,
+      OR: [{ stopReason: { startsWith: DISPATCH_MARKER } }, { stopReason: { startsWith: LEGACY_DISPATCH_MARKER } }],
+    },
+    select: { id: true, stopReason: true, currentStep: true },
+    take: 100,
+  });
+  let recovered = 0;
+  for (const e of stuck) {
+    const viaOutbox = e.stopReason!.startsWith(DISPATCH_MARKER);
+    const prefix = viaOutbox ? DISPATCH_MARKER : LEGACY_DISPATCH_MARKER;
+    const since = Date.parse(e.stopReason!.slice(prefix.length, e.stopReason!.indexOf(']')));
+    if (!(since < now.getTime() - OUTBOX_LEASE_MS)) continue;
+    const r = await prisma.workflowEnrollment.updateMany({
+      where: { id: e.id, status: 'ACTIVE', nextRunAt: null, stopReason: e.stopReason },
+      data: viaOutbox
+        ? { nextRunAt: now }
+        : {
+            status: 'DELIVERY_UNKNOWN',
+            stopReason: `Step ${e.currentStep}: worker stopped mid-send; check the mailbox, then resume or cancel`,
+          },
+    });
+    recovered += r.count;
+  }
+  return recovered;
+}
+
 /**
  * Processes a single WorkflowEnrollment step using PostgreSQL row-level optimistic claim locking,
  * workspace IANA timezone business hours, stop-on-reply / opt-out / meeting rules,
@@ -97,7 +191,8 @@ export async function processSingleEnrollmentStep(
     return 'stopped';
   }
 
-  if (enr.sequence.respectOptOut && contact.optedOut) {
+  // Consent is not optional: an opted-out contact is never sent a sequence step (respectOptOut is ignored).
+  if (contact.optedOut) {
     await prisma.workflowEnrollment.update({
       where: { id: enr.id },
       data: { status: 'STOPPED_OPT_OUT', stopReason: 'Contact opted out', completedAt: now, nextRunAt: null },
@@ -175,7 +270,11 @@ export async function processSingleEnrollmentStep(
     }
   }
 
-  // Atomic optimistic claim so concurrent workers (even across replicas) NEVER double-send
+  // Without the outbox table there is no durable intent to send through: leave the step due.
+  if (!(await outboxReady())) return 'deferred';
+
+  // Atomic optimistic claim so concurrent workers (even across replicas) never run the step twice.
+  // The marker lets recovery find a step whose worker died after claiming it.
   const claimed = await prisma.workflowEnrollment.updateMany({
     where: {
       id: enr.id,
@@ -183,36 +282,56 @@ export async function processSingleEnrollmentStep(
       currentStep: enr.currentStep,
       nextRunAt: { lte: now },
     },
-    data: { nextRunAt: null },
+    data: { nextRunAt: null, stopReason: `${DISPATCH_MARKER}${now.toISOString()}]${enr.stopReason ? ` ${stripMarker(enr.stopReason)}` : ''}` },
   });
   if (claimed.count !== 1) return 'skipped';
 
-  const adapter = getChannelAdapter(step.channel);
   const bodyText = step.bodyTemplate
     .replace(/\{\{\s*firstName\s*\}\}/gi, contact.firstName)
     .replace(/\{\{\s*company\s*\}\}/gi, contact.company ?? '');
-
-  const dispatch = await adapter.sendMessage({
+  const request = {
     organizationId: enr.organizationId,
     workspaceId: enr.workspaceId,
     channel: step.channel,
     recipientAddress: contact.email,
     subject: step.subject ?? `Follow-up: ${enr.sequence.name}`,
     bodyText,
-    idempotencyKey: `seq_${enr.id}_step_${step.stepOrder}`,
+  };
+
+  // The step intent is persisted first; its key makes a re-run after a crash return the first
+  // result instead of sending again.
+  const r = await sendThroughOutbox({
+    ...request,
+    idempotencyScope: enr.workspaceId,
+    idempotencyKey: `seq:${enr.id}:step:${step.stepOrder}`,
+    source: 'SEQUENCE',
+    contactId: contact.id,
+    enrollmentId: enr.id,
   });
+  if (r.outcome === 'BLOCKED') return stopForBlock(enr.id, r.blocked!, now);
+  if (r.outcome === 'UNKNOWN') return markDeliveryUnknown(enr, step.stepOrder, now, r.delivery.id);
+  if (r.outcome === 'IN_PROGRESS') {
+    await prisma.workflowEnrollment.updateMany({
+      where: { id: enr.id, status: 'ACTIVE', currentStep: enr.currentStep },
+      data: { nextRunAt: new Date(now.getTime() + OUTBOX_LEASE_MS) },
+    });
+    return 'deferred';
+  }
+  const dispatch: OutboundMessageResult =
+    r.outcome === 'SENT' || r.outcome === 'ALREADY_SENT'
+      ? ({ delivered: true } as OutboundMessageResult)
+      : (r.dispatch ?? ({ delivered: false, errorMessage: r.delivery.lastError ?? undefined } as OutboundMessageResult));
 
   if (!dispatch.delivered) {
-    const retryMatch = enr.stopReason?.match(/^\[retry=(\d+)\/3\]/);
+    const retryMatch = enr.stopReason?.match(/\[retry=(\d+)\/3\]/);
     const priorRetries = retryMatch ? Number(retryMatch[1]) : 0;
 
     if (dispatch.retryable && priorRetries < 3) {
       const nextAttempts = priorRetries + 1;
       const backoffMs = Math.pow(2, priorRetries) * 60_000;
-      await prisma.workflowEnrollment.update({
-        where: { id: enr.id },
+      await prisma.workflowEnrollment.updateMany({
+        where: { id: enr.id, status: 'ACTIVE' },
         data: {
-          status: 'ACTIVE',
           stopReason: `[retry=${nextAttempts}/3] ${(dispatch.errorMessage ?? 'Transient delivery error').slice(0, 220)}`,
           nextRunAt: new Date(now.getTime() + backoffMs),
         },
@@ -220,8 +339,8 @@ export async function processSingleEnrollmentStep(
       return 'deferred';
     }
 
-    await prisma.workflowEnrollment.update({
-      where: { id: enr.id },
+    await prisma.workflowEnrollment.updateMany({
+      where: { id: enr.id, status: 'ACTIVE' },
       data: {
         status: 'FAILED_DELIVERY',
         stopReason: dispatch.errorMessage ?? 'No connected sender channel available',
@@ -384,7 +503,23 @@ export async function runWorkerRecoveryTick(options?: {
     }
   }
 
-  // 3. Process due WorkflowEnrollment follow-up sequences safely
+  // 3. Outbound recovery (whatever the feature flag): expired leases, orphaned intents, and steps
+  // whose worker died. Each part is isolated so a failure here never skips the sequence steps below.
+  try {
+    if (await outboxReady()) {
+      const outbox = await runOutboxTick();
+      if (Object.values(outbox).some((n) => n > 0)) logger.info({ outbox }, 'outbox.recovery_tick');
+    }
+  } catch (err) {
+    logger.error({ error: (err as Error).message?.slice(0, 300) }, 'outbox.recovery_tick_failed');
+  }
+  try {
+    await recoverStuckEnrollments(now);
+  } catch (err) {
+    logger.error({ error: (err as Error).message?.slice(0, 300) }, 'sequence.stuck_recovery_failed');
+  }
+
+  // 4. Process due WorkflowEnrollment follow-up sequences safely
   const dueEnrollments = await prisma.workflowEnrollment.findMany({
     where: {
       status: 'ACTIVE',
@@ -397,12 +532,17 @@ export async function runWorkerRecoveryTick(options?: {
   });
 
   for (const item of dueEnrollments) {
-    const outcome = await processSingleEnrollmentStep(item.id, {
-      ignoreBusinessHours: options?.ignoreBusinessHours,
-    });
-    if (outcome === 'processed') processedSequenceSteps++;
-    else if (outcome === 'stopped') stoppedSequences++;
-    else if (outcome === 'failed') failedDeliveries++;
+    try {
+      const outcome = await processSingleEnrollmentStep(item.id, {
+        ignoreBusinessHours: options?.ignoreBusinessHours,
+      });
+      if (outcome === 'processed') processedSequenceSteps++;
+      else if (outcome === 'stopped') stoppedSequences++;
+      else if (outcome === 'failed') failedDeliveries++;
+    } catch (err) {
+      failedDeliveries++;
+      logger.error({ enrollmentId: item.id, error: (err as Error).message?.slice(0, 300) }, 'sequence.step_failed');
+    }
   }
 
   lastSummary = {

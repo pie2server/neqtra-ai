@@ -21,6 +21,11 @@ export interface OutboundMessageRequest {
   contactId?: string;
   replyToActivityId?: string;
   idempotencyKey: string;
+  /**
+   * Runs immediately before the provider is called (after credentials and OAuth refresh). A
+   * non-null result cancels the send: the provider is never called and the reason is returned.
+   */
+  beforeDispatch?: () => Promise<string | null>;
 }
 
 export type OutboundFailureCode =
@@ -31,7 +36,8 @@ export type OutboundFailureCode =
   | 'PROVIDER_AUTH_FAILED'
   | 'PROVIDER_RATE_LIMITED'
   | 'PROVIDER_PERMANENT_ERROR'
-  | 'PROVIDER_TRANSIENT_ERROR';
+  | 'PROVIDER_TRANSIENT_ERROR'
+  | 'PROVIDER_OUTCOME_UNKNOWN';
 
 export interface OutboundMessageResult {
   delivered: boolean;
@@ -42,8 +48,12 @@ export interface OutboundMessageResult {
   httpStatus?: number;
   retryable?: boolean;
   rateLimited?: boolean;
+  /** The provider may have sent it: never retry automatically, check the mailbox first. */
+  outcomeUnknown?: boolean;
   failureCode?: OutboundFailureCode;
   errorMessage?: string;
+  /** Set when `beforeDispatch` cancelled the send: the provider was not called. */
+  cancelledBeforeDispatch?: string;
 }
 
 export interface MessagingProviderAdapter {
@@ -284,6 +294,18 @@ class BaseChannelAdapter implements MessagingProviderAdapter {
       };
     }
 
+    const cancelled = await req.beforeDispatch?.();
+    if (cancelled) {
+      return {
+        delivered: false,
+        requiresConnection: false,
+        providerName: active.provider,
+        deliveryStatus: 'FAILED',
+        retryable: false,
+        cancelledBeforeDispatch: cancelled,
+        errorMessage: `Send cancelled before dispatch: ${cancelled}`,
+      };
+    }
     const senderEmail = req.fromEmail ?? active.accounts[0]?.accountEmail ?? creds.fromEmail;
     const providerResult = await adapter.sendMessage(creds, {
       accessToken: creds.accessToken ?? '',
@@ -304,8 +326,9 @@ class BaseChannelAdapter implements MessagingProviderAdapter {
     });
 
     if (!providerResult.delivered) {
+      // A throttle answered with 403 (Gmail) is not a credentials problem: never disconnect for it.
       const isAuthError =
-        providerResult.httpStatus === 401 || providerResult.httpStatus === 403;
+        (providerResult.httpStatus === 401 || providerResult.httpStatus === 403) && !providerResult.rateLimited;
       if (isAuthError) {
         await prisma.integration.update({
           where: { id: active.id },
@@ -327,7 +350,9 @@ class BaseChannelAdapter implements MessagingProviderAdapter {
 
       const failureCode: OutboundFailureCode = isAuthError
         ? 'PROVIDER_AUTH_FAILED'
-        : providerResult.rateLimited
+        : providerResult.outcomeUnknown
+          ? 'PROVIDER_OUTCOME_UNKNOWN'
+          : providerResult.rateLimited
           ? 'PROVIDER_RATE_LIMITED'
           : providerResult.retryable
             ? 'PROVIDER_TRANSIENT_ERROR'
@@ -339,8 +364,9 @@ class BaseChannelAdapter implements MessagingProviderAdapter {
         providerName: active.provider,
         deliveryStatus: 'FAILED',
         httpStatus: providerResult.httpStatus,
-        retryable: Boolean(providerResult.retryable),
+        retryable: Boolean(providerResult.retryable) && !providerResult.outcomeUnknown,
         rateLimited: Boolean(providerResult.rateLimited),
+        outcomeUnknown: Boolean(providerResult.outcomeUnknown),
         failureCode,
         errorMessage: providerResult.error ?? `${active.provider} outbound send failed`,
       };

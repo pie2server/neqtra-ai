@@ -22,12 +22,17 @@ export function errorHandler(
   }
 
   if (err instanceof ZodError) {
+    const fieldErrors = err.flatten().fieldErrors;
+    // Field names only, never submitted values, so the message is safe to show in the UI.
+    const fields = Object.keys(fieldErrors);
     res.status(400).json({
       success: false,
       error: {
         code: 'VALIDATION_ERROR',
-        message: 'Request validation failed',
-        details: err.flatten().fieldErrors,
+        message: fields.length
+          ? `Request validation failed: ${fields.join(', ')}`
+          : 'Request validation failed',
+        details: fieldErrors,
       },
     });
     return;

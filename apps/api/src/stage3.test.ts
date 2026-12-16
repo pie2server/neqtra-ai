@@ -199,22 +199,33 @@ describe('Stage 3 — AI Intelligence Engine, Agents, RAG, Approvals, Tools & Se
     });
     convAId = convRes.body.data.id;
 
-    // Generate AI reply -> queued for approval (APPROVAL_REQUIRED mode)
+    // Draft AI Reply is draft-only: no approval, no send, whatever the agent's execution mode
     const genRes = await authA(request(app).post('/api/v1/ai/replies/generate')).send({
       conversationId: convAId,
       agentId: agentAId,
     });
     expect(genRes.status).toBe(201);
-    expect(genRes.body.data.autonomousOutcome).toBe('QUEUED_FOR_APPROVAL');
-    expect(genRes.body.data.approvalRequest).not.toBeNull();
-    const approvalId = genRes.body.data.approvalRequest.id;
+    expect(genRes.body.data.autonomousOutcome).toBe('DRAFT_ONLY');
+    expect(genRes.body.data.approvalRequest).toBeNull();
 
-    // Approve with edited reply
+    // Approvals come from the automatic-reply path (APPROVAL_REQUIRED mode)
+    const incomingRes = await authA(request(app).post('/api/v1/ai/process-incoming')).send({
+      contactEmail: `taylor-${runId}@acme.io`,
+      bodyText: 'Hi, can we schedule a demo and review Growth plan pricing?',
+      agentId: agentAId,
+    });
+    expect(incomingRes.status).toBe(201);
+    expect(incomingRes.body.data.outcome).toBe('QUEUED_FOR_APPROVAL');
+    const approvalId = incomingRes.body.data.approvalRequest.id;
+
+    // Approve with edited reply: no sender is connected, so nothing is sent and the approval stays
+    // PENDING for a retry instead of being marked approved
     const approveRes = await authA(
       request(app).post(`/api/v1/ai/approvals/${approvalId}/approve`)
     ).send({ editedReply: 'Thanks Taylor! Happy to walk you through our Growth plan.' });
     expect(approveRes.status).toBe(200);
-    expect(approveRes.body.data.approval.status).toBe('EDITED_AND_APPROVED');
+    expect(approveRes.body.data.delivered).toBe(false);
+    expect(approveRes.body.data.approval.status).toBe('PENDING');
 
     // Allowlisted tool executes cleanly with audit log
     const toolOk = await authA(request(app).post('/api/v1/ai/tools/add_lead_note/execute')).send({

@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma, type Prisma, type ConversationStatus } from '@neqtra/database';
-import { AppError, ConflictError, NotFoundError } from '@neqtra/shared';
+import { ConflictError, NotFoundError } from '@neqtra/shared';
 import {
   requireAuth,
   requirePermission,
@@ -15,6 +15,7 @@ import {
   stage2DisabledAIStatus,
 } from '../../lib/adapters.js';
 import { recordActivityEvent } from '../../lib/activity.js';
+import { sendHumanMessage } from '../messaging/human-send.js';
 import { realtimeBus } from '../../lib/realtime.js';
 
 export const inboxRouter = Router();
@@ -390,6 +391,25 @@ inboxRouter.post(
       });
       if (!conversation) throw new NotFoundError('Conversation');
 
+      if (input.direction === 'OUTBOUND') {
+        // Ownership, closure and consent are re-checked under row locks right before delivery.
+        const sent = await sendHumanMessage({
+          conversationId: conversation.id,
+          organizationId: req.tenant!.organizationId,
+          workspaceId: req.tenant!.workspaceId,
+          source: 'MANUAL',
+          senderUserId: req.auth!.userId,
+          bodyText: input.bodyText,
+          bodyHtml: input.bodyHtml,
+          attachments: input.attachments,
+          idempotencyKey: input.idempotencyKey,
+        });
+        res
+          .status(sent.outcome === 'SENT' ? 201 : sent.outcome === 'ALREADY_SENT' ? 200 : 202)
+          .json({ success: true, data: sent.message, delivery: { outcome: sent.outcome, id: sent.deliveryId ?? null } });
+        return;
+      }
+
       // Idempotency & external duplicate protection (tenant & conversation scoped)
       if (input.idempotencyKey) {
         const existingByIdem = await prisma.message.findUnique({
@@ -418,86 +438,25 @@ inboxRouter.post(
         }
       }
 
-      const idempotencyKey = input.idempotencyKey ?? crypto.randomUUID();
-      let deliveryStatus: 'SENT' | 'DELIVERED' | 'FAILED' | 'DRAFT' | 'QUEUED' = 'DELIVERED';
-      let providerName: string | null = conversation.channel;
-      let externalMessageId = input.externalMessageId ?? null;
-      let failureMeta: Record<string, unknown> | undefined;
-      let deliveryFailedError: {
-        httpStatus: number;
-        code: string;
-        message: string;
-        retryable?: boolean;
-      } | null = null;
-
-      if (input.direction === 'OUTBOUND') {
-        const adapter = getChannelAdapter(conversation.channel);
-        const dispatch = await adapter.sendMessage({
-          organizationId: conversation.organizationId,
-          workspaceId: conversation.workspaceId,
-          channel: conversation.channel,
-          recipientAddress: conversation.contact.email,
-          subject: conversation.subject ?? undefined,
-          bodyText: input.bodyText,
-          bodyHtml: input.bodyHtml,
-          threadId: conversation.externalThreadId ?? undefined,
-          idempotencyKey,
-        });
-
-        if (dispatch.requiresConnection) {
-          throw new AppError(
-            422,
-            'CHANNEL_CONNECTION_REQUIRED',
-            dispatch.errorMessage ?? 'Channel provider is not connected',
-            { channel: conversation.channel, requiresConnection: true }
-          );
-        }
-
-        deliveryStatus = dispatch.deliveryStatus;
-        providerName = dispatch.providerName;
-        externalMessageId = dispatch.externalMessageId ?? externalMessageId;
-
-        if (!dispatch.delivered) {
-          failureMeta = {
-            failureCode: dispatch.failureCode ?? 'PROVIDER_ERROR',
-            errorMessage: dispatch.errorMessage ?? 'Provider rejected outbound send',
-            providerHttpStatus: dispatch.httpStatus ?? null,
-            retryable: Boolean(dispatch.retryable),
-          };
-          deliveryFailedError = {
-            httpStatus: dispatch.rateLimited
-              ? 429
-              : dispatch.failureCode === 'NOT_IMPLEMENTED'
-                ? 501
-                : 502,
-            code: dispatch.failureCode ?? 'CHANNEL_DELIVERY_FAILED',
-            message: dispatch.errorMessage ?? 'Channel delivery failed',
-            retryable: dispatch.retryable,
-          };
-        }
-      }
-
+      // Inbound: record a message the contact sent (outbound returned above).
       const now = new Date();
       const message = await prisma.message.create({
         data: {
           organizationId: conversation.organizationId,
           conversationId: conversation.id,
-          senderType: input.direction === 'INBOUND' ? 'CONTACT' : 'HUMAN_AGENT',
-          senderUserId: input.direction === 'OUTBOUND' ? req.auth!.userId : null,
-          direction: input.direction,
+          senderType: 'CONTACT',
+          senderUserId: null,
+          direction: 'INBOUND',
           recipientAddress: conversation.contact.email,
-          providerName,
+          providerName: conversation.channel,
           bodyText: input.bodyText,
           bodyHtml: input.bodyHtml ?? null,
-          deliveryStatus,
-          externalMessageId,
-          idempotencyKey,
-          ...(failureMeta ? { metadata: failureMeta as Prisma.InputJsonValue } : {}),
+          deliveryStatus: 'DELIVERED',
+          externalMessageId: input.externalMessageId ?? null,
+          idempotencyKey: input.idempotencyKey ?? crypto.randomUUID(),
           sentAt: now,
-          receivedAt: input.direction === 'INBOUND' ? now : null,
-          ...(input.attachments?.length
-            ? { attachments: { create: input.attachments } }
-            : {}),
+          receivedAt: now,
+          ...(input.attachments?.length ? { attachments: { create: input.attachments } } : {}),
         },
         include: {
           senderUser: { select: { id: true, fullName: true, email: true } },
@@ -505,71 +464,26 @@ inboxRouter.post(
         },
       });
 
-      if (deliveryFailedError) {
-        await recordActivityEvent({
-          organizationId: conversation.organizationId,
-          workspaceId: conversation.workspaceId,
-          actorId: req.auth!.userId,
-          contactId: conversation.contactId,
-          conversationId: conversation.id,
-          eventType: 'MESSAGE_FAILED',
-          title: `Delivery failed via ${providerName ?? conversation.channel}`,
-          description: deliveryFailedError.message.slice(0, 140),
-        });
-        realtimeBus.emit(
-          conversation.organizationId,
-          'message.failed',
-          {
-            conversationId: conversation.id,
-            messageId: message.id,
-            error: deliveryFailedError.message,
-          },
-          conversation.workspaceId
-        );
-        throw new AppError(
-          deliveryFailedError.httpStatus,
-          deliveryFailedError.code,
-          deliveryFailedError.message,
-          {
-            messageId: message.id,
-            deliveryStatus: 'FAILED',
-            retryable: Boolean(deliveryFailedError.retryable),
-          }
-        );
-      }
-
       await prisma.conversation.update({
         where: { id: conversation.id },
-        data: {
-          lastMessageAt: now,
-          status: input.direction === 'INBOUND' ? 'WAITING_FOR_TEAM' : 'WAITING_FOR_CUSTOMER',
-          unreadCount:
-            input.direction === 'INBOUND' ? { increment: 1 } : 0,
-        },
+        data: { lastMessageAt: now, status: 'WAITING_FOR_TEAM', unreadCount: { increment: 1 } },
       });
 
       await recordActivityEvent({
         organizationId: conversation.organizationId,
         workspaceId: conversation.workspaceId,
-        actorId: input.direction === 'OUTBOUND' ? req.auth!.userId : null,
+        actorId: null,
         contactId: conversation.contactId,
         conversationId: conversation.id,
-        eventType: input.direction === 'INBOUND' ? 'MESSAGE_RECEIVED' : 'MESSAGE_SENT',
-        title:
-          input.direction === 'INBOUND'
-            ? `Message received from ${conversation.contact.firstName}`
-            : `Reply sent via ${providerName ?? conversation.channel}`,
+        eventType: 'MESSAGE_RECEIVED',
+        title: `Message received from ${conversation.contact.firstName}`,
         description: input.bodyText.slice(0, 140),
       });
 
       realtimeBus.emit(
         conversation.organizationId,
         'message.created',
-        {
-          conversationId: conversation.id,
-          messageId: message.id,
-          direction: message.direction,
-        },
+        { conversationId: conversation.id, messageId: message.id, direction: message.direction },
         conversation.workspaceId
       );
 
@@ -697,9 +611,10 @@ inboxRouter.post(
         contactId: conversation.contactId,
         conversationId: conversation.id,
         eventType: 'CONVERSATION_ASSIGNED',
+        // Assignment is the human takeover switch for automatic AI replies (see reply-policy.ts).
         title: updated.assignedTo
-          ? `Assigned conversation to ${updated.assignedTo.fullName}`
-          : 'Unassigned conversation',
+          ? `Assigned conversation to ${updated.assignedTo.fullName} (automatic AI replies paused)`
+          : 'Unassigned conversation (control returned to AI)',
         description: input.reason,
       });
 

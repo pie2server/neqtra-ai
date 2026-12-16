@@ -3,8 +3,9 @@ import { Router } from 'express';
 import { prisma, type Prisma } from '@neqtra/database';
 import { rankKnowledgeChunks } from '@neqtra/ai-engine';
 import { hasApiKeyScope, requireApiKey, type ApiKeyRequest } from '../../middleware/api-key.js';
-import { getChannelAdapter } from '../../lib/adapters.js';
 import { processIncomingMessageLifecycle } from '../ai/agent-lifecycle.service.js';
+import { AppError, NotFoundError } from '@neqtra/shared';
+import { approveAndDeliver } from '../ai/reply-policy.js';
 import { executeWorkflowRun } from '../workflows/engine.js';
 
 export const mcpRouter = Router();
@@ -436,11 +437,27 @@ mcpRouter.post('/', requireApiKey, async (req: ApiKeyRequest, res) => {
         case 'approve_reply': {
           const id = typeof args.id === 'string' ? args.id : '';
           const editedReply = typeof args.editedReply === 'string' && args.editedReply.trim() ? args.editedReply.trim() : undefined;
-          const approval = await prisma.approvalRequest.findFirst({
-            where: { id, ...tenantFilter, status: 'PENDING' },
-            include: { conversation: { include: { contact: true } } },
-          });
-          if (!approval) {
+          try {
+            const result = await approveAndDeliver({
+              approvalId: id,
+              organizationId: tenantFilter.organizationId,
+              workspaceId: ctx.workspaceId,
+              editedReply,
+              reviewerId: null,
+              idempotencyKey: `mcp_approval_${id}`,
+            });
+            payload = { approval: result.approval, delivered: result.delivered };
+          } catch (err) {
+            if (err instanceof AppError && !(err instanceof NotFoundError)) {
+              // Business refusals (closed, opted out, taken over) keep their status and code.
+              res.status(err.statusCode).json({
+                jsonrpc: '2.0',
+                id: rpcId,
+                error: { code: -32000, message: err.message, data: { code: err.code } },
+              });
+              return;
+            }
+            if (!(err instanceof NotFoundError)) throw err;
             res.status(404).json({
               jsonrpc: '2.0',
               id: rpcId,
@@ -448,26 +465,6 @@ mcpRouter.post('/', requireApiKey, async (req: ApiKeyRequest, res) => {
             });
             return;
           }
-          const finalText = editedReply ?? approval.proposedReply;
-          const decisionStatus = editedReply ? 'EDITED_AND_APPROVED' : 'APPROVED';
-          const dispatch = await getChannelAdapter(approval.conversation.channel).sendMessage({
-            organizationId: approval.organizationId,
-            workspaceId: approval.workspaceId,
-            channel: approval.conversation.channel,
-            recipientAddress: approval.conversation.contact.email,
-            subject: approval.conversation.subject ?? undefined,
-            bodyText: finalText,
-            idempotencyKey: `mcp_approval_${approval.id}`,
-          });
-          const updated = await prisma.approvalRequest.update({
-            where: { id: approval.id },
-            data: {
-              status: decisionStatus,
-              editedReply: editedReply ?? null,
-              reviewedAt: new Date(),
-            },
-          });
-          payload = { approval: updated, delivered: dispatch.delivered };
           break;
         }
 

@@ -9,8 +9,6 @@ import {
   buildOutlookAuthUrl,
   exchangeGmailOAuthCode,
   exchangeOutlookOAuthCode,
-  fetchGmailMessages,
-  fetchOutlookMessages,
   generatePkcePair,
   getProviderAdapter,
   getProviderMeta,
@@ -24,6 +22,8 @@ import { resolveFreshOAuthAccessToken } from '../../lib/oauth-refresh.js';
 import { recordActivityEvent } from '../../lib/activity.js';
 import { realtimeBus } from '../../lib/realtime.js';
 import { assertSafeExternalUrl } from '../../lib/ssrf.js';
+import { runIntegrationSync, SyncInProgressError } from './sync.service.js';
+import { statusAfterCustomerReply } from '../ai/reply-policy.js';
 import {
   rejectDuringImpersonation,
   requireAuth,
@@ -423,7 +423,7 @@ async function handleInboundIntegrationWebhook(
       } else {
         await prisma.conversation.update({
           where: { id: conv.id },
-          data: { unreadCount: { increment: 1 }, lastMessageAt: new Date(), status: 'OPEN' },
+          data: { unreadCount: { increment: 1 }, lastMessageAt: new Date(), status: statusAfterCustomerReply(conv.status) },
         });
       }
 
@@ -823,198 +823,21 @@ integrationsRouter.post(
         );
       }
 
-      const job = await prisma.integrationSyncJob.create({
-        data: {
-          organizationId: integration.organizationId,
-          workspaceId: integration.workspaceId,
-          integrationId: integration.id,
-          provider: integration.provider,
-          jobType: 'incremental_sync',
-          status: 'RUNNING',
-          startedAt: new Date(),
-        },
-      });
-
-      let syncedCount = 0;
-      let syncedContacts = 0;
+      let result;
       try {
-        const creds: Record<string, string> = integration.credentials[0]
-          ? (JSON.parse(
-              decryptSecret(integration.credentials[0].encryptedPayload, env.ENCRYPTION_KEY)
-            ) as Record<string, string>)
-          : {};
-        if (integration.oauthTokens[0]) {
-          creds.accessToken = await resolveFreshOAuthAccessToken(
-            integration.provider,
-            integration.oauthTokens[0]
-          );
+        result = await runIntegrationSync(integration);
+      } catch (err) {
+        if (err instanceof SyncInProgressError) {
+          throw new AppError(409, 'SYNC_IN_PROGRESS', 'This mailbox is already syncing.');
         }
-
-        const adapter = getProviderAdapter(integration.provider);
-        const messages =
-          integration.provider === 'GMAIL' && creds.accessToken
-            ? await fetchGmailMessages(creds.accessToken, 10)
-            : integration.provider === 'OUTLOOK' && creds.accessToken
-              ? await fetchOutlookMessages(creds.accessToken, 10)
-              : adapter?.listMessages
-                ? await adapter.listMessages(creds, 15)
-                : [];
-
-        for (const msg of messages) {
-          const mapped = await prisma.externalRecordMapping.findUnique({
-            where: {
-              integrationId_entityType_externalId: {
-                integrationId: integration.id,
-                entityType: 'message',
-                externalId: msg.externalMessageId,
-              },
-            },
-          });
-          if (mapped) continue;
-
-          let contact = await prisma.contact.findFirst({
-            where: { workspaceId: integration.workspaceId, email: msg.fromEmail, deletedAt: null },
-          });
-          if (!contact) {
-            contact = await prisma.contact.create({
-              data: {
-                organizationId: integration.organizationId,
-                workspaceId: integration.workspaceId,
-                firstName: msg.fromName || msg.fromEmail.split('@')[0],
-                email: msg.fromEmail,
-                source: integration.provider.toLowerCase(),
-              },
-            });
-          }
-
-          let conv = await prisma.conversation.findFirst({
-            where: {
-              workspaceId: integration.workspaceId,
-              externalThreadId: msg.externalThreadId,
-            },
-          });
-          if (!conv) {
-            conv = await prisma.conversation.create({
-              data: {
-                organizationId: integration.organizationId,
-                workspaceId: integration.workspaceId,
-                contactId: contact.id,
-                channel: 'email',
-                externalThreadId: msg.externalThreadId,
-                subject: msg.subject,
-                status: 'OPEN',
-                unreadCount: 1,
-                lastMessageAt: new Date(msg.receivedAt),
-              },
-            });
-          }
-
-          const savedMsg = await prisma.message.create({
-            data: {
-              organizationId: integration.organizationId,
-              conversationId: conv.id,
-              senderType: 'CONTACT',
-              direction: 'INBOUND',
-              bodyText: msg.bodyText,
-              externalMessageId: msg.externalMessageId,
-              providerName: integration.provider,
-              receivedAt: new Date(msg.receivedAt),
-            },
-          });
-
-          await prisma.externalRecordMapping.create({
-            data: {
-              organizationId: integration.organizationId,
-              workspaceId: integration.workspaceId,
-              integrationId: integration.id,
-              provider: integration.provider,
-              entityType: 'message',
-              internalId: savedMsg.id,
-              externalId: msg.externalMessageId,
-              lastOrigin: 'external',
-            },
-          });
-          syncedCount++;
-        }
-
-        if (adapter?.listContacts) {
-          const extContacts = await adapter.listContacts(creds, 25);
-          for (const c of extContacts) {
-            if (!c.email || !c.externalId) continue;
-            const mapped = await prisma.externalRecordMapping.findUnique({
-              where: {
-                integrationId_entityType_externalId: {
-                  integrationId: integration.id,
-                  entityType: 'contact',
-                  externalId: c.externalId,
-                },
-              },
-            });
-            if (mapped) continue;
-
-            const savedContact = await prisma.contact.upsert({
-              where: { workspaceId_email: { workspaceId: integration.workspaceId, email: c.email } },
-              update: {
-                firstName: c.firstName || undefined,
-                lastName: c.lastName || undefined,
-                company: c.company || undefined,
-                jobTitle: c.jobTitle || undefined,
-              },
-              create: {
-                organizationId: integration.organizationId,
-                workspaceId: integration.workspaceId,
-                email: c.email,
-                firstName: c.firstName || c.email.split('@')[0],
-                lastName: c.lastName ?? null,
-                company: c.company ?? null,
-                jobTitle: c.jobTitle ?? null,
-                source: c.source,
-              },
-            });
-
-            await prisma.externalRecordMapping.create({
-              data: {
-                organizationId: integration.organizationId,
-                workspaceId: integration.workspaceId,
-                integrationId: integration.id,
-                provider: integration.provider,
-                entityType: 'contact',
-                internalId: savedContact.id,
-                externalId: c.externalId,
-                lastOrigin: 'external',
-              },
-            });
-            syncedContacts++;
-          }
-        }
-
-        const completedJob = await prisma.integrationSyncJob.update({
-          where: { id: job.id },
-          data: {
-            status: 'COMPLETED',
-            endedAt: new Date(),
-            summary: { syncedCount, syncedContacts },
-          },
-        });
-
-        await prisma.integration.update({
-          where: { id: integration.id },
-          data: { lastSyncedAt: new Date() },
-        });
-
-        res.json({ success: true, data: completedJob });
-      } catch (syncErr) {
-        const failedJob = await prisma.integrationSyncJob.update({
-          where: { id: job.id },
-          data: {
-            status: 'FAILED',
-            endedAt: new Date(),
-            errorMessage: syncErr instanceof Error ? syncErr.message : 'Sync failed',
-          },
-        });
+        throw err;
+      }
+      if (result.ok) {
+        res.json({ success: true, data: result.job });
+      } else {
         res.status(502).json({
           success: false,
-          error: { code: 'SYNC_FAILED', message: failedJob.errorMessage ?? 'Sync failed' },
+          error: { code: 'SYNC_FAILED', message: result.job.errorMessage ?? 'Sync failed' },
         });
       }
     } catch (err) {

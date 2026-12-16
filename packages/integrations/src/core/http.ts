@@ -15,13 +15,15 @@ export class ProviderHttpError extends Error {
     status: number;
     message: string;
     retryAfterMs?: number;
+    /** A provider-specific throttle carried on another status (Gmail answers some with 403). */
+    rateLimit?: { retryable: boolean };
   }) {
     super(input.message);
     this.name = 'ProviderHttpError';
     this.provider = input.provider;
     this.status = input.status;
-    this.rateLimited = input.status === 429;
-    this.retryable = input.status === 429 || input.status >= 500;
+    this.rateLimited = input.status === 429 || Boolean(input.rateLimit);
+    this.retryable = input.status === 429 || input.status >= 500 || Boolean(input.rateLimit?.retryable);
     this.retryAfterMs = input.retryAfterMs;
   }
 }
@@ -110,6 +112,11 @@ export interface ResilientFetchOptions extends RequestInit {
   maxRetries?: number;
   baseBackoffMs?: number;
   rateLimitPer10s?: number;
+  /**
+   * Set for requests that must not run twice (sending an email). Only a 429, which the provider
+   * rejected, is retried; a 5xx, timeout or network error may have been accepted and is returned or thrown as is.
+   */
+  nonIdempotent?: boolean;
 }
 
 /**
@@ -128,6 +135,7 @@ export async function resilientFetch(
     maxRetries = 2,
     baseBackoffMs = 300,
     rateLimitPer10s = 25,
+    nonIdempotent = false,
     ...fetchInit
   } = options;
 
@@ -142,7 +150,7 @@ export async function resilientFetch(
         timeoutMs,
       });
 
-      if (res.status === 429 || res.status >= 500) {
+      if (res.status === 429 || (res.status >= 500 && !nonIdempotent)) {
         const retryAfterMs = parseRetryAfter(res.headers.get('retry-after'));
         if (attempt < maxRetries) {
           const backoff =
@@ -157,7 +165,7 @@ export async function resilientFetch(
       return res;
     } catch (err) {
       lastError = err;
-      if (err instanceof OutboundRequestBlockedError) break;
+      if (err instanceof OutboundRequestBlockedError || nonIdempotent) break;
       if (attempt < maxRetries) {
         const backoff = Math.round(baseBackoffMs * Math.pow(2, attempt) + Math.random() * 75);
         await new Promise((resolve) => setTimeout(resolve, backoff));

@@ -5,7 +5,6 @@ import { prisma, type Prisma } from '@neqtra/database';
 import { NotFoundError, decryptSecret } from '@neqtra/shared';
 import { getProviderAdapter } from '@neqtra/integrations';
 import { requireApiKey, requireApiKeyScope, type ApiKeyRequest } from '../../middleware/api-key.js';
-import { getChannelAdapter } from '../../lib/adapters.js';
 import { env } from '../../config/env.js';
 import {
   executeMeteredAICall,
@@ -14,6 +13,8 @@ import {
   resolveProviderRuntimeConfig,
 } from '../ai/ai.runtime.js';
 import { processIncomingMessageLifecycle } from '../ai/agent-lifecycle.service.js';
+import { approveAndDeliver } from '../ai/reply-policy.js';
+import { sendHumanMessage } from '../messaging/human-send.js';
 import { executeWorkflowRun } from '../workflows/engine.js';
 
 export const externalRouter = Router();
@@ -264,79 +265,22 @@ externalRouter.post(
   async (req: ApiKeyRequest, res, next) => {
     try {
       const input = z.object({ editedReply: z.string().trim().min(1).optional() }).parse(req.body ?? {});
-      const approval = await prisma.approvalRequest.findFirst({
-        where: {
-          id: String(req.params.id),
-          organizationId: req.apiKeyContext!.organizationId,
-          ...(req.apiKeyContext!.workspaceId ? { workspaceId: req.apiKeyContext!.workspaceId } : {}),
-          status: 'PENDING',
-        },
-        include: { conversation: { include: { contact: true } } },
-      });
-      if (!approval) throw new NotFoundError('Pending ApprovalRequest');
-
-      const finalText = input.editedReply ?? approval.proposedReply;
-      const decisionStatus = input.editedReply ? 'EDITED_AND_APPROVED' : 'APPROVED';
-      const adapter = getChannelAdapter(approval.conversation.channel);
-      const dispatch = await adapter.sendMessage({
-        organizationId: approval.organizationId,
-        workspaceId: approval.workspaceId,
-        channel: approval.conversation.channel,
-        recipientAddress: approval.conversation.contact.email,
-        subject: approval.conversation.subject ?? undefined,
-        bodyText: finalText,
-        threadId: approval.conversation.externalThreadId ?? undefined,
-        idempotencyKey: `ext_approval_${approval.id}`,
-      });
-
       const ownerMember = await prisma.organizationMember.findFirst({
-        where: { organizationId: approval.organizationId },
+        where: { organizationId: req.apiKeyContext!.organizationId },
         orderBy: { createdAt: 'asc' },
         select: { userId: true },
       });
-
-      const updated = await prisma.$transaction(async (tx) => {
-        const reqUpdated = await tx.approvalRequest.update({
-          where: { id: approval.id },
-          data: {
-            status: decisionStatus,
-            editedReply: input.editedReply ?? null,
-            reviewedById: ownerMember?.userId ?? null,
-            reviewedAt: new Date(),
-          },
-        });
-        if (ownerMember) {
-          await tx.approvalDecision.create({
-            data: {
-              organizationId: approval.organizationId,
-              approvalRequestId: approval.id,
-              decision: decisionStatus,
-              reviewerId: ownerMember.userId,
-              editedText: input.editedReply ?? null,
-              reason: `Approved via External API key (${req.apiKeyContext!.name})`,
-            },
-          });
-        }
-        if (dispatch.delivered) {
-          await tx.message.create({
-            data: {
-              organizationId: approval.organizationId,
-              conversationId: approval.conversationId,
-              senderType: 'AI_AGENT',
-              direction: 'OUTBOUND',
-              recipientAddress: approval.conversation.contact.email,
-              providerName: dispatch.providerName,
-              bodyText: finalText,
-              deliveryStatus: 'SENT',
-              externalMessageId: dispatch.externalMessageId ?? null,
-              idempotencyKey: `ext_approval_${approval.id}`,
-            },
-          });
-        }
-        return reqUpdated;
+      const result = await approveAndDeliver({
+        approvalId: String(req.params.id),
+        organizationId: req.apiKeyContext!.organizationId,
+        workspaceId: req.apiKeyContext!.workspaceId,
+        editedReply: input.editedReply,
+        reviewerId: ownerMember?.userId ?? null,
+        decisionReason: `Approved via External API key (${req.apiKeyContext!.name})`,
+        idempotencyKey: `ext_approval_${String(req.params.id)}`,
       });
 
-      res.json({ success: true, data: { approval: updated, delivered: dispatch.delivered } });
+      res.json({ success: true, data: { approval: result.approval, delivered: result.delivered } });
     } catch (err) {
       next(err);
     }
@@ -546,41 +490,30 @@ externalRouter.post(
   requireApiKeyScope('inbox:reply'),
   async (req: ApiKeyRequest, res, next) => {
     try {
-      const { bodyText } = z.object({ bodyText: z.string().trim().min(1).max(8000) }).parse(req.body);
-      const conv = await prisma.conversation.findFirst({
-        where: {
-          id: String(req.params.id),
-          organizationId: req.apiKeyContext!.organizationId,
-          ...(req.apiKeyContext!.workspaceId ? { workspaceId: req.apiKeyContext!.workspaceId } : {}),
-        },
-        include: { contact: true },
-      });
-      if (!conv) throw new NotFoundError('Conversation');
-
-      const dispatch = await getChannelAdapter(conv.channel).sendMessage({
-        organizationId: conv.organizationId,
-        workspaceId: conv.workspaceId,
-        channel: conv.channel,
-        recipientAddress: conv.contact.email,
-        subject: conv.subject ?? undefined,
+      const { bodyText, idempotencyKey: bodyKey } = z
+        .object({ bodyText: z.string().trim().min(1).max(8000), idempotencyKey: z.string().trim().min(1).max(128).optional() })
+        .parse(req.body);
+      const headerKey = z.string().trim().min(1).max(128).optional().parse(req.get('Idempotency-Key') || undefined);
+      // Consent, closure and tenant/workspace ownership are re-checked under row locks right before
+      // delivery. With a key, a retried request returns the first result instead of sending again.
+      const sent = await sendHumanMessage({
+        conversationId: String(req.params.id),
+        organizationId: req.apiKeyContext!.organizationId,
+        workspaceId: req.apiKeyContext!.workspaceId,
+        source: 'EXTERNAL_API',
+        senderUserId: null,
         bodyText,
-        threadId: conv.externalThreadId ?? undefined,
-        idempotencyKey: `ext_msg_${conv.id}_${Date.now()}`,
+        idempotencyKey: headerKey ?? bodyKey,
       });
-      const msg = await prisma.message.create({
+      res.status(sent.outcome === 'SENT' ? 201 : sent.outcome === 'ALREADY_SENT' ? 200 : 202).json({
+        success: true,
         data: {
-          organizationId: conv.organizationId,
-          conversationId: conv.id,
-          senderType: 'HUMAN_AGENT',
-          direction: 'OUTBOUND',
-          recipientAddress: conv.contact.email,
-          providerName: dispatch.providerName,
-          bodyText,
-          deliveryStatus: dispatch.delivered ? 'SENT' : 'FAILED',
-          externalMessageId: dispatch.externalMessageId ?? null,
+          message: sent.message,
+          delivered: sent.outcome === 'SENT' || sent.outcome === 'ALREADY_SENT',
+          outcome: sent.outcome,
+          deliveryId: sent.deliveryId ?? null,
         },
       });
-      res.status(201).json({ success: true, data: { message: msg, delivered: dispatch.delivered } });
     } catch (err) {
       next(err);
     }

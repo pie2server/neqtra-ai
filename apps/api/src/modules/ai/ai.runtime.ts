@@ -11,6 +11,7 @@ import {
 import { secureFetch, type SecureFetchInit } from '@neqtra/integrations';
 import { env } from '../../config/env.js';
 import { allowsPrivateNetworkFor } from '../../lib/ssrf.js';
+import { logger } from '../../lib/logger.js';
 
 /** Every AI provider call (tenant or platform configured) goes through the outbound boundary. */
 const aiProviderFetch: ProviderFetch = (url, init, { providerType }) =>
@@ -32,8 +33,47 @@ export function setAITransportForTests(transport: AICompletionTransport): void {
   activeTransport = transport;
 }
 
+/**
+ * Maps a provider/transport failure to a safe category. Provider response bodies can echo
+ * request data (OpenAI 401s include a masked key), so they never leave the server log.
+ */
+export function safeProviderFailureReason(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  const name = err instanceof Error ? err.name : '';
+  if (/api key is not configured/i.test(message)) return 'API key is not configured';
+  if (name === 'OutboundRequestBlockedError') return 'endpoint blocked by network policy';
+  if (name === 'TimeoutError' || name === 'AbortError' || /timed? ?out/i.test(message)) return 'request timed out';
+  const status = message.match(/error \((\d{3})\)/i)?.[1];
+  if (status) return `HTTP ${status}`;
+  if (/ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|fetch failed/i.test(message)) return 'endpoint unreachable';
+  return 'request failed';
+}
+
+/** Converts provider failures into a recoverable 502; AppErrors (credits, config) pass through. */
+function withSafeProviderErrors(transport: AICompletionTransport): AICompletionTransport {
+  return {
+    testConnection: (config) => transport.testConnection(config),
+    complete: async (req) => {
+      try {
+        return await transport.complete(req);
+      } catch (err) {
+        if (err instanceof AppError) throw err;
+        logger.warn(
+          { err, providerType: req.config.providerType, modelKey: req.config.modelKey },
+          'AI provider call failed'
+        );
+        throw new AppError(
+          502,
+          'AI_PROVIDER_ERROR',
+          `AI provider ${req.config.providerType} failed: ${safeProviderFailureReason(err)}`
+        );
+      }
+    },
+  };
+}
+
 export function getAIEngine(): AIIntelligenceEngine {
-  return new AIIntelligenceEngine(activeTransport);
+  return new AIIntelligenceEngine(withSafeProviderErrors(activeTransport));
 }
 
 function getEnvApiKey(type: AIProviderType): string | undefined {
@@ -65,7 +105,12 @@ export async function resolveProviderRuntimeConfig(input: {
           OR: [{ organizationId: input.organizationId }, { organizationId: null }],
           isEnabled: true,
         },
-        orderBy: [{ organizationId: 'desc' }, { isDefault: 'desc' }],
+        // The tenant's own provider wins; platform providers (organizationId NULL) are only the fallback.
+        orderBy: [
+          { organizationId: { sort: 'desc', nulls: 'last' } },
+          { isDefault: 'desc' },
+          { updatedAt: 'desc' },
+        ],
         include: { models: { where: { isEnabled: true }, take: 1 } },
       });
 

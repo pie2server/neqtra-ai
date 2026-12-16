@@ -196,6 +196,16 @@ enum MessageDeliveryStatus {
   DELIVERED
   FAILED
   BOUNCED
+  UNKNOWN
+}
+
+/// G10 outbox: one row per logical outbound message. See OutboundDelivery.
+enum OutboundDeliveryState {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+  UNKNOWN
 }
 
 enum ApprovalStatus {
@@ -308,6 +318,7 @@ model RefreshToken {
 model Organization {
   id               String    @id @default(uuid()) @db.Uuid
   name             String
+  outboundDeliveries OutboundDelivery[]
   slug             String    @unique
   status           OrgStatus @default(TRIAL)
   billingEmail     String?
@@ -1450,6 +1461,7 @@ model Conversation {
   contact         Contact                  @relation(fields: [contactId], references: [id], onDelete: Cascade)
   assignedTo      User?                    @relation("ConversationAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
   messages        Message[]
+  outboundDeliveries OutboundDelivery[]
   approvals       ApprovalRequest[]
   assignments     ConversationAssignment[]
   tagLinks        ConversationTagLink[]
@@ -2313,4 +2325,55 @@ model PlatformAnnouncement {
 
   @@index([scopeType, isActive])
   @@index([organizationId, isActive])
+}
+
+/// Durable outbound delivery intent (G10 transactional outbox). Written before the provider is
+/// called; the state machine guarantees an UNKNOWN outcome is never re-sent automatically.
+model OutboundDelivery {
+  id                     String                @id @default(uuid()) @db.Uuid
+  organizationId         String                @db.Uuid
+  workspaceId            String                @db.Uuid
+  /// Unique per (organization, scope, key). Scope is the caller's workspace id, or the literal
+  /// 'org' for organization-level callers: never NULL, because NULLs never collide in a unique index.
+  idempotencyScope       String
+  idempotencyKey         String
+  /// AI_AUTONOMOUS | APPROVAL | MANUAL | EXTERNAL_API | SEQUENCE
+  source                 String
+  conversationId         String?               @db.Uuid
+  contactId              String                @db.Uuid
+  approvalRequestId      String?               @db.Uuid
+  enrollmentId           String?               @db.Uuid
+  senderUserId           String?               @db.Uuid
+  messageId              String?               @unique @db.Uuid
+  channel                String
+  recipientAddress       String
+  subject                String?
+  bodyText               String
+  bodyHtml               String?
+  threadId               String?
+  state                  OutboundDeliveryState @default(PENDING)
+  attempts               Int                   @default(0)
+  leaseOwner             String?
+  leaseExpiresAt         DateTime?
+  dispatchStartedAt      DateTime?
+  providerName           String?
+  providerMessageId      String?
+  providerAcceptedAt     DateTime?
+  providerHttpStatus     Int?
+  failureCode            String?
+  lastError              String?
+  metadata               Json?
+  reconciledAt           DateTime?
+  reconciledById         String?               @db.Uuid
+  reconciliationEvidence String?
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, idempotencyScope, idempotencyKey])
+  @@index([state, leaseExpiresAt])
+  @@index([state, updatedAt])
+  @@index([organizationId, state])
 }
