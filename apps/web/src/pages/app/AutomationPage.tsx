@@ -853,6 +853,7 @@ export function AutomationPage() {
                       JSON Config
                     </label>
                     <textarea
+                      aria-label="JSON Config"
                       rows={5}
                       value={JSON.stringify(selectedNode.config, null, 2)}
                       onChange={(e) => {
@@ -1037,6 +1038,7 @@ export function AutomationPage() {
             <div>
               <label className="block text-xs font-medium text-[#374151] mb-1">Step 1 Body</label>
               <textarea
+                aria-label="Step 1 Body"
                 rows={3}
                 value={seqBody}
                 onChange={(e) => setSeqBody(e.target.value)}

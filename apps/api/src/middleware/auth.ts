@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { prisma } from '@neqtra/database';
-import { ForbiddenError, UnauthorizedError } from '@neqtra/shared';
+import { AppError, ForbiddenError, UnauthorizedError } from '@neqtra/shared';
 import {
   hasAdminPermission,
   hasPermission,
@@ -10,6 +10,7 @@ import {
   type Permission,
 } from '@neqtra/types';
 import { verifyAccessToken } from '../lib/jwt.js';
+import { isAccessTokenDenied } from '../lib/session-denylist.js';
 import { logger } from '../lib/logger.js';
 import { isImpersonationRequestAllowed } from './impersonation-policy.js';
 
@@ -41,6 +42,9 @@ export async function resolveAuthContext(token: string): Promise<AuthContext> {
     payload = verifyAccessToken(token);
   } catch {
     throw new UnauthorizedError('Invalid or expired authentication token');
+  }
+  if (payload.jti && (await isAccessTokenDenied(payload.jti))) {
+    throw new UnauthorizedError('Session has ended');
   }
 
   const user = await prisma.user.findFirst({
@@ -148,7 +152,7 @@ export async function requireAuth(
 
     next();
   } catch (err) {
-    if (err instanceof UnauthorizedError) {
+    if (err instanceof UnauthorizedError || (err instanceof AppError && err.code === 'AUTH_CHECK_UNAVAILABLE')) {
       next(err);
       return;
     }

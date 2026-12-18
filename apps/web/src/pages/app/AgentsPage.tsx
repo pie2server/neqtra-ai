@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DialogOverlay } from '../../components/ui/Modal';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -437,6 +438,7 @@ export function AgentsPage() {
                 value={agentSearch}
                 onChange={(e) => setAgentSearch(e.target.value)}
                 placeholder="Search inbox agents..."
+                aria-label="Search inbox agents"
                 className="w-full h-8.5 pl-8 pr-3 rounded-lg border border-[#E5E7EB] bg-white text-xs text-[#111827] placeholder:text-[#9CA3AF]"
               />
             </div>
@@ -602,7 +604,7 @@ export function AgentsPage() {
 
       {/* Delete Confirmation Dialog */}
       {agentToDelete && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+        <DialogOverlay onClose={() => setAgentToDelete(null)} className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
           <Card className="w-full max-w-md p-6 space-y-4">
             <div className="flex items-start gap-3">
               <div className="h-10 w-10 rounded-full bg-red-50 text-red-600 flex items-center justify-center shrink-0">
@@ -638,7 +640,7 @@ export function AgentsPage() {
               </button>
             </div>
           </Card>
-        </div>
+        </DialogOverlay>
       )}
 
       {/* TAB 2: AGENT PLAYGROUND */}
@@ -991,10 +993,7 @@ export function AgentsPage() {
 
       {/* Create Agent Modal */}
       {createOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-[#111827]/35 flex items-center justify-center p-4"
-          onClick={() => setCreateOpen(false)}
-        >
+        <DialogOverlay onClose={() => setCreateOpen(false)} className="fixed inset-0 z-50 bg-[#111827]/35 flex items-center justify-center p-4">
           <div
             className="w-full max-w-lg bg-white border border-[#E5E7EB] rounded-xl shadow-elevated p-5 space-y-4 max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
@@ -1093,7 +1092,7 @@ export function AgentsPage() {
               </Button>
             </div>
           </div>
-        </div>
+        </DialogOverlay>
       )}
     </div>
   );

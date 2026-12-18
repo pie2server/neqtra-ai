@@ -3,7 +3,9 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma, type Prisma } from '@neqtra/database';
 import {
+  AppError,
   ConflictError,
+  ForbiddenError,
   UnauthorizedError,
   hashPassword,
   sha256,
@@ -11,7 +13,14 @@ import {
   verifyPassword,
 } from '@neqtra/shared';
 import { hasAdminPermission } from '@neqtra/types';
-import { signAccessToken, signRefreshToken, verifyRefreshToken } from '../../lib/jwt.js';
+import rateLimit from 'express-rate-limit';
+import { env } from '../../config/env.js';
+import { deliverSystemEmail } from '../../lib/dev-mailbox.js';
+import { signAccessToken, signRefreshToken, verifyAccessToken, verifyRefreshToken } from '../../lib/jwt.js';
+import { passwordProblem } from '../../lib/password-policy.js';
+import { acceptInvitationInTx, findUsableInvitation } from '../../lib/invitations.js';
+import { withOrgOwnershipLock } from '../../lib/org-ownership.js';
+import { denyAccessToken } from '../../lib/session-denylist.js';
 import { requireAuth, type AuthenticatedRequest } from '../../middleware/auth.js';
 import {
   evaluateFeatureFlag,
@@ -20,16 +29,39 @@ import {
 
 export const authRouter = Router();
 
-const registerSchema = z.object({
-  email: z.string().trim().email().toLowerCase(),
-  password: z
-    .string()
-    .min(8, 'Password must be at least 8 characters')
-    .max(128, 'Password is too long'),
-  fullName: z.string().trim().min(2).max(100),
-  organizationName: z.string().trim().min(2).max(100).optional(),
-  workspaceName: z.string().trim().min(2).max(100).optional(),
-});
+/** Password reset endpoints: 10 requests per 15 minutes per IP, on top of the general auth limit. */
+const forgotLimiter =
+  process.env.NODE_ENV === 'test'
+    ? (_req: unknown, _res: unknown, next: () => void) => next()
+    : rateLimit({ windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false });
+
+const newPassword = z
+  .string()
+  .min(8, 'Password must be at least 8 characters')
+  .max(128, 'Password is too long');
+
+const registerSchema = z
+  .object({
+    email: z.string().trim().email().toLowerCase(),
+    password: newPassword,
+    fullName: z.string().trim().min(2).max(100),
+    organizationName: z.string().trim().min(2).max(100).optional(),
+    workspaceName: z.string().trim().min(2).max(100).optional(),
+    /** D2: joining an existing organization from an invite link instead of creating one. */
+    inviteToken: z.string().min(10).max(200).optional(),
+  })
+  .superRefine((v, ctx) => {
+    const problem = passwordProblem(v.password, v.email);
+    if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password'], message: problem });
+  });
+
+/** Same rule as register, raised as a field error on the given path. */
+function assertPasswordAcceptable(password: string, email: string, field: string) {
+  const problem = passwordProblem(password, email);
+  if (problem) throw new z.ZodError([{ code: z.ZodIssueCode.custom, path: [field], message: problem }]);
+}
+
+const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
 
 const loginSchema = z.object({
   email: z.string().trim().email().toLowerCase(),
@@ -144,6 +176,28 @@ async function issueSessionTokens(
 authRouter.post('/register', async (req, res, next) => {
   try {
     const input = registerSchema.parse(req.body);
+
+    if (input.inviteToken) {
+      const invitation = await findUsableInvitation(input.inviteToken);
+      if (invitation.email.toLowerCase() !== input.email) {
+        throw new ForbiddenError('This invitation was issued for a different email address');
+      }
+      if (await prisma.user.findUnique({ where: { email: input.email } })) {
+        throw new ConflictError('An account with this email already exists. Sign in to accept the invitation.');
+      }
+      const passwordHash = await hashPassword(input.password);
+      // User and membership are created together: a failed acceptance leaves no orphan account.
+      const invitedUser = await withOrgOwnershipLock(invitation.organizationId, async (tx) => {
+        const user = await tx.user.create({
+          data: { email: input.email, passwordHash, fullName: input.fullName, lastLoginAt: new Date() },
+        });
+        await acceptInvitationInTx(tx, invitation, user.id);
+        return user;
+      });
+      const tokens = await issueSessionTokens(invitedUser, { userAgent: req.headers['user-agent'], ipAddress: req.ip });
+      res.status(201).json({ success: true, data: { user: await buildAuthUserDTO(invitedUser.id), ...tokens } });
+      return;
+    }
 
     const signupSetting = await prisma.platformSetting.findUnique({
       where: { key: 'signups_enabled' },
@@ -416,7 +470,101 @@ authRouter.post('/logout', async (req, res, next) => {
         data: { revokedAt: new Date() },
       });
     }
+    // D5: this access token stops working now, not when it expires. Other devices keep theirs.
+    const header = req.headers.authorization;
+    if (header?.startsWith('Bearer ')) {
+      try {
+        const payload = verifyAccessToken(header.slice(7).trim());
+        if (payload.jti) await denyAccessToken(payload.jti, payload.exp);
+      } catch {
+        // An invalid or expired token needs no denying.
+      }
+    }
     res.json({ success: true, data: { loggedOut: true } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /auth/password/forgot — always the same answer, whether or not the email has an account.
+ * The reset link goes to the dev mailbox outside production (no real email is sent).
+ */
+authRouter.post('/password/forgot', forgotLimiter, async (req, res, next) => {
+  try {
+    const { email } = z.object({ email: z.string().trim().email().toLowerCase() }).parse(req.body ?? {});
+    const user = await prisma.user.findFirst({ where: { email, deletedAt: null }, select: { id: true, email: true } });
+    if (user) {
+      const token = crypto.randomBytes(32).toString('base64url');
+      await prisma.$transaction([
+        // Only the newest link works.
+        prisma.passwordResetToken.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: new Date() } }),
+        prisma.passwordResetToken.create({
+          data: { userId: user.id, tokenHash: sha256(token), expiresAt: new Date(Date.now() + RESET_TOKEN_TTL_MS) },
+        }),
+      ]);
+      await deliverSystemEmail({
+        kind: 'password_reset',
+        to: user.email,
+        subject: 'Reset your Neqtra password',
+        text: `Use this link within 30 minutes to choose a new password:\n${env.APP_URL}/reset-password?token=${token}\n\nIf you did not ask for this, ignore this email.`,
+      });
+    }
+    res.json({ success: true, data: { message: 'If an account exists for that email, a reset link has been sent.' } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** POST /auth/password/reset — single-use, 30-minute token; ends every session of the account. */
+authRouter.post('/password/reset', forgotLimiter, async (req, res, next) => {
+  try {
+    const input = z.object({ token: z.string().min(20).max(200), password: newPassword }).parse(req.body ?? {});
+    const invalid = () => new AppError(400, 'INVALID_RESET_TOKEN', 'This reset link is invalid or has expired. Request a new one.');
+    const row = await prisma.passwordResetToken.findUnique({
+      where: { tokenHash: sha256(input.token) },
+      include: { user: { select: { id: true, email: true, deletedAt: true } } },
+    });
+    if (!row || row.usedAt || row.expiresAt <= new Date() || row.user.deletedAt) throw invalid();
+    // Checked before the token is spent, so a refused password does not burn the link.
+    assertPasswordAcceptable(input.password, row.user.email, 'password');
+    const passwordHash = await hashPassword(input.password);
+    const now = new Date();
+    const done = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.passwordResetToken.updateMany({ where: { id: row.id, usedAt: null, expiresAt: { gt: now } }, data: { usedAt: now } });
+      if (claimed.count !== 1) return false;
+      await tx.user.update({ where: { id: row.userId }, data: { passwordHash, sessionsRevokedAt: now } });
+      await tx.refreshToken.updateMany({ where: { userId: row.userId, revokedAt: null }, data: { revokedAt: now } });
+      return true;
+    });
+    if (!done) throw invalid();
+    res.json({ success: true, data: { passwordReset: true } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** POST /auth/password/change — needs the current password; ends other sessions, keeps this one. */
+authRouter.post('/password/change', requireAuth, async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const input = z.object({ currentPassword: z.string().min(1), newPassword }).parse(req.body ?? {});
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: req.auth!.userId } });
+    if (!(await verifyPassword(input.currentPassword, user.passwordHash))) {
+      throw new AppError(400, 'CURRENT_PASSWORD_INCORRECT', 'The current password is incorrect.');
+    }
+    assertPasswordAcceptable(input.newPassword, user.email, 'newPassword');
+    if (await verifyPassword(input.newPassword, user.passwordHash)) {
+      throw new z.ZodError([{ code: z.ZodIssueCode.custom, path: ['newPassword'], message: 'Choose a password you have not used here.' }]);
+    }
+    const passwordHash = await hashPassword(input.newPassword);
+    const now = new Date();
+    await prisma.$transaction([
+      prisma.user.update({ where: { id: user.id }, data: { passwordHash, sessionsRevokedAt: now } }),
+      prisma.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: now } }),
+    ]);
+    // Issued after the revocation time, so this device stays signed in.
+    const tokens = await issueSessionTokens(user, { userAgent: req.headers['user-agent'], ipAddress: req.ip });
+    res.json({ success: true, data: { passwordChanged: true, ...tokens } });
   } catch (err) {
     next(err);
   }

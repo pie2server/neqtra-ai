@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { hasPermission } from '@neqtra/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { UserPlus, Trash2, Copy, Check } from 'lucide-react';
 import { api, ApiClientError } from '../../lib/api';
@@ -33,9 +34,13 @@ interface TeamResponse {
   }>;
 }
 
+const inviteLink = (token: string) => `${window.location.origin}/invite?token=${token}`;
+
 export function TeamPage() {
   const queryClient = useQueryClient();
-  const { activeOrgId } = useAuthStore();
+  const { activeOrgId, user } = useAuthStore();
+  const myRole = user?.organizations.find((o) => o.id === activeOrgId)?.role;
+  const canManage = Boolean(myRole && hasPermission(myRole, 'org:members:manage'));
   const pushToast = useToastStore((s) => s.push);
 
   const [inviteEmail, setInviteEmail] = useState('');
@@ -43,6 +48,16 @@ export function TeamPage() {
   const [lastToken, setLastToken] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [removeMemberId, setRemoveMemberId] = useState<string | null>(null);
+
+  const revokeInviteMutation = useMutation({
+    mutationFn: (id: string) => api.delete(`/team/invitations/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['team', activeOrgId] });
+      pushToast({ title: 'Invitation revoked', variant: 'success' });
+    },
+    onError: (err) =>
+      pushToast({ title: 'Could not revoke the invitation', description: err instanceof Error ? err.message : undefined, variant: 'error' }),
+  });
 
   const teamQuery = useQuery({
     queryKey: ['team', activeOrgId],
@@ -130,6 +145,7 @@ export function TeamPage() {
           <div>
             <label className="block text-xs font-medium text-[#374151] mb-1.5">Role</label>
             <select
+              aria-label="Role"
               value={inviteRole}
               onChange={(e) => setInviteRole(e.target.value)}
               className="w-full h-9 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium"
@@ -154,20 +170,21 @@ export function TeamPage() {
           <div className="p-3 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-xs font-semibold text-[#065F46]">
-                One-time invitation token generated:
+                Invitation link (shown once, valid 7 days). Send it to the invitee:
               </p>
-              <p className="text-xs font-mono text-[#047857] truncate mt-0.5">{lastToken}</p>
+              <p className="text-xs font-mono text-[#047857] truncate mt-0.5">{inviteLink(lastToken)}</p>
             </div>
             <Button
               size="sm"
               variant="secondary"
               onClick={() => {
-                navigator.clipboard.writeText(lastToken);
+                navigator.clipboard.writeText(inviteLink(lastToken));
                 setCopied(true);
                 setTimeout(() => setCopied(false), 2000);
               }}
             >
               {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              <span className="sr-only">{copied ? 'Copied' : 'Copy invitation link'}</span>
             </Button>
           </div>
         )}
@@ -187,7 +204,12 @@ export function TeamPage() {
           </div>
         ) : (
           <div className="divide-y divide-[#E5E7EB]">
-            {teamQuery.data?.members.map((m) => (
+            {teamQuery.data?.members.map((m) => {
+              const owners = teamQuery.data!.members.filter((x) => x.role === 'ORG_OWNER').length;
+              // D24: the server refuses removing or demoting the last owner; don't offer it.
+              const lastOwnerSelf = m.user.id === user?.id && m.role === 'ORG_OWNER' && owners <= 1;
+              const locked = !canManage || lastOwnerSelf;
+              return (
               <div
                 key={m.id}
                 className="p-4 flex flex-wrap items-center justify-between gap-4"
@@ -215,6 +237,8 @@ export function TeamPage() {
                   <select
                     aria-label={`Role for ${m.user.fullName}`}
                     value={m.role}
+                    disabled={locked}
+                    title={lastOwnerSelf ? 'You are the only owner. Make someone else an owner first.' : undefined}
                     onChange={(e) => roleMutation.mutate({ memberId: m.id, role: e.target.value })}
                     className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2 text-xs font-medium"
                   >
@@ -225,16 +249,19 @@ export function TeamPage() {
                     ))}
                   </select>
 
-                  <button
-                    onClick={() => setRemoveMemberId(m.id)}
-                    className="p-1.5 text-[#9CA3AF] hover:text-[#DC2626]"
-                    aria-label={`Remove ${m.user.fullName}`}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  {!locked && (
+                    <button
+                      onClick={() => setRemoveMemberId(m.id)}
+                      className="p-1.5 text-[#6B7280] hover:text-[#DC2626]"
+                      aria-label={`Remove ${m.user.fullName}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </Card>
@@ -252,7 +279,20 @@ export function TeamPage() {
                     Expires {new Date(inv.expiresAt).toLocaleDateString()}
                   </p>
                 </div>
-                <Badge variant="warning">{inv.role.replace('_', ' ')}</Badge>
+                <div className="flex items-center gap-2">
+                  <Badge variant="warning">{inv.role.replace('_', ' ')}</Badge>
+                  {canManage && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      loading={revokeInviteMutation.isPending && revokeInviteMutation.variables === inv.id}
+                      onClick={() => revokeInviteMutation.mutate(inv.id)}
+                      aria-label={`Revoke invitation for ${inv.email}`}
+                    >
+                      Revoke
+                    </Button>
+                  )}
+                </div>
               </div>
             ))}
           </div>

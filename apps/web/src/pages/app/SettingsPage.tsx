@@ -26,6 +26,7 @@ import { useToastStore } from '../../store/toast';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Badge, Card, Skeleton } from '../../components/ui/Primitives';
+import { ChangePasswordCard } from '../../components/settings/ChangePasswordCard';
 
 type SettingsTab =
   | 'profile'
@@ -384,6 +385,7 @@ export function SettingsPage() {
               </div>
             </Card>
           )}
+          {tab === 'profile' && <ChangePasswordCard />}
 
           {/* WORKSPACES & TEAM */}
           {tab === 'workspaces' && (

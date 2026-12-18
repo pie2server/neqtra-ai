@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState, type ComponentType } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import type { AuthUserDTO } from '@neqtra/types';
 import { api } from './lib/api';
 import { useAuthStore } from './store/auth';
@@ -34,6 +34,10 @@ const PricingPage = lazyNamed(() => import('./pages/public/MarketingPages'), 'Pr
 const RoadmapPage = lazyNamed(() => import('./pages/public/MarketingPages'), 'RoadmapPage');
 const LoginPage = lazyNamed(() => import('./pages/public/LoginPage'), 'LoginPage');
 const RegisterPage = lazyNamed(() => import('./pages/public/RegisterPage'), 'RegisterPage');
+const ForgotPasswordPage = lazyNamed(() => import('./pages/public/PasswordPages'), 'ForgotPasswordPage');
+const InvitePage = lazyNamed(() => import('./pages/public/InvitePage'), 'InvitePage');
+const NotFoundPage = lazyNamed(() => import('./pages/NotFoundPage'), 'NotFoundPage');
+const ResetPasswordPage = lazyNamed(() => import('./pages/public/PasswordPages'), 'ResetPasswordPage');
 
 const AppShell = lazyNamed(() => import('./layouts/AppShell'), 'AppShell');
 const OverviewPage = lazyNamed(() => import('./pages/app/OverviewPage'), 'OverviewPage');
@@ -87,8 +91,10 @@ const CustomMarketingPage = lazyNamed(() => import('./pages/public/MarketingPage
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const accessToken = useAuthStore((s) => s.accessToken);
+  const location = useLocation();
   if (!accessToken) {
-    return <Navigate to="/login" replace />;
+    const next = encodeURIComponent(location.pathname + location.search);
+    return <Navigate to={`/login?next=${next}`} replace />;
   }
   return <>{children}</>;
 }
@@ -157,6 +163,10 @@ export function App() {
           <Route path="/p/:slug" element={<CustomMarketingPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/invite" element={<InvitePage />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Route>
 
         {/* Full-Page Inbox Agent Setup & Edit Wizard */}
@@ -207,6 +217,9 @@ export function App() {
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="billing" element={<BillingPage />} />
           <Route path="api-keys" element={<ApiKeysPage />} />
+          <Route path="security" element={<Navigate to="/app/settings" replace />} />
+          <Route path="workflows" element={<Navigate to="/app/automations" replace />} />
+          <Route path="*" element={<NotFoundPage inApp />} />
         </Route>
 
         {/* Platform Super Admin */}
@@ -250,8 +263,6 @@ export function App() {
           <Route path="tenant/:orgId" element={<AdminTenantControlPage />} />
           <Route path="tenant/:orgId/:section" element={<AdminTenantControlPage />} />
         </Route>
-
-          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
       <ToastContainer />

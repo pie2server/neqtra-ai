@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import jwt, { type SignOptions } from 'jsonwebtoken';
 import { env } from '../config/env.js';
 
@@ -16,6 +17,10 @@ export interface AccessTokenPayload {
   type: 'access';
   /** Issue time in ms; JWT iat is whole seconds, too coarse to compare with session revocation. */
   iatMs?: number;
+  /** Per-token id, so logout can deny this one token (D5). Absent on tokens issued before D5. */
+  jti?: string;
+  /** Expiry (seconds), set by jsonwebtoken. */
+  exp?: number;
 }
 
 export interface RefreshTokenPayload {
@@ -25,10 +30,10 @@ export interface RefreshTokenPayload {
 }
 
 export function signAccessToken(
-  payload: Omit<AccessTokenPayload, 'type' | 'iatMs'>,
+  payload: Omit<AccessTokenPayload, 'type' | 'iatMs' | 'jti' | 'exp'>,
   options?: { expiresIn?: SignOptions['expiresIn'] }
 ): string {
-  return jwt.sign({ ...payload, type: 'access', iatMs: Date.now() }, env.JWT_SECRET, {
+  return jwt.sign({ ...payload, type: 'access', iatMs: Date.now(), jti: crypto.randomUUID() }, env.JWT_SECRET, {
     expiresIn: (options?.expiresIn ?? env.JWT_ACCESS_EXPIRES_IN) as SignOptions['expiresIn'],
   });
 }

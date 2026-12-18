@@ -1,6 +1,7 @@
 import { prisma, type Prisma, type AgentExecutionMode } from '@neqtra/database';
 import { AppError, NotFoundError } from '@neqtra/shared';
 import { type OutboundMessageResult } from '../../lib/adapters.js';
+import { OUTBOUND_DISABLED_CODE, OUTBOUND_DISABLED_MESSAGE } from '../../lib/outbound-guard.js';
 import { sendThroughOutbox, type BlockedCode } from '../messaging/outbox.service.js';
 
 /**
@@ -316,6 +317,9 @@ export async function approveAndDeliver(input: {
   }
   if (result.outcome === 'BLOCKED_APPROVAL_WITHDRAWN') {
     throw new AppError(409, 'APPROVAL_WITHDRAWN', 'This approval is no longer approved. Approve it again to send.');
+  }
+  if (result.dispatch?.failureCode === OUTBOUND_DISABLED_CODE) {
+    throw new AppError(403, OUTBOUND_DISABLED_CODE, OUTBOUND_DISABLED_MESSAGE);
   }
   // DELIVERY_FAILED: nothing was sent and the approval is PENDING again.
   return { approval: pending, delivered: false, outcomeUnknown: false, deliveryNote: result.dispatch?.errorMessage };

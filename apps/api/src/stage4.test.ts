@@ -107,9 +107,10 @@ describe('Stage 4 — Integration Hub, OAuth/PKCE, Webhooks, CRM Mappings, Calen
   });
 
   it('OAuth callback rejects invalid/replayed OAuth state & Gmail connect reports missing env credentials honestly', async () => {
+    // M2 S-1/S-4: the callback redirects into the app with a fixed code; with no binding cookie it stops first.
     const badCb = await request(app).get('/api/v1/integrations/gmail/callback?state=fake&code=123');
-    expect(badCb.status).toBe(400);
-    expect(badCb.body.error.code).toBe('INVALID_OAUTH_STATE');
+    expect(badCb.status).toBe(302);
+    expect(new URL(badCb.headers.location).searchParams.get('code')).toBe('SESSION_MISMATCH');
 
     if (!process.env.GOOGLE_CLIENT_ID) {
       const missingEnv = await authA(request(app).post('/api/v1/integrations/gmail/connect')).send({});

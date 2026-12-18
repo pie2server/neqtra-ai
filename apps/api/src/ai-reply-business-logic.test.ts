@@ -5,6 +5,7 @@ import { prisma } from '@neqtra/database';
 import { encryptSecret } from '@neqtra/shared';
 import { env } from './config/env.js';
 import { createApp } from './app.js';
+import { allowOutbound } from './test-support/allow-outbound.js';
 import { deliverReplyGuarded, statusAfterCustomerReply } from './modules/ai/reply-policy.js';
 import { getChannelAdapter } from './lib/adapters.js';
 
@@ -97,6 +98,7 @@ async function register(label: string): Promise<Tenant> {
   expect(res.status).toBe(201);
   const org = res.body.data.user.organizations[0];
   createdOrgIds.push(org.id);
+  allowOutbound(org.id);
   await prisma.subscription.update({ where: { organizationId: org.id }, data: { status: 'ACTIVE', creditsRemaining: 500 } });
   await prisma.integration.create({
     data: {

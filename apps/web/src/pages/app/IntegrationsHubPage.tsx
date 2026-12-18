@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DialogOverlay } from '../../components/ui/Modal';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -723,7 +724,7 @@ export function IntegrationsHubPage() {
 
       {/* ==================== 2-STEP ADD TOOL MODAL ==================== */}
       {pickerOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 overflow-y-auto">
+        <DialogOverlay onClose={() => { setPickerOpen(false); setConfigTarget(null); }} className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 overflow-y-auto">
           <div className="w-full max-w-[600px] rounded-2xl bg-white border border-[#E5E7EB] shadow-[0_24px_60px_rgba(16,24,40,0.2)] overflow-hidden my-auto">
             {/* Modal Header */}
             <div className="px-6 py-4 border-b border-[#F1F3F6] flex items-center justify-between gap-4">
@@ -1289,12 +1290,12 @@ export function IntegrationsHubPage() {
               )}
             </div>
           </div>
-        </div>
+        </DialogOverlay>
       )}
 
       {/* ==================== ADD WEBHOOK MODAL ==================== */}
       {whModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+        <DialogOverlay onClose={() => setWhModalOpen(false)} className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
           <Card className="w-full max-w-md p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-[#111827]">Add Signed Webhook</h3>
@@ -1333,7 +1334,7 @@ export function IntegrationsHubPage() {
               </Button>
             </div>
           </Card>
-        </div>
+        </DialogOverlay>
       )}
     </div>
   );

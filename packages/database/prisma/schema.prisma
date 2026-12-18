@@ -270,6 +270,7 @@ model User {
 
   memberships             OrganizationMember[]
   refreshTokens           RefreshToken[]
+  passwordResetTokens     PasswordResetToken[]
   assignedLeads           Lead[]                  @relation("LeadOwner")
   assignedConversations   Conversation[]          @relation("ConversationAssignee")
   sentMessages            Message[]               @relation("MessageSenderUser")
@@ -294,6 +295,21 @@ model User {
   announcementsCreated      PlatformAnnouncement[]    @relation("AnnouncementCreator")
 
   @@index([email])
+}
+
+/// Single-use password reset (D8). Only the SHA-256 of the emailed token is stored.
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model RefreshToken {

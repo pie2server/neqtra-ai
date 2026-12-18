@@ -12,6 +12,7 @@ import type {
 } from '@neqtra/ai-engine';
 import { env } from './config/env.js';
 import { createApp } from './app.js';
+import { allowOutbound } from './test-support/allow-outbound.js';
 import {
   recordAIUsage,
   reserveAICreditsAndBudget,
@@ -86,6 +87,7 @@ describe('P0 Remediation Regression Suite — Real Delivery, Billing Security & 
     orgA = regA.body.data.user.organizations[0].id;
     wsA = regA.body.data.user.organizations[0].workspaces[0].id;
     createdOrgIds.push(orgA);
+    allowOutbound(orgA);
 
     // Org B + Workspace B for cross-workspace credit protection test
     const regB = await request(app).post('/api/v1/auth/register').send({
@@ -98,6 +100,7 @@ describe('P0 Remediation Regression Suite — Real Delivery, Billing Security & 
     const orgB = regB.body.data.user.organizations[0].id;
     wsB = regB.body.data.user.organizations[0].workspaces[0].id;
     createdOrgIds.push(orgB);
+    allowOutbound(orgB);
 
     // Seed AI provider for Org A
     await prisma.aIProvider.create({

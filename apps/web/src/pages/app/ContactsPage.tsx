@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DialogOverlay } from '../../components/ui/Modal';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Upload, Download, Users, Trash2 } from 'lucide-react';
 import { api, ApiClientError } from '../../lib/api';
@@ -245,10 +246,7 @@ export function ContactsPage() {
 
       {/* Create Contact Modal */}
       {createOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-[#111827]/35 flex items-center justify-center p-4"
-          onClick={() => setCreateOpen(false)}
-        >
+        <DialogOverlay onClose={() => setCreateOpen(false)} className="fixed inset-0 z-50 bg-[#111827]/35 flex items-center justify-center p-4">
           <div
             className="w-full max-w-md bg-white border border-[#E5E7EB] rounded-xl shadow-elevated p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
@@ -308,15 +306,12 @@ export function ContactsPage() {
               </Button>
             </div>
           </div>
-        </div>
+        </DialogOverlay>
       )}
 
       {/* CSV Import Modal */}
       {importOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-[#111827]/35 flex items-center justify-center p-4"
-          onClick={() => setImportOpen(false)}
-        >
+        <DialogOverlay onClose={() => setImportOpen(false)} className="fixed inset-0 z-50 bg-[#111827]/35 flex items-center justify-center p-4">
           <div
             className="w-full max-w-lg bg-white border border-[#E5E7EB] rounded-xl shadow-elevated p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
@@ -341,7 +336,7 @@ export function ContactsPage() {
               </Button>
             </div>
           </div>
-        </div>
+        </DialogOverlay>
       )}
 
       <ConfirmationDialog

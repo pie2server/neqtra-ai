@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Upload, Download, Users, GitMerge, SlidersHorizontal, Eye } from 'lucide-react';
-import { api, ApiClientError } from '../../lib/api';
+import { api, apiFieldError, ApiClientError } from '../../lib/api';
 import { useAuthStore } from '../../store/auth';
 import { useToastStore } from '../../store/toast';
 import { Button } from '../../components/ui/Button';
@@ -135,6 +135,20 @@ export function LeadsPage() {
     enabled: Boolean(activeOrgId),
   });
 
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+  // D13: same rules as the server's lead schema, in words a person can act on.
+  const validateLead = () => {
+    const errs: Record<string, string> = {};
+    if (!form.firstName.trim()) errs.firstName = 'Enter a first name';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) errs.email = 'Enter a valid email address';
+    const score = Number(form.score);
+    if (form.score === '' || !Number.isInteger(score) || score < 0 || score > 100) errs.score = 'Use a whole number from 0 to 100';
+    const deal = Number(form.dealValueUsd);
+    if (form.dealValueUsd !== '' && (!Number.isFinite(deal) || deal < 0)) errs.dealValueUsd = 'Use an amount of 0 or more';
+    setFormErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
+
   const createMutation = useMutation({
     mutationFn: () =>
       api.post('/leads', {
@@ -150,6 +164,7 @@ export function LeadsPage() {
       }),
     onSuccess: () => {
       setCreateOpen(false);
+      setFormErrors({});
       setForm({
         firstName: '',
         lastName: '',
@@ -166,6 +181,16 @@ export function LeadsPage() {
       pushToast({ title: 'Lead created', variant: 'success' });
     },
     onError: (err) => {
+      const fieldMap: Record<string, string> = { firstName: 'firstName', email: 'email', score: 'score', dealValueCents: 'dealValueUsd' };
+      const serverErrs = Object.fromEntries(
+        Object.entries(fieldMap)
+          .map(([api, field]) => [field, apiFieldError(err, api)])
+          .filter(([, msg]) => msg)
+      ) as Record<string, string>;
+      if (Object.keys(serverErrs).length) {
+        setFormErrors(serverErrs);
+        return;
+      }
       pushToast({
         title: 'Could not create lead',
         description: err instanceof ApiClientError ? err.message : 'Request failed',
@@ -382,6 +407,25 @@ export function LeadsPage() {
           <DataTable
             rows={leadsQuery.data ?? []}
             empty={
+              search || statusFilter ? (
+                <EmptyState
+                  icon={<Users className="h-5 w-5" />}
+                  title="No leads match"
+                  description="Try another search or clear the filters."
+                  action={
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setSearch('');
+                        setStatusFilter('');
+                      }}
+                    >
+                      Clear search and filters
+                    </Button>
+                  }
+                />
+              ) : (
               <EmptyState
                 icon={<Users className="h-5 w-5" />}
                 title="No leads yet"
@@ -392,6 +436,7 @@ export function LeadsPage() {
                   </Button>
                 }
               />
+              )
             }
             columns={[
               {
@@ -570,8 +615,7 @@ export function LeadsPage() {
             <Button
               size="sm"
               loading={createMutation.isPending}
-              disabled={!form.firstName || !form.email}
-              onClick={() => createMutation.mutate()}
+              onClick={() => validateLead() && createMutation.mutate()}
             >
               Create Lead
             </Button>
@@ -581,6 +625,7 @@ export function LeadsPage() {
         <div className="grid grid-cols-2 gap-3">
           <Input
             label="First Name"
+            error={formErrors.firstName}
             value={form.firstName}
             onChange={(e) => setForm({ ...form, firstName: e.target.value })}
           />
@@ -593,6 +638,7 @@ export function LeadsPage() {
             <Input
               label="Email"
               type="email"
+              error={formErrors.email}
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
             />
@@ -610,12 +656,17 @@ export function LeadsPage() {
           <Input
             label="Deal Value (USD)"
             type="number"
+            min={0}
+            error={formErrors.dealValueUsd}
             value={form.dealValueUsd}
             onChange={(e) => setForm({ ...form, dealValueUsd: e.target.value })}
           />
           <Input
             label="Lead Score (0–100)"
             type="number"
+            min={0}
+            max={100}
+            error={formErrors.score}
             value={form.score}
             onChange={(e) => setForm({ ...form, score: e.target.value })}
           />

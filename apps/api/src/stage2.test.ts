@@ -6,6 +6,7 @@ import { prisma } from '@neqtra/database';
 import { encryptSecret } from '@neqtra/shared';
 import { env } from './config/env.js';
 import { createApp } from './app.js';
+import { allowOutbound } from './test-support/allow-outbound.js';
 
 const app = createApp();
 const runId = crypto.randomBytes(4).toString('hex');
@@ -49,6 +50,8 @@ describe('Stage 2 — Core Sales Platform: Inbox, CRM, Pipeline, Team, Activity 
     });
     tokenB = regB.body.data.accessToken;
     orgB = regB.body.data.user.organizations[0].id;
+    allowOutbound(orgA);
+    allowOutbound(orgB);
   });
 
   afterAll(async () => {

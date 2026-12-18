@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DialogOverlay } from '../../components/ui/Modal';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, DollarSign, TrendingUp } from 'lucide-react';
@@ -237,10 +238,7 @@ export function PipelinePage() {
 
       {/* Add Stage Modal */}
       {newStageOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-[#111827]/35 flex items-center justify-center p-4"
-          onClick={() => setNewStageOpen(false)}
-        >
+        <DialogOverlay onClose={() => setNewStageOpen(false)} className="fixed inset-0 z-50 bg-[#111827]/35 flex items-center justify-center p-4">
           <div
             className="w-full max-w-sm bg-white border border-[#E5E7EB] rounded-xl shadow-elevated p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
@@ -272,7 +270,7 @@ export function PipelinePage() {
               </Button>
             </div>
           </div>
-        </div>
+        </DialogOverlay>
       )}
     </div>
   );

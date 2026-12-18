@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { DialogOverlay } from '../../components/ui/Modal';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -516,7 +517,7 @@ export function InboxPage() {
   return (
     <div className="h-[calc(100vh-3.5rem)] flex bg-white overflow-hidden">
       {/* ==================== LEFT INBOX FOLDER RAIL ==================== */}
-      <aside className="hidden md:flex flex-col w-[212px] shrink-0 border-r border-[#E5E7EB] bg-[#FAFAFA]">
+      <aside className="hidden xl:flex flex-col w-[212px] shrink-0 border-r border-[#E5E7EB] bg-[#FAFAFA]">
         {/* Primary Folders */}
         <div className="p-2.5 space-y-0.5">
           {PRIMARY_FOLDERS.map((item) => {
@@ -642,11 +643,29 @@ export function InboxPage() {
 
       {/* ==================== RIGHT MAIN INBOX AREA ==================== */}
       <div className="flex-1 flex flex-col min-w-0 bg-white">
+        <h1 className="sr-only">Inbox</h1>
         {/* Top Action Toolbar */}
         <div className="px-4 py-2.5 border-b border-[#EFEFF2] flex flex-wrap items-center justify-between gap-2.5 bg-white">
           <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+            {/* D18: the folder rail is hidden below md, so folders move into a menu there. */}
+            <select
+              aria-label="Folder"
+              value={folder}
+              onChange={(e) => {
+                setFolder(e.target.value as PrimaryFolder);
+                setActiveLabel(null);
+                setSelectedId(null);
+              }}
+              className="xl:hidden h-9 rounded-xl border border-[#E5E7EB] bg-white px-2 text-xs font-medium text-[#111827]"
+            >
+              {PRIMARY_FOLDERS.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
             {/* Search Input with "/" hint + Filters */}
-            <div className="flex items-center h-9 flex-1 min-w-[200px] max-w-[360px] rounded-xl border border-[#E5E7EB] bg-[#FAFAFB] px-3 gap-2 focus-within:bg-white focus-within:border-[#111827] transition-colors">
+            <div className="flex items-center h-9 w-full sm:w-auto sm:flex-1 sm:min-w-[200px] max-w-[360px] rounded-xl border border-[#E5E7EB] bg-[#FAFAFB] px-3 gap-2 focus-within:bg-white focus-within:border-[#111827] transition-colors">
               <Search className="h-4 w-4 text-[#9CA3AF] shrink-0" />
               <input
                 ref={searchRef}
@@ -654,6 +673,7 @@ export function InboxPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search messages..."
+                aria-label="Search messages"
                 className="flex-1 min-w-0 bg-transparent text-xs text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none"
               />
               <kbd className="hidden sm:inline-flex items-center justify-center h-5 w-5 rounded border border-[#E5E7EB] bg-white text-[10px] font-mono text-[#6B7280]">
@@ -672,7 +692,7 @@ export function InboxPage() {
             </div>
 
             {/* Segmented Reply Filter */}
-            <div className="inline-flex items-center rounded-xl bg-[#F3F4F6] p-0.5 text-xs">
+            <div className="inline-flex items-center rounded-xl bg-[#F3F4F6] p-0.5 text-xs max-w-full overflow-x-auto">
               {[
                 { id: 'all' as const, label: 'All' },
                 { id: 'needs_reply' as const, label: 'Needs reply' },
@@ -716,7 +736,7 @@ export function InboxPage() {
               className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-xs font-medium text-[#111827] transition-colors"
             >
               <History className="h-3.5 w-3.5 text-[#4B5563]" />
-              <span>View imports</span>
+              <span className="sr-only sm:not-sr-only">View imports</span>
             </button>
             <button
               type="button"
@@ -724,13 +744,13 @@ export function InboxPage() {
               className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-xs font-medium text-[#111827] transition-colors"
             >
               <Plus className="h-3.5 w-3.5 text-[#4B5563]" />
-              <span>New thread</span>
+              <span className="sr-only sm:not-sr-only">New thread</span>
             </button>
           </div>
 
           {/* Right Toolbar Controls: Focus/Split + Utility Icons */}
           <div className="flex items-center gap-1.5 shrink-0">
-            <div className="inline-flex items-center rounded-xl bg-[#F3F4F6] p-0.5 text-xs">
+            <div className="hidden lg:inline-flex items-center rounded-xl bg-[#F3F4F6] p-0.5 text-xs">
               <button
                 type="button"
                 onClick={() => setLayoutMode('focus')}
@@ -960,7 +980,7 @@ export function InboxPage() {
             {/* Thread List Pane */}
             <div
               className={`${
-                layoutMode === 'focus' && selectedId ? 'hidden' : 'flex'
+                selectedId ? (layoutMode === 'focus' ? 'hidden' : 'hidden lg:flex') : 'flex'
               } flex-col ${
                 layoutMode === 'split' ? 'w-full lg:w-[340px] border-r border-[#E5E7EB]' : 'w-full'
               } overflow-y-auto shrink-0`}
@@ -1026,15 +1046,20 @@ export function InboxPage() {
 
             {/* Reading & Reply Pane */}
             {detail && (layoutMode === 'split' || selectedId) && (
-              <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-white">
+              <div
+                className={`${
+                  layoutMode === 'split' && !selectedId ? 'hidden lg:flex' : 'flex'
+                } flex-1 flex-col min-w-0 overflow-hidden bg-white`}
+              >
                 {/* Thread Header */}
                 <div className="px-5 py-3 border-b border-[#E5E7EB] flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    {layoutMode === 'focus' && (
+                    {(layoutMode === 'focus' || selectedId) && (
                       <button
                         type="button"
                         onClick={() => setSelectedId(null)}
-                        className="p-1.5 rounded-lg text-[#6B7280] hover:bg-[#F3F4F6]"
+                        aria-label="Back to conversations"
+                        className={`p-1.5 rounded-lg text-[#6B7280] hover:bg-[#F3F4F6] ${layoutMode === 'split' ? 'lg:hidden' : ''}`}
                       >
                         <ArrowLeft className="h-4 w-4" />
                       </button>
@@ -1253,6 +1278,7 @@ export function InboxPage() {
 
                       <div className="flex items-end gap-2">
                         <textarea
+                          aria-label="Reply"
                           rows={3}
                           value={draftText}
                           onChange={(e) => setDraftText(e.target.value)}
@@ -1371,7 +1397,7 @@ export function InboxPage() {
 
       {/* Keyboard Shortcuts Modal */}
       {shortcutsOpen && (
-        <div className="fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4">
+        <DialogOverlay onClose={() => setShortcutsOpen(false)} className="fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4">
           <Card className="w-full max-w-sm p-5 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-[#111827]">Inbox Shortcuts</h3>
@@ -1398,12 +1424,12 @@ export function InboxPage() {
               </div>
             </div>
           </Card>
-        </div>
+        </DialogOverlay>
       )}
 
       {/* View Imports Modal */}
       {importsOpen && (
-        <div className="fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4">
+        <DialogOverlay onClose={() => setImportsOpen(false)} className="fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4">
           <Card className="w-full max-w-md p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-[#141414]">Lead Imports</h3>
@@ -1424,12 +1450,12 @@ export function InboxPage() {
               </Button>
             </div>
           </Card>
-        </div>
+        </DialogOverlay>
       )}
 
       {/* Create Saved View Modal */}
       {createViewOpen && (
-        <div className="fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4">
+        <DialogOverlay onClose={() => setCreateViewOpen(false)} className="fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4">
           <Card className="w-full max-w-sm p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-[#141414]">Create Inbox View</h3>
@@ -1469,12 +1495,12 @@ export function InboxPage() {
               </Button>
             </div>
           </Card>
-        </div>
+        </DialogOverlay>
       )}
 
       {/* New Conversation Modal */}
       {newConvOpen && (
-        <div className="fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4">
+        <DialogOverlay onClose={() => setNewConvOpen(false)} className="fixed inset-0 z-50 bg-black/35 flex items-center justify-center p-4">
           <Card className="w-full max-w-md p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-[#111827]">New Conversation</h3>
@@ -1558,7 +1584,7 @@ export function InboxPage() {
               </Button>
             </div>
           </Card>
-        </div>
+        </DialogOverlay>
       )}
     </div>
   );

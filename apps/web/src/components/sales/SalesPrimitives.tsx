@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { DialogOverlay } from '../ui/Modal';
 import { Search, Clock, Plus, X } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { Badge } from '../ui/Primitives';
@@ -67,6 +68,7 @@ export function SearchInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
+        aria-label={placeholder.replace(/\.+$/, '')}
         className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white pl-8 pr-3 text-xs text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#2563EB]"
       />
     </div>
@@ -177,6 +179,7 @@ export function TagSelector({
             }
           }}
           placeholder="Add tag..."
+          aria-label="Add tag"
           className="h-7 flex-1 rounded-md border border-[#E5E7EB] px-2 text-xs focus:outline-none focus:border-[#2563EB]"
         />
         <Button type="button" size="sm" variant="secondary" onClick={addTag} className="h-7 px-2">
@@ -242,10 +245,7 @@ export function ConfirmationDialog({
 }) {
   if (!open) return null;
   return (
-    <div
-      className="fixed inset-0 z-50 bg-[#111827]/35 flex items-center justify-center p-4"
-      onClick={onCancel}
-    >
+    <DialogOverlay onClose={onCancel} className="fixed inset-0 z-50 bg-[#111827]/35 flex items-center justify-center p-4">
       <div
         className="w-full max-w-sm bg-white border border-[#E5E7EB] rounded-xl shadow-elevated p-5 space-y-4"
         onClick={(e) => e.stopPropagation()}
@@ -268,7 +268,7 @@ export function ConfirmationDialog({
           </Button>
         </div>
       </div>
-    </div>
+    </DialogOverlay>
   );
 }
 

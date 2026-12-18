@@ -1,7 +1,7 @@
 # Neqtra: next implementation milestones
 
-- **Date:** 2026-12-17 (revision 2).
-- **Status:** plan only. **No implementation is approved.**
+- **Date:** 2026-12-18 (revision 3).
+- **Status:** M1b (A-16), M1 and M2 are implemented and **accepted, subject to production validation** (2026-12-18). Nothing is committed. Remaining milestones are plan only. Open items found during M1 and M2 are in [Open items after M1 and M2](#open-items-after-m1-and-m2).
 - **Inputs:**
   - `PLAYWRIGHT_BROWSER_QA_REPORT.md`
   - `docs/PLAYWRIGHT_QA_REMEDIATION_PLAN.md`
@@ -54,6 +54,8 @@ You do this; no code.
 
 ### M1: account security (priority 1)
 
+**Status: implemented and accepted (2026-12-18), subject to production validation.** Tests: `apps/api/src/account-security.test.ts` (23). Q-3 decided as option C. Open: production reset email delivery (B-1).
+
 | | |
 |---|---|
 | **Findings** | D5 logout revocation; D7 password strength; D8 forgot, reset and change password; D9 API-key revoke confirmation |
@@ -63,6 +65,8 @@ You do this; no code.
 | **Approvals** | **A-1:** source changes for M1. **A-2:** schema change and migration for a password-reset token table (dev DB backed up first, as before). |
 
 ### M2: Gmail OAuth hardening before the first connection (priority 1)
+
+**Status: implemented and accepted (2026-12-18), subject to production validation.** Tests: `apps/api/src/gmail-oauth-hardening.test.ts` (21), `packages/integrations/src/gmail-oauth.test.ts` (7). No real Google request was made. S-10 was **deferred** (DF-1) and the catalog capability mismatch is open (DF-2).
 
 | | |
 |---|---|
@@ -162,6 +166,8 @@ The facts (verified):
 
 ### Q-3: Redis unavailable during the logout check
 
+**Decided 2026-12-18: option C.** Production fails closed: authenticated requests get **HTTP 503** `AUTH_CHECK_UNAVAILABLE` when the logout check can't reach Redis. Development fails open, allows the request and logs `auth.denylist_check_skipped_non_production`. Implemented in `apps/api/src/lib/session-denylist.ts` (`denylistFailsClosed()`); both behaviours are covered by tests in `account-security.test.ts` and must be kept.
+
 | Option | Behaviour | Risk |
 |---|---|---|
 | **A. Fail closed (recommended for production)** | If the revocation check can't reach Redis, authenticated requests get 503 "temporarily unavailable". | A Redis outage becomes an app outage for signed-in users. Rate limiting already depends on Redis (`lib/redis-rate-limit.ts`), so Redis is already critical. |
@@ -182,9 +188,37 @@ The facts (verified): 1 of 5 orgs is over a limit, the QA test org (2 workspaces
 
 **Migration with option A:** none. For downgrades later, the same rule applies: never delete, only block new creates.
 
+## Open items after M1 and M2
+
+### B-1: production password-reset email delivery (blocker for production)
+
+| | |
+|---|---|
+| **State** | Reset emails are written to `apps/api/.dev-mailbox/` (git-ignored) outside production. In production, `deliverSystemEmail` (`apps/api/src/lib/dev-mailbox.ts`) sends nothing and logs `system_email.transport_not_configured`. |
+| **Effect** | In production, forgot password answers normally but no email arrives, so users can't reset. Change password (signed in) works. |
+| **Needs** | A transactional mail provider and sender domain (SPF, DKIM, DMARC), its secret in production config, and an implementation behind `deliverSystemEmail`. Sending real email is Phase B territory and needs its own approval. |
+| **Blocks** | Production launch of D8 reset. |
+
+### DF-1: S-10 deferred; read-only investigation proposal
+
+`resolveFreshOAuthAccessToken` (`apps/api/src/lib/oauth-refresh.ts`) doesn't handle `invalid_grant`; the Google refresh error propagates to the caller. Callers: sync (`sync.service.ts:68`, which already sets `REQUIRES_REAUTH`), the send adapter (`lib/adapters.ts:280`) and two routes in `integrations.routes.ts` (`:806`, `:1017`). It was deferred because changing the helper changes how guna's refresh failures are recorded.
+
+**Proposed read-only investigation (A-18, not granted):**
+
+1. Trace each of the four callers: what error the user sees and what is written to `Integration.status`/`lastError` and to `IntegrationSyncJob` on a refresh failure. Code reading only.
+2. Read guna's integration and sync-job history (status, error codes, timestamps; no tokens, no message data) to see whether any refresh has ever failed.
+3. Write a mocked test, on the disposable test DB only, showing the current behaviour per caller for `invalid_grant`, `invalid_client` and a network error.
+4. Propose the fix (typed `OAUTH_REAUTH_REQUIRED` error, `REQUIRES_REAUTH` set once in the helper) with a statement of exactly what would change for guna.
+
+No Google call, token change, refresh or record change.
+
+### DF-2: Gmail catalog capability mismatch
+
+`packages/integrations/src/core/catalog.ts` still declares `capabilities.sendMessages: true` for GMAIL, while new connections request read-only scopes (S-3) and sends without `gmail.send` fail with `SEND_SCOPE_NOT_GRANTED` (403). The UI may still offer sending on Gmail. Resolve together with Phase B: make the capability depend on the granted scope (per connection), not on the provider. Changing the static flag now could change what the app shows for guna, so it's left as is.
+
 ## Approvals at a glance
 
-None of these are granted. Each is given separately.
+A-1 to A-5 and A-16 are granted (2026-12-17/18). The others are given separately.
 
 | ID | Approval | Milestone |
 |---|---|---|
@@ -205,3 +239,4 @@ None of these are granted. Each is given separately.
 | A-15 | Source changes: UI and accessibility | M7 |
 | A-16 | Development send guard: code plus `OUTBOUND_SEND_ALLOWLIST` env variable (proposed) | M1b |
 | A-17 | Read-only investigation of the 2 sends from the guna mailbox on 2026-12-15 | M1b |
+| A-18 | Read-only investigation of S-10 refresh failures (DF-1) | after M2 |

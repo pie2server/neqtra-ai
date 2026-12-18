@@ -2,6 +2,13 @@ import { useAuthStore } from '../store/auth';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? '/api/v1';
 
+/** First server-side message for one field of a 400 validation error, if any. */
+export function apiFieldError(err: unknown, field: string): string | undefined {
+  if (!(err instanceof ApiClientError)) return undefined;
+  const details = err.details as Record<string, string[] | undefined> | undefined;
+  return details?.[field]?.[0];
+}
+
 export class ApiClientError extends Error {
   public readonly status: number;
   public readonly code: string;
@@ -66,7 +73,8 @@ async function rawFetch<T>(path: string, options: RequestInit = {}, retry = true
     headers.set('X-Workspace-Id', activeWorkspaceId);
   }
 
-  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  // credentials: the OAuth connect sets a browser-binding cookie that must also work when the API is cross-origin.
+  const res = await fetch(`${API_BASE}${path}`, { credentials: 'include', ...options, headers });
 
   if (res.status === 401 && retry && refreshToken && !path.startsWith('/auth/')) {
     // Another caller may already have refreshed while this request was in flight.

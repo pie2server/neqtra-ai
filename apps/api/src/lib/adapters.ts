@@ -1,8 +1,10 @@
 import { prisma, type IntegrationProvider } from '@neqtra/database';
 import { decryptSecret } from '@neqtra/shared';
-import { getProviderAdapter } from '@neqtra/integrations';
+import { getProviderAdapter, GMAIL_SEND_SCOPE } from '@neqtra/integrations';
 import { env } from '../config/env.js';
+import { logger } from './logger.js';
 import { resolveFreshOAuthAccessToken } from './oauth-refresh.js';
+import { OUTBOUND_DISABLED_CODE, OUTBOUND_DISABLED_MESSAGE, outboundSendBlockReason } from './outbound-guard.js';
 
 export interface OutboundMessageRequest {
   organizationId: string;
@@ -37,7 +39,9 @@ export type OutboundFailureCode =
   | 'PROVIDER_RATE_LIMITED'
   | 'PROVIDER_PERMANENT_ERROR'
   | 'PROVIDER_TRANSIENT_ERROR'
-  | 'PROVIDER_OUTCOME_UNKNOWN';
+  | 'PROVIDER_OUTCOME_UNKNOWN'
+  | 'SEND_SCOPE_NOT_GRANTED'
+  | typeof OUTBOUND_DISABLED_CODE;
 
 export interface OutboundMessageResult {
   delivered: boolean;
@@ -125,6 +129,25 @@ class BaseChannelAdapter implements MessagingProviderAdapter {
   }
 
   async sendMessage(req: OutboundMessageRequest): Promise<OutboundMessageResult> {
+    // A-16: first, before any integration lookup, token refresh or provider call. Returned, not
+    // thrown: a throw after the outbox reserve would be recorded as "may have been sent".
+    const blocked = outboundSendBlockReason(req.organizationId);
+    if (blocked) {
+      logger.warn(
+        { organizationId: req.organizationId, workspaceId: req.workspaceId, channel: this.channel, reason: blocked },
+        'outbound.send_blocked_non_production'
+      );
+      return {
+        delivered: false,
+        requiresConnection: false,
+        providerName: this.channel,
+        deliveryStatus: 'FAILED',
+        retryable: false,
+        failureCode: OUTBOUND_DISABLED_CODE,
+        errorMessage: OUTBOUND_DISABLED_MESSAGE,
+      };
+    }
+
     if (!req.bodyText?.trim()) {
       return {
         delivered: false,
@@ -215,6 +238,20 @@ class BaseChannelAdapter implements MessagingProviderAdapter {
         retryable: false,
         failureCode: 'NOT_IMPLEMENTED',
         errorMessage: `Provider ${active.provider} does not support automated outbound message dispatch (NOT_IMPLEMENTED).`,
+      };
+    }
+
+    // S-3: a read-only Gmail grant cannot send; fail before any token refresh or Google call.
+    const grantedScope = active.oauthTokens[0]?.scope;
+    if (active.provider === 'GMAIL' && grantedScope && !grantedScope.split(/\s+/).includes(GMAIL_SEND_SCOPE)) {
+      return {
+        delivered: false,
+        requiresConnection: false,
+        providerName: active.provider,
+        deliveryStatus: 'FAILED',
+        retryable: false,
+        failureCode: 'SEND_SCOPE_NOT_GRANTED',
+        errorMessage: 'This Gmail connection is read-only. Sending needs Gmail send permission, which has not been granted.',
       };
     }
 

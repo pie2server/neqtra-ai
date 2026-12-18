@@ -6,6 +6,7 @@ import { prisma } from '@neqtra/database';
 import { encryptSecret } from '@neqtra/shared';
 import { env } from './config/env.js';
 import { createApp } from './app.js';
+import { allowOutbound } from './test-support/allow-outbound.js';
 import { runWorkerRecoveryTick } from './workers/scheduler.js';
 
 const app = createApp();
@@ -51,6 +52,7 @@ describe('Independent Engineering Audit — Multi-Tenant Isolation & Worker Reli
     orgA = regA.body.data.user.organizations[0].id;
     ws1 = regA.body.data.user.organizations[0].workspaces[0].id;
     createdOrgIds.push(orgA);
+    allowOutbound(orgA);
 
     const regB = await request(app).post('/api/v1/auth/register').send({
       email: emailB,
@@ -62,6 +64,7 @@ describe('Independent Engineering Audit — Multi-Tenant Isolation & Worker Reli
     tokenB = regB.body.data.accessToken;
     orgB = regB.body.data.user.organizations[0].id;
     createdOrgIds.push(orgB);
+    allowOutbound(orgB);
 
     // Create second isolated workspace inside Org A
     const wsRes = await request(app)

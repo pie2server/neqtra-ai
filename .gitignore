@@ -10,3 +10,6 @@ logs/
 *.log
 .DS_Store
 coverage/
+
+# Dev mail catcher: password-reset emails written locally outside production (contain reset links)
+.dev-mailbox/

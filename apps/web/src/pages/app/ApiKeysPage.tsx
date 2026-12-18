@@ -7,6 +7,7 @@ import { useToastStore } from '../../store/toast';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Badge, Card } from '../../components/ui/Primitives';
+import { Modal } from '../../components/ui/Modal';
 
 export function ApiKeysPage() {
   const queryClient = useQueryClient();
@@ -16,6 +17,7 @@ export function ApiKeysPage() {
   const [name, setName] = useState('');
   const [newKey, setNewKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [pendingRevoke, setPendingRevoke] = useState<{ id: string; name: string } | null>(null);
 
   const keysQuery = useQuery({
     queryKey: ['api-keys', activeOrgId],
@@ -40,8 +42,10 @@ export function ApiKeysPage() {
     mutationFn: (id: string) => api.delete(`/api-keys/${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] });
+      setPendingRevoke(null);
       pushToast({ title: 'API key revoked', variant: 'default' });
     },
+    onError: () => pushToast({ title: 'Could not revoke the key', variant: 'error' }),
   });
 
   return (
@@ -103,7 +107,7 @@ export function ApiKeysPage() {
             <div className="flex items-center gap-2">
               <Badge variant="neutral">{k.scopes.length} scopes</Badge>
               <button
-                onClick={() => revokeMutation.mutate(k.id)}
+                onClick={() => setPendingRevoke({ id: k.id, name: k.name })}
                 className="p-1.5 text-[#9CA3AF] hover:text-[#DC2626]"
                 aria-label="Revoke API key"
               >
@@ -113,6 +117,30 @@ export function ApiKeysPage() {
           </div>
         ))}
       </Card>
+
+      <Modal
+        open={!!pendingRevoke}
+        onClose={() => setPendingRevoke(null)}
+        title="Revoke API key"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setPendingRevoke(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              loading={revokeMutation.isPending}
+              onClick={() => pendingRevoke && revokeMutation.mutate(pendingRevoke.id)}
+            >
+              Revoke key
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-sm text-[#374151]">
+          Anything using <strong>{pendingRevoke?.name}</strong> stops working immediately. This cannot be undone.
+        </p>
+      </Modal>
     </div>
   );
 }

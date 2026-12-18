@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { cn } from '../../lib/cn';
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
@@ -9,7 +9,9 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
   ({ className, label, error, hint, id, ...props }, ref) => {
-    const inputId = id ?? props.name;
+    const generatedId = useId();
+    // Every input gets an id so its label and messages are always associated.
+    const inputId = id ?? (props.name ? `${props.name}-${generatedId}` : generatedId);
     return (
       <div className="space-y-1.5">
         {label && (
@@ -21,6 +23,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           ref={ref}
           id={inputId}
           aria-invalid={Boolean(error)}
+          aria-describedby={error && inputId ? `${inputId}-error` : hint && inputId ? `${inputId}-hint` : undefined}
           className={cn(
             'block w-full h-10 rounded-lg border bg-white px-3 text-sm text-[#141414] placeholder:text-[#9CA3AF] transition-colors focus:outline-none focus:ring-2 focus:ring-[#141414]/15 focus:border-[#141414]',
             error ? 'border-[#EF4444]' : 'border-[#E5E5E5]',
@@ -28,8 +31,16 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           )}
           {...props}
         />
-        {error && <p className="text-xs text-[#EF4444]">{error}</p>}
-        {!error && hint && <p className="text-xs text-[#666666]">{hint}</p>}
+        {error && (
+          <p id={inputId ? `${inputId}-error` : undefined} role="alert" className="text-xs text-[#EF4444]">
+            {error}
+          </p>
+        )}
+        {!error && hint && (
+          <p id={inputId ? `${inputId}-hint` : undefined} className="text-xs text-[#666666]">
+            {hint}
+          </p>
+        )}
       </div>
     );
   }

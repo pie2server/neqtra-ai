@@ -1,7 +1,92 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '../../lib/cn';
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+/** Open dialogs, innermost last, so Escape and the focus trap only act on the top one. */
+const dialogStack: HTMLElement[] = [];
+
+interface DialogOverlayProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onClick'> {
+  onClose: () => void;
+  /** Accessible name when there is no visible heading to point at. */
+  label?: string;
+  labelledBy?: string;
+  /** Close when the backdrop is clicked (default true). */
+  closeOnBackdrop?: boolean;
+}
+
+/**
+ * The backdrop and behaviour every dialog needs (D3): role="dialog", aria-modal, an accessible name,
+ * Escape to close, focus moved in on open, Tab kept inside, and focus returned to the opener on close.
+ * Visual styling stays with the caller via className.
+ */
+export function DialogOverlay({ onClose, label, labelledBy, closeOnBackdrop = true, className, children, ...rest }: DialogOverlayProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    const el = ref.current!;
+    const opener = document.activeElement as HTMLElement | null;
+    dialogStack.push(el);
+    // Labelled by its first heading unless told otherwise.
+    if (!labelledBy && !label) {
+      const heading = el.querySelector('h1, h2, h3');
+      if (heading) {
+        heading.id ||= `dialog-title-${Math.random().toString(36).slice(2, 9)}`;
+        el.setAttribute('aria-labelledby', heading.id);
+      }
+    }
+    const first = el.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? el.querySelector<HTMLElement>(FOCUSABLE);
+    (first ?? el).focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (dialogStack[dialogStack.length - 1] !== el) return;
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onCloseRef.current();
+      } else if (e.key === 'Tab') {
+        const items = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((n) => n.offsetParent !== null);
+        if (!items.length) return e.preventDefault();
+        const firstItem = items[0];
+        const lastItem = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === firstItem) {
+          e.preventDefault();
+          lastItem.focus();
+        } else if (!e.shiftKey && document.activeElement === lastItem) {
+          e.preventDefault();
+          firstItem.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      dialogStack.splice(dialogStack.indexOf(el), 1);
+      if (opener && document.contains(opener)) opener.focus();
+    };
+  }, [label, labelledBy]);
+
+  return (
+    <div
+      ref={ref}
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+      aria-labelledby={labelledBy}
+      tabIndex={-1}
+      className={cn('outline-none', className)}
+      onMouseDown={(e) => {
+        if (closeOnBackdrop && e.target === e.currentTarget) onCloseRef.current();
+      }}
+      {...rest}
+    >
+      {children}
+    </div>
+  );
+}
 
 interface ModalProps {
   open: boolean;
@@ -22,35 +107,29 @@ export function Modal({
   children,
   footer,
 }: ModalProps) {
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
-
+  const titleId = useId();
   if (!open) return null;
 
   return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
+    <DialogOverlay
+      onClose={onClose}
+      labelledBy={title ? titleId : undefined}
       className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-[1px] flex items-center justify-center p-4 animate-fade-in"
-      onClick={onClose}
     >
       <div
         className={cn(
           'w-full bg-white border border-[#E5E5E5] rounded-2xl shadow-elevated overflow-hidden animate-scale-in',
           maxWidthClass
         )}
-        onClick={(e) => e.stopPropagation()}
       >
         {(title || description) && (
           <div className="px-5 py-4 border-b border-[#E5E5E5] flex items-start justify-between gap-4">
             <div className="min-w-0">
-              {title && <h2 className="text-sm font-semibold text-[#141414]">{title}</h2>}
+              {title && (
+                <h2 id={titleId} className="text-sm font-semibold text-[#141414]">
+                  {title}
+                </h2>
+              )}
               {description && <p className="text-xs text-[#666666] mt-0.5">{description}</p>}
             </div>
             <button
@@ -70,7 +149,7 @@ export function Modal({
           </div>
         )}
       </div>
-    </div>,
+    </DialogOverlay>,
     document.body
   );
 }

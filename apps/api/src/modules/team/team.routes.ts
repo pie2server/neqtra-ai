@@ -18,6 +18,7 @@ import {
   revokeStaleMemberInvitations,
   withOrgOwnershipLock,
 } from '../../lib/org-ownership.js';
+import { acceptInvitationInTx, findUsableInvitation, invitationPublicSelect } from '../../lib/invitations.js';
 
 export const teamRouter = Router();
 
@@ -49,93 +50,13 @@ teamRouter.post(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const { token } = z.object({ token: z.string().min(10) }).parse(req.body);
-      const tokenHash = sha256(token);
-
-      const invitation = await prisma.teamInvitation.findUnique({
-        where: { tokenHash },
-        include: { organization: { select: { id: true, name: true, status: true, deletedAt: true } } },
-      });
-
-      if (!invitation || invitation.status !== 'PENDING' || invitation.expiresAt < new Date()) {
-        throw new NotFoundError('Valid pending invitation');
-      }
-
-      if (!invitation.organization || invitation.organization.deletedAt || invitation.organization.status === 'SUSPENDED') {
-        throw new ForbiddenError('Organization is suspended or unavailable');
-      }
-
+      const invitation = await findUsableInvitation(token);
       if (invitation.email.toLowerCase() !== req.auth!.email.toLowerCase()) {
         throw new ForbiddenError('This invitation was issued for a different email address');
       }
-
-      const outcome = await withOrgOwnershipLock(invitation.organizationId, async (tx) => {
-        const inviter = await tx.organizationMember.findUnique({
-          where: {
-            organizationId_userId: {
-              organizationId: invitation.organizationId,
-              userId: invitation.invitedById,
-            },
-          },
-          include: { user: { select: { deletedAt: true } } },
-        });
-
-        if (
-          !inviter ||
-          inviter.user.deletedAt ||
-          !hasPermission(inviter.role, 'org:members:manage') ||
-          outranks(invitation.role, inviter.role)
-        ) {
-          await tx.teamInvitation.updateMany({
-            where: { id: invitation.id, status: 'PENDING' },
-            data: { status: 'REVOKED' },
-          });
-          return { staleInviter: true as const };
-        }
-
-        const claimed = await tx.teamInvitation.updateMany({
-          where: { id: invitation.id, status: 'PENDING', expiresAt: { gt: new Date() } },
-          data: { status: 'ACCEPTED', acceptedAt: new Date() },
-        });
-        if (claimed.count === 0) {
-          return { alreadyConsumed: true as const };
-        }
-
-        const created = await tx.organizationMember.upsert({
-          where: {
-            organizationId_userId: {
-              organizationId: invitation.organizationId,
-              userId: req.auth!.userId,
-            },
-          },
-          update: { role: invitation.role },
-          create: {
-            organizationId: invitation.organizationId,
-            userId: req.auth!.userId,
-            role: invitation.role,
-            invitedById: invitation.invitedById,
-          },
-        });
-
-        await tx.auditLog.create({
-          data: {
-            organizationId: invitation.organizationId,
-            userId: req.auth!.userId,
-            action: 'INVITATION_ACCEPTED',
-            resource: 'TeamInvitation',
-            resourceId: invitation.id,
-          },
-        });
-
-        return { staleInviter: false as const, alreadyConsumed: false as const, member: created };
-      });
-
-      if (outcome.staleInviter) {
-        throw new ForbiddenError('This invitation is no longer authorized by an active administrator');
-      }
-      if (outcome.alreadyConsumed) {
-        throw new NotFoundError('Valid pending invitation');
-      }
-      const member = outcome.member;
+      const member = await withOrgOwnershipLock(invitation.organizationId, (tx) =>
+        acceptInvitationInTx(tx, invitation, req.auth!.userId)
+      );
 
       realtimeBus.emit(invitation.organizationId, 'team.updated', {
         action: 'member_joined',
@@ -154,6 +75,23 @@ teamRouter.post(
     }
   }
 );
+
+/**
+ * GET /api/v1/team/invitations/preview?token=
+ * Public: what the invite link is for, so the accept page can explain it. Only the token holder can ask.
+ */
+teamRouter.get('/invitations/preview', async (req, res, next) => {
+  try {
+    const { token } = z.object({ token: z.string().min(10).max(200) }).parse(req.query);
+    const inv = await findUsableInvitation(token);
+    res.json({
+      success: true,
+      data: { email: inv.email, role: inv.role, organizationName: inv.organization.name, expiresAt: inv.expiresAt },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
 
 teamRouter.use(requireAuth, requireTenantContext);
 
@@ -185,8 +123,8 @@ teamRouter.get(
           orderBy: { createdAt: 'asc' },
         }),
         prisma.teamInvitation.findMany({
-          where: { organizationId, status: 'PENDING' },
-          include: { invitedBy: { select: { id: true, fullName: true, email: true } } },
+          where: { organizationId, status: 'PENDING', expiresAt: { gt: new Date() } },
+          select: invitationPublicSelect,
           orderBy: { createdAt: 'desc' },
         }),
       ]);
@@ -265,6 +203,7 @@ teamRouter.post(
           data: { status: 'REVOKED' },
         });
         return tx.teamInvitation.create({
+          select: invitationPublicSelect,
           data: {
             organizationId,
             email: input.email,

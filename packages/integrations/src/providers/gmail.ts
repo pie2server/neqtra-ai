@@ -2,11 +2,34 @@ import { secureFetch } from '../core/secure-fetch.js';
 import { ProviderHttpError, resilientFetch } from '../core/http.js';
 import type { ConnectionTestResult, NormalizedEmailMessage, SendEmailInput } from '../core/types.js';
 
+/** Phase A: read-only. Sending needs a separate, explicitly approved incremental consent (Phase B). */
 export const GMAIL_SCOPES = [
-  'https://www.googleapis.com/auth/gmail.readonly',
-  'https://www.googleapis.com/auth/gmail.send',
+  'openid',
   'https://www.googleapis.com/auth/userinfo.email',
+  'https://www.googleapis.com/auth/gmail.readonly',
 ];
+export const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
+
+/** Google's short OAuth error code (e.g. `invalid_grant`) from an error body, never the body itself. */
+async function googleErrorCode(res: Response): Promise<string> {
+  const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+  return typeof body?.error === 'string' && /^[a-z_]{1,40}$/.test(body.error) ? body.error : 'unknown_error';
+}
+
+/** Revokes a Google OAuth token (refresh or access). Never throws; reports only status and Google's error code. */
+export async function revokeGoogleToken(token: string): Promise<{ ok: boolean; status?: number; error?: string }> {
+  try {
+    const res = await secureFetch('https://oauth2.googleapis.com/revoke', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ token }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    return res.ok ? { ok: true, status: res.status } : { ok: false, status: res.status, error: await googleErrorCode(res) };
+  } catch {
+    return { ok: false, error: 'network_error' };
+  }
+}
 
 export function buildGmailAuthUrl(input: {
   clientId: string;
@@ -50,7 +73,7 @@ export async function exchangeGmailOAuthCode(input: {
     signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) {
-    throw new Error(`Gmail OAuth token exchange failed (${res.status}): ${(await res.text()).slice(0, 200)}`);
+    throw new Error(`Gmail OAuth token exchange failed (${res.status} ${await googleErrorCode(res)})`);
   }
   return (await res.json()) as {
     access_token: string;

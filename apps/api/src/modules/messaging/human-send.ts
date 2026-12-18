@@ -3,6 +3,7 @@ import { prisma, type Prisma } from '@neqtra/database';
 import { AppError, NotFoundError } from '@neqtra/shared';
 import { type OutboundMessageResult } from '../../lib/adapters.js';
 import { recordActivityEvent } from '../../lib/activity.js';
+import { OUTBOUND_DISABLED_CODE, OUTBOUND_DISABLED_MESSAGE } from '../../lib/outbound-guard.js';
 import { realtimeBus } from '../../lib/realtime.js';
 import { hashPayload, ORG_SCOPE, sendThroughOutbox, type BlockedCode } from './outbox.service.js';
 
@@ -54,7 +55,16 @@ function deliveryError(
       requiresConnection: true,
     });
   }
-  const status = dispatch?.rateLimited ? 429 : dispatch?.failureCode === 'NOT_IMPLEMENTED' ? 501 : 502;
+  if (dispatch?.failureCode === OUTBOUND_DISABLED_CODE) {
+    return new AppError(403, OUTBOUND_DISABLED_CODE, OUTBOUND_DISABLED_MESSAGE, { messageId, deliveryStatus: 'FAILED', retryable: false });
+  }
+  const status = dispatch?.rateLimited
+    ? 429
+    : dispatch?.failureCode === 'NOT_IMPLEMENTED'
+      ? 501
+      : dispatch?.failureCode === 'SEND_SCOPE_NOT_GRANTED'
+        ? 403
+        : 502;
   return new AppError(status, dispatch?.failureCode ?? 'CHANNEL_DELIVERY_FAILED', dispatch?.errorMessage ?? 'Channel delivery failed', {
     messageId,
     deliveryStatus: 'FAILED',

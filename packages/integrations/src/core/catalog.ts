@@ -5,13 +5,14 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     provider: 'GMAIL',
     name: 'Gmail / Google Workspace',
     category: 'email',
-    description: 'Connect Google Workspace or Gmail via OAuth 2.0 + PKCE for thread-preserving sync and sending.',
+    description: 'Connect Google Workspace or Gmail via OAuth 2.0 + PKCE for read-only, thread-preserving sync.',
     authMethod: 'oauth2',
     requiredEnvVars: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REDIRECT_URI'],
+    // Phase A: read-only (same list as GMAIL_SCOPES). Send scope is added later by incremental consent.
     oauthScopes: [
-      'https://www.googleapis.com/auth/gmail.readonly',
-      'https://www.googleapis.com/auth/gmail.send',
+      'openid',
       'https://www.googleapis.com/auth/userinfo.email',
+      'https://www.googleapis.com/auth/gmail.readonly',
     ],
     capabilities: { syncMessages: true, sendMessages: true, webhooks: true },
     setupInstructions: 'Register OAuth 2.0 Web Client in Google Cloud Console and enable Gmail API.',

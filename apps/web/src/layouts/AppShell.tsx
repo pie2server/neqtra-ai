@@ -50,9 +50,39 @@ import { useToastStore } from '../store/toast';
 import { ImpersonationBanner } from '../components/admin/ImpersonationBanner';
 import { ThemeTokenScope } from '../components/experience/ThemeTokenProvider';
 
+const PAGE_TITLES: Record<string, string> = {
+  '': 'Dashboard',
+  setup: 'Setup',
+  inbox: 'Inbox',
+  contacts: 'Contacts',
+  leads: 'Leads',
+  pipeline: 'Pipeline',
+  team: 'Team',
+  agents: 'Agents',
+  knowledge: 'Knowledge base',
+  integrations: 'Integrations',
+  mailboxes: 'Mailboxes',
+  meetings: 'Meetings',
+  'meeting-reminders': 'Meeting reminders',
+  automations: 'Workflows',
+  'follow-ups': 'Follow-ups',
+  analytics: 'Analytics',
+  notifications: 'Notifications',
+  billing: 'Billing',
+  'api-keys': 'API keys',
+  settings: 'Settings',
+};
+
 export function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
+  // D19: a distinct tab title per page.
+  useEffect(() => {
+    const section = location.pathname.split('/')[2] ?? '';
+    document.title = `${PAGE_TITLES[section] ?? 'Dashboard'} · Neqtra AI`;
+  }, [location.pathname]);
+  // Public pages don't set a title, so leaving the dashboard restores the site's default.
+  useEffect(() => () => void (document.title = 'Neqtra AI — Your AI Sales Team. Always On.'), []);
   const {
     user,
     refreshToken,

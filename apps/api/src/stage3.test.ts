@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { prisma } from '@neqtra/database';
 import { MockAIProviderTransport } from '@neqtra/ai-engine';
 import { createApp } from './app.js';
+import { allowOutbound } from './test-support/allow-outbound.js';
 import { setAITransportForTests } from './modules/ai/ai.runtime.js';
 
 const app = createApp();
@@ -48,6 +49,8 @@ describe('Stage 3 — AI Intelligence Engine, Agents, RAG, Approvals, Tools & Se
     });
     tokenB = regB.body.data.accessToken;
     orgB = regB.body.data.user.organizations[0].id;
+    allowOutbound(orgA);
+    allowOutbound(orgB);
   });
 
   afterAll(async () => {

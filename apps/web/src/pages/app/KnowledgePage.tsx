@@ -95,6 +95,7 @@ export function KnowledgePage() {
           <div>
             <label className="block text-xs font-medium text-[#374151] mb-1">Source Type</label>
             <select
+              aria-label="Source Type"
               value={sourceType}
               onChange={(e) => setSourceType(e.target.value)}
               className="w-full h-9 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
@@ -114,6 +115,7 @@ export function KnowledgePage() {
               value={content}
               onChange={(e) => setContent(e.target.value)}
               placeholder="Paste approved product specs, pricing tiers, or FAQ answers..."
+              aria-label="Knowledge content"
               className="w-full rounded-lg border border-[#E5E7EB] p-3 text-xs"
             />
           </div>
@@ -177,6 +179,7 @@ export function KnowledgePage() {
                 value={testQuery}
                 onChange={(e) => setTestQuery(e.target.value)}
                 placeholder="Ask a question to test semantic RAG retrieval..."
+                aria-label="Test question"
                 className="flex-1 h-9 rounded-lg border border-[#E5E7EB] px-3 text-xs"
               />
               <Button

@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { DialogOverlay } from '../../components/ui/Modal';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Mail,
@@ -50,6 +51,17 @@ const DIRECT_PROVIDERS = ['gmail', 'outlook', 'smtp', 'imap'];
 const OUTBOUND_PROVIDERS = ['smartlead', 'instantly', 'lemlist'];
 const LINKEDIN_PROVIDERS = ['linkedin'];
 
+const OAUTH_ERROR_TEXT: Record<string, string> = {
+  OAUTH_DENIED: 'Access was not granted in the provider window.',
+  INVALID_CALLBACK: 'The sign-in response was incomplete. Try connecting again.',
+  INVALID_STATE: 'This sign-in link expired or was already used. Try connecting again.',
+  SESSION_MISMATCH: 'Finish the connection in the same browser you started it in.',
+  TOKEN_EXCHANGE_FAILED: 'The provider did not accept the sign-in. Try connecting again.',
+  IDENTITY_CHECK_FAILED: 'The mailbox could not be verified, so nothing was saved.',
+  UNSUPPORTED_PROVIDER: 'This provider cannot be connected this way.',
+  INTERNAL_ERROR: 'Something went wrong while connecting. Try again.',
+};
+
 export function MailboxesPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -61,6 +73,23 @@ export function MailboxesPage() {
   const [directProvider, setDirectProvider] = useState<DirectProvider>('gmail');
   const [accountType, setAccountType] = useState<AccountType>('work');
   const [copiedField, setCopiedField] = useState<'google' | 'ms' | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Result of the OAuth round trip: the API redirects here with a fixed code, never provider text.
+  useEffect(() => {
+    const result = searchParams.get('oauth');
+    if (!result) return;
+    const code = searchParams.get('code') ?? '';
+    if (result === 'connected') {
+      pushToast({ title: 'Mailbox connected', variant: 'success' });
+      queryClient.invalidateQueries({ queryKey: ['integrations-list'] });
+    } else {
+      pushToast({ title: 'Mailbox not connected', description: OAUTH_ERROR_TEXT[code] ?? OAUTH_ERROR_TEXT.INTERNAL_ERROR, variant: 'error' });
+    }
+    const next = new URLSearchParams(searchParams);
+    for (const key of ['oauth', 'code', 'provider']) next.delete(key);
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, pushToast, queryClient]);
 
   const dismissKey = `neqtra_mailboxes_banner_dismissed_${activeWorkspaceId || activeOrgId || 'default'}`;
   const [bannerDismissed, setBannerDismissed] = useState<boolean>(() => {
@@ -128,10 +157,14 @@ export function MailboxesPage() {
   });
 
   const disconnectMutation = useMutation({
-    mutationFn: (id: string) => api.delete(`/integrations/${id}`),
-    onSuccess: () => {
+    mutationFn: (id: string) => api.delete<{ warning?: string }>(`/integrations/${id}`),
+    onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['integrations-list'] });
-      pushToast({ title: 'Mailbox disconnected', variant: 'default' });
+      pushToast(
+        res?.warning
+          ? { title: 'Mailbox disconnected', description: res.warning, variant: 'warning' }
+          : { title: 'Mailbox disconnected', variant: 'default' }
+      );
     },
   });
 
@@ -605,7 +638,7 @@ export function MailboxesPage() {
 
       {/* ==================== ADD MAILBOX MODAL (GMAIL + OUTLOOK DIRECT) ==================== */}
       {addOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 overflow-y-auto">
+        <DialogOverlay onClose={() => setAddOpen(false)} className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 overflow-y-auto">
           <div className="w-full max-w-[520px] rounded-2xl bg-white border border-[#E5E7EB] shadow-[0_24px_60px_rgba(16,24,40,0.2)] p-6 space-y-5 my-auto">
             {/* Modal Header */}
             <div className="flex items-start justify-between gap-4">
@@ -970,7 +1003,7 @@ export function MailboxesPage() {
               </button>
             </div>
           </div>
-        </div>
+        </DialogOverlay>
       )}
     </div>
   );

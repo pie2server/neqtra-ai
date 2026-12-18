@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -18,11 +18,19 @@ const loginSchema = z.object({
 
 type LoginForm = z.infer<typeof loginSchema>;
 
+/** Only same-origin app paths: "/x" but never "//host" or "/\\host", which browsers treat as other origins. */
+export function safeNextPath(next: string | null): string | null {
+  if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return null;
+  return next;
+}
+
 export function LoginPage() {
   const navigate = useNavigate();
   const { user, accessToken, setSession } = useAuthStore();
   const pushToast = useToastStore((s) => s.push);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [params] = useSearchParams();
+  const next = safeNextPath(params.get('next'));
 
   const {
     register,
@@ -40,11 +48,13 @@ export function LoginPage() {
       }>('/auth/login', values);
       setSession(data);
       pushToast({ title: 'Welcome back', description: `Signed in as ${data.user.fullName}`, variant: 'success' });
-      navigate(data.user.isPlatformAdmin ? '/admin' : '/app');
+      navigate(next ?? (data.user.isPlatformAdmin ? '/admin' : '/app'));
     } catch (err) {
       setServerError(err instanceof ApiClientError ? err.message : 'Unable to sign in');
     }
   };
+
+  if (user && accessToken && next) return <Navigate to={next} replace />;
 
   return (
     <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center bg-[#F8F9FB] px-4 py-12">
@@ -98,6 +108,11 @@ export function LoginPage() {
               error={errors.password?.message}
               {...register('password')}
             />
+            <div className="-mt-2 text-right">
+              <Link to="/forgot-password" className="text-xs text-[#6B7280] hover:text-[#111827] hover:underline">
+                Forgot password?
+              </Link>
+            </div>
             <Button type="submit" loading={isSubmitting} className="w-full">
               Sign In
             </Button>
