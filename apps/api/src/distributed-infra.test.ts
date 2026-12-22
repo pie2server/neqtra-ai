@@ -97,6 +97,28 @@ describe('Distributed Infrastructure, Multi-Worker BullMQ, Per-Integration Webho
     ws1 = regA.body.data.user.organizations[0].workspaces[0].id;
     createdOrgIds.push(orgA);
 
+    const entPlan = await prisma.plan.upsert({
+      where: { code: 'enterprise' },
+      create: {
+        code: 'enterprise',
+        name: 'Enterprise',
+        monthlyPriceCents: 0,
+        yearlyPriceCents: 0,
+        maxUsers: 500,
+        maxWorkspaces: 100,
+        maxAgents: 250,
+        maxActiveWorkflows: 500,
+        monthlyExecutions: 100000,
+        monthlyAiCredits: 100000,
+        features: {},
+      },
+      update: {},
+    });
+    await prisma.subscription.updateMany({
+      where: { organizationId: orgA },
+      data: { planId: entPlan.id },
+    });
+
     const ws2Res = await request(app)
       .post('/api/v1/workspaces')
       .set('Authorization', `Bearer ${tokenA}`)

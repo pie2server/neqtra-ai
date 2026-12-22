@@ -110,6 +110,28 @@ describe('Stage 1 — Foundation: Auth, RBAC, Encryption & Cross-Tenant Isolatio
 
     tenantAToken = refreshRes.body.data.accessToken;
     tenantARefresh = refreshRes.body.data.refreshToken;
+
+    const entPlan = await prisma.plan.upsert({
+      where: { code: 'enterprise' },
+      create: {
+        code: 'enterprise',
+        name: 'Enterprise',
+        monthlyPriceCents: 0,
+        yearlyPriceCents: 0,
+        maxUsers: 500,
+        maxWorkspaces: 100,
+        maxAgents: 250,
+        maxActiveWorkflows: 500,
+        monthlyExecutions: 100000,
+        monthlyAiCredits: 100000,
+        features: {},
+      },
+      update: {},
+    });
+    await prisma.subscription.updateMany({
+      where: { organizationId: tenantAOrgId },
+      data: { planId: entPlan.id },
+    });
   });
 
   it('registers Tenant B as a completely separate organization', async () => {

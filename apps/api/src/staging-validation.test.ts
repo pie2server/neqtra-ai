@@ -60,6 +60,28 @@ describe('Controlled Staging Workflow & Phase 4 Resilience Validation', () => {
     const ws1 = regA.body.data.user.organizations[0].workspaces[0].id as string;
     createdOrgIds.push(orgA);
 
+    const entPlan = await prisma.plan.upsert({
+      where: { code: 'enterprise' },
+      create: {
+        code: 'enterprise',
+        name: 'Enterprise',
+        monthlyPriceCents: 0,
+        yearlyPriceCents: 0,
+        maxUsers: 500,
+        maxWorkspaces: 100,
+        maxAgents: 250,
+        maxActiveWorkflows: 500,
+        monthlyExecutions: 100000,
+        monthlyAiCredits: 100000,
+        features: {},
+      },
+      update: {},
+    });
+    await prisma.subscription.updateMany({
+      where: { organizationId: orgA },
+      data: { planId: entPlan.id },
+    });
+
     const wsRes = await request(app)
       .post('/api/v1/workspaces')
       .set('Authorization', `Bearer ${tokenA}`)

@@ -173,4 +173,29 @@ describe('@neqtra/web client state & API client suite', () => {
     expect(useAuthStore.getState().impersonation).toBeNull();
     expect(useAuthStore.getState().adminReturnSnapshot).toBeNull();
   });
+
+  it('preserves Master View (activeWorkspaceId === null) across /auth/runtime setUser hydration', () => {
+    useAuthStore.getState().setSession({
+      user: sampleUser,
+      accessToken: 'acc_1',
+      refreshToken: 'ref_1',
+    });
+    expect(useAuthStore.getState().activeWorkspaceId).toBe('ws_1');
+    expect(useAuthStore.getState().masterView).toBe(false);
+
+    // Switch to Master View ("All Workspaces")
+    useAuthStore.getState().setActiveWorkspace(null);
+    expect(useAuthStore.getState().activeWorkspaceId).toBeNull();
+    expect(useAuthStore.getState().masterView).toBe(true);
+
+    // Simulated reload /auth/runtime hydration keeps Master View
+    useAuthStore.getState().setUser({ ...sampleUser });
+    expect(useAuthStore.getState().activeWorkspaceId).toBeNull();
+    expect(useAuthStore.getState().masterView).toBe(true);
+
+    // Switching org resets Master View to target org's default workspace
+    useAuthStore.getState().setActiveOrg('org_2');
+    expect(useAuthStore.getState().activeWorkspaceId).toBe('ws_3');
+    expect(useAuthStore.getState().masterView).toBe(false);
+  });
 });

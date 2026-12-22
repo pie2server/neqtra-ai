@@ -28,7 +28,7 @@ interface LeadDetail {
     id: string;
     firstName: string;
     lastName: string | null;
-    email: string;
+    email: string | null;
     phone: string | null;
     company: string | null;
     website: string | null;
@@ -141,7 +141,7 @@ export function LeadDetailsPage() {
             </h1>
             <p className="text-xs text-[#6B7280]">
               {lead.contact.jobTitle ? `${lead.contact.jobTitle} at ` : ''}
-              {lead.contact.company ?? lead.contact.email}
+              {lead.contact.company ?? lead.contact.email ?? lead.contact.phone}
             </p>
           </div>
         </div>
@@ -178,7 +178,7 @@ export function LeadDetailsPage() {
             </h2>
             <div className="space-y-2.5 text-xs">
               <p className="flex items-center gap-2 text-[#111827]">
-                <Mail className="h-3.5 w-3.5 text-[#6B7280]" /> {lead.contact.email}
+                <Mail className="h-3.5 w-3.5 text-[#6B7280]" /> {lead.contact.email ?? '—'}
               </p>
               <p className="flex items-center gap-2 text-[#111827]">
                 <Phone className="h-3.5 w-3.5 text-[#6B7280]" /> {lead.contact.phone ?? '—'}

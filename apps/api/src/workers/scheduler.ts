@@ -74,6 +74,7 @@ const stripMarker = (reason: string) => reason.replace(/^\[dispatching (via outb
 const BLOCK_STOPS: Partial<Record<BlockedCode, { status: string; stopReason: string }>> = {
   BLOCKED_OPTED_OUT: { status: 'STOPPED_OPT_OUT', stopReason: 'Contact opted out' },
   BLOCKED_CONTACT_DELETED: { status: 'CANCELLED', stopReason: 'Contact deleted' },
+  BLOCKED_NO_EMAIL: { status: 'STOPPED_NO_EMAIL', stopReason: 'Contact has no email address' },
   BLOCKED_SEQUENCE_CONVERSATION_CLOSED: {
     status: 'STOPPED_CONVERSATION_CLOSED',
     stopReason: "Contact's latest conversation was closed or archived",
@@ -293,7 +294,7 @@ export async function processSingleEnrollmentStep(
     organizationId: enr.organizationId,
     workspaceId: enr.workspaceId,
     channel: step.channel,
-    recipientAddress: contact.email,
+    recipientAddress: contact.email ?? '', // no email: the outbox guard stops it as BLOCKED_NO_EMAIL
     subject: step.subject ?? `Follow-up: ${enr.sequence.name}`,
     bodyText,
   };

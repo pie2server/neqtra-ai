@@ -201,6 +201,20 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
         businessPurpose: goalText,
         systemInstructions,
         connectedChannels: [channelName],
+        automationRules: {
+          companyName: draft.companyName.trim(),
+          companyWebsite: draft.website.trim(),
+          whatCompanyDoes: draft.companyName.trim() ? `${draft.companyName.trim()} (${goalText})` : '',
+          customObjective: draft.customGoal.trim(),
+          inboundMode:
+            draft.channel === 'linkedin'
+              ? 'linkedin'
+              : draft.channel === 'mailbox'
+                ? 'direct_mailbox'
+                : 'cold_email',
+          selectedOutreachTools: draft.selectedTool ? [draft.selectedTool] : [],
+          inboundScope: draft.scope === 'custom_senders' ? 'engaged_only' : 'all_replies',
+        },
       });
 
       // 3. Seed company profile into Knowledge Base if website/company provided

@@ -231,6 +231,12 @@ export function PublicLayout() {
 
   return (
     <ThemeTokenScope tokens={brand} className="min-h-screen flex flex-col bg-white text-[#141414]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-3 focus:py-2 focus:rounded-lg focus:bg-[#111827] focus:text-white focus:text-xs focus:font-semibold"
+      >
+        Skip to main content
+      </a>
       {/* Top Announcement Bar */}
       {ann.enabled && (
         <div className="bg-[#141414] text-white text-xs h-8 px-4 flex items-center justify-center gap-2 text-center">
@@ -869,7 +875,7 @@ export function PublicLayout() {
         )}
       </div>
 
-      <main className="flex-1">
+      <main id="main-content" tabIndex={-1} className="flex-1">
         <Outlet />
       </main>
 

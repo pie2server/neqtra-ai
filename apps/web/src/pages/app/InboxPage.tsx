@@ -99,7 +99,7 @@ interface ConversationListItem {
     id: string;
     firstName: string;
     lastName: string | null;
-    email: string;
+    email: string | null;
     company: string | null;
   };
   assignedTo: { id: string; fullName: string; email: string } | null;
@@ -121,7 +121,7 @@ interface ConversationDetail {
     id: string;
     firstName: string;
     lastName: string | null;
-    email: string;
+    email: string | null;
     phone: string | null;
     company: string | null;
     jobTitle: string | null;
@@ -199,6 +199,7 @@ export function InboxPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [composerMode, setComposerMode] = useState<'reply' | 'note' | 'inbound'>('reply');
   const [draftText, setDraftText] = useState('');
+  const [aiDraftError, setAiDraftError] = useState<string | null>(null);
 
   // New conversation modal
   const [newConvOpen, setNewConvOpen] = useState(false);
@@ -230,6 +231,13 @@ export function InboxPage() {
     if (folder === 'escalated') return 'unread';
     return 'all';
   }, [folder]);
+
+  const aiAvailabilityQuery = useQuery({
+    queryKey: ['ai-availability', activeOrgId],
+    queryFn: () => api.get<{ configured: boolean; reason?: string }>('/ai/availability'),
+    enabled: Boolean(activeOrgId),
+    staleTime: 30_000,
+  });
 
   const workspacesQuery = useQuery({
     queryKey: ['inbox-workspaces', activeOrgId],
@@ -474,6 +482,7 @@ export function InboxPage() {
         autonomousOutcome: string;
       }>('/ai/replies/generate', { conversationId: activeConversationId }),
     onSuccess: (res) => {
+      setAiDraftError(null);
       setDraftText(res.draft.draftText);
       setComposerMode('reply');
       queryClient.invalidateQueries({ queryKey: ['conversation', activeConversationId] });
@@ -484,12 +493,14 @@ export function InboxPage() {
       });
     },
     onError: (err) => {
+      const msg =
+        err instanceof ApiClientError
+          ? err.message
+          : 'Configure an AI provider in Settings -> BYOK / AI first.';
+      setAiDraftError(msg);
       pushToast({
         title: 'AI reply generation failed',
-        description:
-          err instanceof ApiClientError
-            ? err.message
-            : 'Configure an AI provider in AI Agents first',
+        description: msg,
         variant: 'warning',
       });
     },
@@ -552,7 +563,7 @@ export function InboxPage() {
               type="button"
               onClick={() => setAddingLabel((v) => !v)}
               aria-label="Add label"
-              className="text-[#9CA3AF] hover:text-[#111827] p-0.5 rounded transition-colors"
+              className="text-[#6B7280] hover:text-[#111827] p-0.5 rounded transition-colors"
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
@@ -595,7 +606,7 @@ export function InboxPage() {
                       : 'text-[#4B5563] hover:bg-[#F1F3F6]'
                   }`}
                 >
-                  <Tag className="h-3.5 w-3.5 text-[#9CA3AF]" />
+                  <Tag className="h-3.5 w-3.5 text-[#6B7280]" />
                   <span className="truncate">{lbl}</span>
                 </button>
               ))}
@@ -605,7 +616,7 @@ export function InboxPage() {
           <button
             type="button"
             onClick={() => setAddingLabel(true)}
-            className="flex items-center gap-2 px-1 py-1.5 text-xs text-[#9CA3AF] hover:text-[#374151] transition-colors"
+            className="flex items-center gap-2 px-1 py-1.5 text-xs text-[#6B7280] hover:text-[#374151] transition-colors"
           >
             <span className="h-4 w-4 rounded-full border border-dashed border-[#D1D5DB] flex items-center justify-center">
               <Plus className="h-2.5 w-2.5" />
@@ -666,7 +677,7 @@ export function InboxPage() {
             </select>
             {/* Search Input with "/" hint + Filters */}
             <div className="flex items-center h-9 w-full sm:w-auto sm:flex-1 sm:min-w-[200px] max-w-[360px] rounded-xl border border-[#E5E7EB] bg-[#FAFAFB] px-3 gap-2 focus-within:bg-white focus-within:border-[#111827] transition-colors">
-              <Search className="h-4 w-4 text-[#9CA3AF] shrink-0" />
+              <Search className="h-4 w-4 text-[#6B7280] shrink-0" />
               <input
                 ref={searchRef}
                 type="text"
@@ -674,7 +685,7 @@ export function InboxPage() {
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search messages..."
                 aria-label="Search messages"
-                className="flex-1 min-w-0 bg-transparent text-xs text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none"
+                className="flex-1 min-w-0 bg-transparent text-xs text-[#111827] placeholder:text-[#6B7280] focus:outline-none"
               />
               <kbd className="hidden sm:inline-flex items-center justify-center h-5 w-5 rounded border border-[#E5E7EB] bg-white text-[10px] font-mono text-[#6B7280]">
                 /
@@ -972,7 +983,7 @@ export function InboxPage() {
         ) : filteredConversations.length === 0 ? (
           /* Clean Empty State matching screenshot */
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-            <Mail className="h-10 w-10 text-[#9CA3AF] stroke-[1.5] mb-3" />
+            <Mail className="h-10 w-10 text-[#6B7280] stroke-[1.5] mb-3" />
             <p className="text-sm font-medium text-[#6B7280]">No conversations found</p>
           </div>
         ) : (
@@ -1014,7 +1025,7 @@ export function InboxPage() {
                           >
                             {fullName}
                           </span>
-                          <span className="text-[10px] text-[#9CA3AF] shrink-0">
+                          <span className="text-[10px] text-[#6B7280] shrink-0">
                             {c.lastMessageAt
                               ? new Date(c.lastMessageAt).toLocaleDateString()
                               : ''}
@@ -1075,7 +1086,7 @@ export function InboxPage() {
                           `${detail.contact.firstName} ${detail.contact.lastName ?? ''}`}
                       </h2>
                       <p className="text-[11px] text-[#6B7280] truncate">
-                        {detail.contact.email} · {detail.channel.toUpperCase()}
+                        {detail.contact.email ?? detail.contact.phone ?? 'No email'} · {detail.channel.toUpperCase()}
                       </p>
                     </div>
                   </div>
@@ -1269,12 +1280,36 @@ export function InboxPage() {
                         <Button
                           size="sm"
                           variant="secondary"
+                          disabled={aiAvailabilityQuery.data?.configured === false}
+                          title={
+                            aiAvailabilityQuery.data?.configured === false
+                              ? aiAvailabilityQuery.data.reason ?? 'Configure an AI provider in Settings -> BYOK first'
+                              : 'Generate an AI reply draft'
+                          }
                           loading={generateAiReplyMutation.isPending}
                           onClick={() => generateAiReplyMutation.mutate()}
                         >
                           <Bot className="h-3.5 w-3.5" /> Draft AI Reply
                         </Button>
                       </div>
+
+                      {(aiDraftError || aiAvailabilityQuery.data?.configured === false) && (
+                        <div
+                          role="alert"
+                          className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900 flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <span>
+                            {aiDraftError ?? aiAvailabilityQuery.data?.reason ?? 'AI drafting unavailable until an AI provider key is configured.'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => navigate('/app/settings?tab=byok')}
+                            className="font-semibold underline hover:text-amber-950"
+                          >
+                            Configure AI Provider
+                          </button>
+                        </div>
+                      )}
 
                       <div className="flex items-end gap-2">
                         <textarea
@@ -1289,7 +1324,7 @@ export function InboxPage() {
                                 ? 'Paste or log an inbound customer message...'
                                 : 'Write your reply...'
                           }
-                          className="flex-1 rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#111827] resize-none"
+                          className="flex-1 rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#111827] placeholder:text-[#6B7280] focus:outline-none focus:border-[#111827] resize-none"
                         />
                         {pendingSendSeconds !== null ? (
                           <div className="flex items-center gap-2">
@@ -1354,7 +1389,7 @@ export function InboxPage() {
                       <p className="text-xs font-semibold text-[#111827]">
                         {detail.contact.firstName} {detail.contact.lastName ?? ''}
                       </p>
-                      <p className="text-[11px] text-[#6B7280]">{detail.contact.email}</p>
+                      <p className="text-[11px] text-[#6B7280]">{detail.contact.email ?? detail.contact.phone ?? '—'}</p>
                       {detail.contact.company && (
                         <p className="text-[11px] text-[#4B5563] mt-1">
                           {detail.contact.jobTitle ? `${detail.contact.jobTitle} · ` : ''}

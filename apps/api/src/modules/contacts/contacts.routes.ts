@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '@neqtra/database';
 import { ConflictError, NotFoundError, ValidationError } from '@neqtra/shared';
+import { toE164 } from '../../lib/phone.js';
 import {
   requireAuth,
   requirePermission,
@@ -19,7 +20,7 @@ contactsRouter.use(requireAuth, requireTenantContext);
 const contactSchema = z.object({
   firstName: z.string().trim().min(1, 'First name is required').max(100),
   lastName: z.string().trim().max(100).optional().nullable(),
-  email: z.string().trim().email().toLowerCase(),
+  email: z.string().trim().email().toLowerCase().optional().nullable(),
   phone: z.string().trim().max(40).optional().nullable(),
   company: z.string().trim().max(150).optional().nullable(),
   website: z.string().trim().max(255).optional().nullable(),
@@ -103,12 +104,18 @@ contactsRouter.post(
     try {
       const workspaceId = await resolveWorkspaceId(req);
       const input = contactSchema.parse(req.body);
+      const phoneE164 = toE164(input.phone);
+      if (!input.email && !input.phone) {
+        throw new ValidationError('Email or phone is required');
+      }
 
-      const duplicate = await prisma.contact.findFirst({
-        where: { workspaceId, email: input.email, deletedAt: null },
-      });
-      if (duplicate) {
-        throw new ConflictError(`A contact with email ${input.email} already exists in this workspace`);
+      if (input.email) {
+        const duplicate = await prisma.contact.findFirst({
+          where: { workspaceId, email: input.email, deletedAt: null },
+        });
+        if (duplicate) {
+          throw new ConflictError(`A contact with email ${input.email} already exists in this workspace`);
+        }
       }
 
       const contact = await prisma.contact.create({
@@ -116,6 +123,8 @@ contactsRouter.post(
           organizationId: req.tenant!.organizationId,
           workspaceId,
           ...input,
+          email: input.email ?? null,
+          phoneE164,
           linkedinUrl: input.linkedinUrl || null,
           tags: input.tags ?? [],
         },
@@ -128,7 +137,7 @@ contactsRouter.post(
         contactId: contact.id,
         eventType: 'CONTACT_CREATED',
         title: `Contact created: ${contact.firstName} ${contact.lastName ?? ''}`.trim(),
-        description: contact.email,
+        description: contact.email ?? contact.phone ?? undefined,
       });
 
       res.status(201).json({ success: true, data: contact });
@@ -229,6 +238,7 @@ contactsRouter.post(
             lastName: getCol('lastname') ?? getCol('last_name'),
             email,
             phone: getCol('phone'),
+            phoneE164: toE164(getCol('phone')),
             company: getCol('company'),
             jobTitle: getCol('jobtitle') ?? getCol('job_title'),
             location: getCol('location'),
@@ -303,11 +313,15 @@ contactsRouter.patch(
         },
       });
       if (!existing) throw new NotFoundError('Contact');
+      const nextEmail = input.email !== undefined ? input.email : existing.email;
+      const nextPhone = input.phone !== undefined ? input.phone : existing.phone;
+      if (!nextEmail && !nextPhone) throw new ValidationError('Email or phone is required');
 
       const updated = await prisma.contact.update({
         where: { id: existing.id },
         data: {
           ...input,
+          ...(input.phone !== undefined ? { phoneE164: toE164(input.phone) } : {}),
           ...(input.linkedinUrl !== undefined ? { linkedinUrl: input.linkedinUrl || null } : {}),
         },
       });

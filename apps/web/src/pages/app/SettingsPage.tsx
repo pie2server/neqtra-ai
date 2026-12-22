@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Plus,
@@ -37,6 +37,17 @@ type SettingsTab =
   | 'usage'
   | 'byok'
   | 'webhooks';
+
+const VALID_SETTINGS_TABS: SettingsTab[] = [
+  'profile',
+  'workspaces',
+  'escalation',
+  'no-show',
+  'cancellation',
+  'usage',
+  'byok',
+  'webhooks',
+];
 
 interface WorkspaceRow {
   id: string;
@@ -111,10 +122,33 @@ const ALWAYS_HELD_RULES = [
 
 export function SettingsPage() {
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user, activeOrgId, activeWorkspaceId, setUser } = useAuthStore();
   const pushToast = useToastStore((s) => s.push);
 
-  const [tab, setTab] = useState<SettingsTab>('workspaces');
+  const urlTab = searchParams.get('tab') as SettingsTab | null;
+  const initialTab: SettingsTab =
+    urlTab && VALID_SETTINGS_TABS.includes(urlTab) ? urlTab : 'workspaces';
+  const [tab, setTabState] = useState<SettingsTab>(initialTab);
+
+  useEffect(() => {
+    const paramTab = searchParams.get('tab') as SettingsTab | null;
+    if (paramTab && VALID_SETTINGS_TABS.includes(paramTab) && paramTab !== tab) {
+      setTabState(paramTab);
+    }
+  }, [searchParams, tab]);
+
+  const setTab = (nextTab: SettingsTab) => {
+    setTabState(nextTab);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set('tab', nextTab);
+        return next;
+      },
+      { replace: true }
+    );
+  };
 
   const activeOrg = user?.organizations.find((o) => o.id === activeOrgId);
   const [orgName, setOrgName] = useState(activeOrg?.name ?? '');

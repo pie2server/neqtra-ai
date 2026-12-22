@@ -52,6 +52,28 @@ describe('Independent Engineering Audit — Multi-Tenant Isolation & Worker Reli
     orgA = regA.body.data.user.organizations[0].id;
     ws1 = regA.body.data.user.organizations[0].workspaces[0].id;
     createdOrgIds.push(orgA);
+
+    const entPlan = await prisma.plan.upsert({
+      where: { code: 'enterprise' },
+      create: {
+        code: 'enterprise',
+        name: 'Enterprise',
+        monthlyPriceCents: 0,
+        yearlyPriceCents: 0,
+        maxUsers: 500,
+        maxWorkspaces: 100,
+        maxAgents: 250,
+        maxActiveWorkflows: 500,
+        monthlyExecutions: 100000,
+        monthlyAiCredits: 100000,
+        features: {},
+      },
+      update: {},
+    });
+    await prisma.subscription.updateMany({
+      where: { organizationId: orgA },
+      data: { planId: entPlan.id },
+    });
     allowOutbound(orgA);
 
     const regB = await request(app).post('/api/v1/auth/register').send({

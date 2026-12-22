@@ -153,6 +153,58 @@ export async function resolveProviderRuntimeConfig(input: {
   };
 }
 
+export async function isAnyAIProviderConfigured(
+  organizationId: string
+): Promise<{ configured: boolean; reason?: string }> {
+  const provider = await prisma.aIProvider.findFirst({
+    where: {
+      OR: [{ organizationId }, { organizationId: null }],
+      isEnabled: true,
+    },
+    orderBy: [
+      { organizationId: { sort: 'desc', nulls: 'last' } },
+      { isDefault: 'desc' },
+      { updatedAt: 'desc' },
+    ],
+    select: {
+      id: true,
+      type: true,
+      name: true,
+      encryptedApiKey: true,
+      baseUrl: true,
+    },
+  });
+
+  if (!provider) {
+    return {
+      configured: false,
+      reason: 'No enabled AI provider found. Configure an API key in Settings -> BYOK / AI Settings.',
+    };
+  }
+
+  let ready = false;
+  if (provider.type === 'OLLAMA') {
+    const rawUrl = provider.baseUrl || process.env.OLLAMA_BASE_URL;
+    if (rawUrl) {
+      const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::|\/|$)/i.test(
+        rawUrl.trim()
+      );
+      ready = !isLocalhost || Boolean(env.OLLAMA_ALLOW_PRIVATE_NETWORK);
+    }
+  } else {
+    ready = Boolean(provider.encryptedApiKey) || Boolean(getEnvApiKey(provider.type));
+  }
+
+  if (!ready) {
+    return {
+      configured: false,
+      reason: `${provider.name} has no API key configured yet. Add a provider key in Settings -> BYOK / AI Settings.`,
+    };
+  }
+
+  return { configured: true };
+}
+
 export interface AICreditReservation {
   organizationId: string;
   workspaceId: string | null;

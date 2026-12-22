@@ -33,6 +33,9 @@ const envSchema = z
       .string()
       .regex(/^[0-9a-fA-F]{64}$/, 'ENCRYPTION_KEY must be a 64-char hex string')
       .default(DEV_ENCRYPTION_KEY),
+    RESEND_API_KEY: z.string().trim().optional(),
+    EMAIL_FROM: z.string().trim().optional(),
+    RESEND_API_URL: z.string().url().default('https://api.resend.com/emails'),
   })
   .superRefine((val, ctx) => {
     if (val.NODE_ENV === 'production') {
@@ -89,6 +92,9 @@ const parsed = envSchema.safeParse({
   JWT_ACCESS_EXPIRES_IN: process.env.JWT_ACCESS_EXPIRES_IN,
   JWT_REFRESH_EXPIRES_IN: process.env.JWT_REFRESH_EXPIRES_IN,
   ENCRYPTION_KEY: process.env.ENCRYPTION_KEY,
+  RESEND_API_KEY: process.env.RESEND_API_KEY,
+  EMAIL_FROM: process.env.EMAIL_FROM,
+  RESEND_API_URL: process.env.RESEND_API_URL,
 });
 
 if (!parsed.success) {

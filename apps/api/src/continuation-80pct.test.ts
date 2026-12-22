@@ -84,6 +84,28 @@ describe('Continuation Prompt Pack (Prompts 1–5) — Full Platform Verificatio
     orgId = reg.body.data.user.organizations[0].id;
     wsId = reg.body.data.user.organizations[0].workspaces[0].id;
 
+    const entPlan = await prisma.plan.upsert({
+      where: { code: 'enterprise' },
+      create: {
+        code: 'enterprise',
+        name: 'Enterprise',
+        monthlyPriceCents: 0,
+        yearlyPriceCents: 0,
+        maxUsers: 500,
+        maxWorkspaces: 100,
+        maxAgents: 250,
+        maxActiveWorkflows: 500,
+        monthlyExecutions: 100000,
+        monthlyAiCredits: 100000,
+        features: {},
+      },
+      update: {},
+    });
+    await prisma.subscription.updateMany({
+      where: { organizationId: orgId },
+      data: { planId: entPlan.id },
+    });
+
     // Second workspace to isolate column preferences
     const ws2 = await request(app)
       .post('/api/v1/workspaces')

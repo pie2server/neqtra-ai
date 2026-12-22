@@ -121,6 +121,7 @@ export type GuardedDeliveryOutcome =
   | 'BLOCKED_OVERRIDE_NOT_ALLOWED'
   | 'BLOCKED_OPTED_OUT'
   | 'BLOCKED_APPROVAL_WITHDRAWN'
+  | 'BLOCKED_NO_EMAIL'
   /** The provider may have sent it (5xx, timeout). Never retried automatically; reconcile first. */
   | 'DELIVERY_UNKNOWN'
   /** Outbox only: another request or worker holds this delivery right now. */
@@ -164,6 +165,7 @@ const BLOCKED_TO_OUTCOME: Record<BlockedCode, GuardedDeliveryOutcome> = {
   BLOCKED_APPROVAL_WITHDRAWN: 'BLOCKED_APPROVAL_WITHDRAWN',
   BLOCKED_ENROLLMENT_INACTIVE: 'BLOCKED_CLOSED',
   BLOCKED_SEQUENCE_CONVERSATION_CLOSED: 'BLOCKED_CLOSED',
+  BLOCKED_NO_EMAIL: 'BLOCKED_NO_EMAIL',
 };
 
 /** Outbox delivery for AI replies; keys are scoped to the conversation's workspace. */
@@ -314,6 +316,9 @@ export async function approveAndDeliver(input: {
   }
   if (result.outcome === 'BLOCKED_OVERRIDE_NOT_ALLOWED') {
     throw new AppError(403, 'TAKEOVER_OVERRIDE_FORBIDDEN', 'Only the person who owns this conversation can override the takeover.');
+  }
+  if (result.outcome === 'BLOCKED_NO_EMAIL') {
+    throw new AppError(422, 'CONTACT_HAS_NO_EMAIL', 'This contact has no email address. The reply was not sent.');
   }
   if (result.outcome === 'BLOCKED_APPROVAL_WITHDRAWN') {
     throw new AppError(409, 'APPROVAL_WITHDRAWN', 'This approval is no longer approved. Approve it again to send.');

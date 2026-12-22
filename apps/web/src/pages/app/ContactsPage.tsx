@@ -19,7 +19,7 @@ interface ContactRow {
   id: string;
   firstName: string;
   lastName: string | null;
-  email: string;
+  email: string | null;
   phone: string | null;
   company: string | null;
   jobTitle: string | null;
@@ -64,7 +64,8 @@ export function ContactsPage() {
   });
 
   const createMutation = useMutation({
-    mutationFn: () => api.post('/contacts', form),
+    mutationFn: () =>
+      api.post('/contacts', { ...form, email: form.email.trim() || null, phone: form.phone.trim() || null }),
     onSuccess: () => {
       setCreateOpen(false);
       setForm({
@@ -203,7 +204,7 @@ export function ContactsPage() {
                       <p className="font-semibold text-[#111827]">
                         {c.firstName} {c.lastName ?? ''}
                       </p>
-                      <p className="text-[11px] text-[#6B7280]">{c.email}</p>
+                      <p className="text-[11px] text-[#6B7280]">{c.email ?? c.phone ?? '—'}</p>
                     </div>
                   </div>
                 ),
@@ -267,6 +268,7 @@ export function ContactsPage() {
                 <Input
                   label="Email"
                   type="email"
+                  hint="Email or phone is required"
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                 />
@@ -299,7 +301,7 @@ export function ContactsPage() {
               <Button
                 size="sm"
                 loading={createMutation.isPending}
-                disabled={!form.firstName || !form.email}
+                disabled={!form.firstName || (!form.email.trim() && !form.phone.trim())}
                 onClick={() => createMutation.mutate()}
               >
                 Save Contact

@@ -30,7 +30,7 @@ interface LeadRow {
   contact: {
     firstName: string;
     lastName: string | null;
-    email: string;
+    email: string | null;
     phone: string | null;
     company: string | null;
     jobTitle: string | null;
@@ -140,7 +140,8 @@ export function LeadsPage() {
   const validateLead = () => {
     const errs: Record<string, string> = {};
     if (!form.firstName.trim()) errs.firstName = 'Enter a first name';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) errs.email = 'Enter a valid email address';
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) errs.email = 'Enter a valid email address';
+    if (!form.email.trim() && !form.phone.trim()) errs.email = 'Enter an email or a phone number';
     const score = Number(form.score);
     if (form.score === '' || !Number.isInteger(score) || score < 0 || score > 100) errs.score = 'Use a whole number from 0 to 100';
     const deal = Number(form.dealValueUsd);
@@ -154,7 +155,7 @@ export function LeadsPage() {
       api.post('/leads', {
         firstName: form.firstName,
         lastName: form.lastName || undefined,
-        email: form.email,
+        email: form.email.trim() || undefined,
         company: form.company || undefined,
         jobTitle: form.jobTitle || undefined,
         phone: form.phone || undefined,
@@ -448,7 +449,7 @@ export function LeadsPage() {
                     type="checkbox"
                     checked={selectedIds.includes(l.id)}
                     onChange={() => toggleSelect(l.id)}
-                    aria-label={`Select ${l.contact.email}`}
+                    aria-label={`Select ${l.contact.firstName} ${l.contact.lastName ?? ''}`.trim()}
                   />
                 ),
               },
@@ -470,7 +471,7 @@ export function LeadsPage() {
                         <p className="font-semibold text-[#111827] group-hover:text-[#17823E] truncate">
                           {l.contact.firstName} {l.contact.lastName ?? ''}
                         </p>
-                        <p className="text-[11px] text-[#6B7280] truncate">{l.contact.email}</p>
+                        <p className="text-[11px] text-[#6B7280] truncate">{l.contact.email ?? l.contact.phone ?? '—'}</p>
                       </div>
                     </Link>
                     <button
@@ -551,7 +552,7 @@ export function LeadsPage() {
             ? `${selectedLead.contact.firstName} ${selectedLead.contact.lastName ?? ''}`.trim()
             : 'Lead details'
         }
-        subtitle={selectedLead?.contact.email}
+        subtitle={selectedLead?.contact.email ?? selectedLead?.contact.phone ?? undefined}
       >
         {selectedLead && (
           <div className="space-y-4 text-xs">
@@ -638,6 +639,7 @@ export function LeadsPage() {
             <Input
               label="Email"
               type="email"
+              hint="Email or phone is required"
               error={formErrors.email}
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}

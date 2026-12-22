@@ -509,7 +509,7 @@ export function AgentSetupPage() {
           updatedAt: string;
           conversation: {
             subject: string | null;
-            contact: { firstName: string; lastName: string | null; email: string };
+            contact: { firstName: string; lastName: string | null; email: string | null };
           };
         }>
       >(`/ai/agents/${editAgentId}/redraft-history`),
@@ -2068,7 +2068,7 @@ export function AgentSetupPage() {
                           <div key={item.id} className="rounded-lg bg-[#F8F9FB] border border-[#E5E7EB] p-2.5 text-[11px]">
                             <div className="flex items-center justify-between gap-2">
                               <span className="font-semibold text-[#111827] truncate">
-                                {item.conversation.contact.email}
+                                {item.conversation.contact.email ?? 'no email'}
                               </span>
                               <Badge variant={item.status === 'REJECTED' ? 'danger' : 'success'}>
                                 {item.status.replace(/_/g, ' ')}

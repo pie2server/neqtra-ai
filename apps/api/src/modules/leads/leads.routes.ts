@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma, type Prisma } from '@neqtra/database';
 import { NotFoundError, ValidationError } from '@neqtra/shared';
+import { toE164 } from '../../lib/phone.js';
 import {
   requireAuth,
   requirePermission,
@@ -19,7 +20,7 @@ leadsRouter.use(requireAuth, requireTenantContext);
 const createLeadSchema = z.object({
   firstName: z.string().trim().min(1),
   lastName: z.string().trim().optional().nullable(),
-  email: z.string().trim().email().toLowerCase(),
+  email: z.string().trim().email().toLowerCase().optional().nullable(),
   phone: z.string().trim().optional().nullable(),
   company: z.string().trim().optional().nullable(),
   website: z.string().trim().optional().nullable(),
@@ -152,11 +153,18 @@ leadsRouter.post(
     try {
       const workspaceId = await resolveWorkspaceId(req);
       const input = createLeadSchema.parse(req.body);
+      if (!input.email && !input.phone) throw new ValidationError('Email or phone is required');
+      const phoneE164 = toE164(input.phone);
 
-      // Find or create Contact in this workspace
-      let contact = await prisma.contact.findFirst({
-        where: { workspaceId, email: input.email, deletedAt: null },
-      });
+      // Find or create Contact in this workspace: by email, or by normalized phone when there is no email.
+      let contact = input.email
+        ? await prisma.contact.findFirst({ where: { workspaceId, email: input.email, deletedAt: null } })
+        : phoneE164
+          ? await prisma.contact.findFirst({
+              where: { workspaceId, phoneE164, deletedAt: null },
+              orderBy: { createdAt: 'asc' },
+            })
+          : null;
       if (!contact) {
         contact = await prisma.contact.create({
           data: {
@@ -164,8 +172,9 @@ leadsRouter.post(
             workspaceId,
             firstName: input.firstName,
             lastName: input.lastName ?? null,
-            email: input.email,
+            email: input.email ?? null,
             phone: input.phone ?? null,
+            phoneE164,
             company: input.company ?? null,
             website: input.website ?? null,
             jobTitle: input.jobTitle ?? null,
@@ -398,6 +407,7 @@ leadsRouter.post(
               lastName: getCol('lastname') ?? getCol('last_name'),
               email,
               phone: getCol('phone'),
+              phoneE164: toE164(getCol('phone')),
               company: getCol('company'),
               jobTitle: getCol('jobtitle') ?? getCol('job_title'),
               source: getCol('source') ?? 'csv_import',
@@ -450,6 +460,7 @@ leadsRouter.get(
 
       const byEmail = new Map<string, typeof leads>();
       for (const lead of leads) {
+        if (!lead.contact.email) continue; // phone-only contacts have no email to group by
         const key = lead.contact.email.toLowerCase();
         const arr = byEmail.get(key) ?? [];
         arr.push(lead);
@@ -549,7 +560,7 @@ leadsRouter.post(
         leadId: primary.id,
         contactId: primary.contactId,
         eventType: 'LEAD_MERGED',
-        title: `Merged duplicate lead (${duplicate.contact.email}) into this record`,
+        title: `Merged duplicate lead (${duplicate.contact.email ?? duplicate.contact.phone ?? 'no email'}) into this record`,
       });
 
       res.json({ success: true, data: merged });
@@ -674,9 +685,16 @@ leadsRouter.patch(
       if (!existing) throw new NotFoundError('Lead');
 
       if (input.contact) {
+        if (input.contact.phone === null) {
+          const current = await prisma.contact.findUnique({ where: { id: existing.contactId }, select: { email: true } });
+          if (!current?.email) throw new ValidationError('Email or phone is required');
+        }
         await prisma.contact.update({
           where: { id: existing.contactId },
-          data: input.contact,
+          data: {
+            ...input.contact,
+            ...(input.contact.phone !== undefined ? { phoneE164: toE164(input.contact.phone) } : {}),
+          },
         });
       }
 

@@ -20,17 +20,32 @@ import {
   enforceAIUsageBudget,
   executeMeteredAICall,
   getAIEngine,
+  isAnyAIProviderConfigured,
   recordAIUsage,
   resolveProviderRuntimeConfig,
 } from './ai.runtime.js';
 import { getChannelAdapter } from '../../lib/adapters.js';
 import { recordActivityEvent } from '../../lib/activity.js';
 import { processIncomingMessageLifecycle } from './agent-lifecycle.service.js';
+import { enforcePlanQuota } from '../../lib/plan-limits.js';
 import { approveAndDeliver, isConversationClosed, selectExecutionAgent } from './reply-policy.js';
 
 export const aiRouter = Router();
 
 aiRouter.use(requireAuth, requireTenantContext);
+
+aiRouter.get(
+  '/availability',
+  requirePermission('inbox:read'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const status = await isAnyAIProviderConfigured(req.tenant!.organizationId);
+      res.json({ success: true, data: status });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 const PROVIDER_TYPES = [
   'OPENAI',
@@ -390,6 +405,7 @@ aiRouter.post(
         .parse(req.body);
 
       const agent = await prisma.$transaction(async (tx) => {
+        await enforcePlanQuota(tx, req.tenant!.organizationId, 'agents');
         const created = await tx.aIAgent.create({
           data: {
             organizationId: req.tenant!.organizationId,

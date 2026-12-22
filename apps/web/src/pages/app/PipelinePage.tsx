@@ -26,7 +26,7 @@ interface PipelineStageDTO {
     id: string;
     score: number;
     dealValueCents: number;
-    contact: { firstName: string; lastName: string | null; email: string; company: string | null };
+    contact: { firstName: string; lastName: string | null; email: string | null; company: string | null };
     owner: { id: string; fullName: string } | null;
   }>;
 }

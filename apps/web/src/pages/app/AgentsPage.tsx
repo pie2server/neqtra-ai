@@ -75,7 +75,7 @@ interface ApprovalDTO {
     id: string;
     subject: string | null;
     channel: string;
-    contact: { firstName: string; lastName: string | null; email: string; company: string | null };
+    contact: { firstName: string; lastName: string | null; email: string | null; company: string | null };
     messages: Array<{ bodyText: string; direction: string }>;
   };
 }
@@ -772,7 +772,7 @@ export function AgentsPage() {
                   <div>
                     <p className="text-sm font-semibold text-[#111827]">
                       {ap.conversation.contact.firstName} {ap.conversation.contact.lastName ?? ''} (
-                      {ap.conversation.contact.email})
+                      {ap.conversation.contact.email ?? 'no email'})
                     </p>
                     <p className="text-xs text-[#6B7280]">
                       Agent: {ap.agent?.name ?? 'Default'} · Channel: {ap.conversation.channel}

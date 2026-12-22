@@ -344,7 +344,7 @@ export function AppShell() {
             setWsMenuOpen(false);
             setCollapsed((c) => !c);
           }}
-          className="hidden lg:flex h-7 w-7 items-center justify-center text-[#9CA3AF] hover:text-[#111827] hover:bg-[#F1F3F6] rounded-md shrink-0 transition-colors"
+          className="hidden lg:flex h-7 w-7 items-center justify-center text-[#6B7280] hover:text-[#111827] hover:bg-[#F1F3F6] rounded-md shrink-0 transition-colors"
           aria-label="Toggle sidebar"
         >
           {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
@@ -371,7 +371,7 @@ export function AppShell() {
 
             <div className="my-1.5 border-t border-[#F1F3F6]" />
 
-            <p className="px-3.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
+            <p className="px-3.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
               Workspaces
             </p>
 
@@ -751,7 +751,7 @@ export function AppShell() {
               <HelpCircle className="h-4 w-4 text-[#374151] shrink-0" />
               {!collapsed && <span className="truncate">Help</span>}
             </span>
-            {!collapsed && <ChevronRight className="h-3.5 w-3.5 text-[#9CA3AF]" />}
+            {!collapsed && <ChevronRight className="h-3.5 w-3.5 text-[#6B7280]" />}
           </button>
 
           {helpOpen && (
@@ -829,6 +829,12 @@ export function AppShell() {
       tokens={effectiveExperience?.brandTokens}
       className="min-h-screen flex bg-white text-[#141414]"
     >
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-3 focus:py-2 focus:rounded-lg focus:bg-[#111827] focus:text-white focus:text-xs focus:font-semibold"
+      >
+        Skip to main content
+      </a>
       {/* Desktop Sidebar */}
       <aside
         className={`hidden lg:flex flex-col sticky top-0 h-screen bg-[#FAF8F5] border-r border-[#E6E6E6] shrink-0 transition-all duration-200 z-30 ${
@@ -1032,7 +1038,7 @@ export function AppShell() {
                       setUserMenuOpen(false);
                       handleLogout();
                     }}
-                    className="w-full text-left px-3.5 py-2 text-xs text-[#EF4444] hover:bg-rose-50"
+                    className="w-full text-left px-3.5 py-2 text-xs text-[#DC2626] hover:bg-rose-50"
                   >
                     Log out
                   </button>
@@ -1107,7 +1113,7 @@ export function AppShell() {
         ))}
 
         {(isSuspended || maintenanceMode) && !user?.isPlatformAdmin ? (
-          <main className="flex-1 flex items-center justify-center p-6">
+          <main id="main-content" tabIndex={-1} className="flex-1 flex items-center justify-center p-6">
             <div className="max-w-md w-full bg-white border border-[#E5E7EB] rounded-2xl p-6 text-center space-y-3 shadow-card">
               <div className="h-10 w-10 rounded-xl bg-[#FEF2F2] text-[#DC2626] flex items-center justify-center mx-auto">
                 <Shield className="h-5 w-5" />
@@ -1130,7 +1136,7 @@ export function AppShell() {
             </div>
           </main>
         ) : isDisabledRoute && !user?.isPlatformAdmin ? (
-          <main className="flex-1 flex items-center justify-center p-6">
+          <main id="main-content" tabIndex={-1} className="flex-1 flex items-center justify-center p-6">
             <div className="max-w-md w-full bg-white border border-[#E5E7EB] rounded-2xl p-6 text-center space-y-3 shadow-card">
               <h2 className="text-base font-display font-bold text-[#111827]">
                 Module Disabled
@@ -1148,6 +1154,8 @@ export function AppShell() {
           </main>
         ) : (
           <main
+            id="main-content"
+            tabIndex={-1}
             className={
               location.pathname.startsWith('/app/inbox')
                 ? 'flex-1 w-full overflow-hidden'

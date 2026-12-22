@@ -1,4 +1,5 @@
 import { prisma, type Prisma } from '@neqtra/database';
+import { AppError } from '@neqtra/shared';
 import { detectEscalationKeyword, rankKnowledgeChunks } from '@neqtra/ai-engine';
 import {
   executeMeteredAICall,
@@ -268,55 +269,115 @@ export async function processIncomingMessageLifecycle(input: ProcessIncomingInpu
   );
 
   const engine = getAIEngine();
-  const { result: clsResult, creditsAlreadyReserved } = await executeMeteredAICall(
-    {
+  let clsResult: {
+    classification: Awaited<ReturnType<typeof engine.classifyMessage>>['classification'];
+    safety: Awaited<ReturnType<typeof engine.classifyMessage>>['safety'];
+    clsComp: Awaited<ReturnType<typeof engine.classifyMessage>>['completion'];
+    availableSlots: string[];
+    reply: Awaited<ReturnType<typeof engine.generateReply>>['reply'];
+    repComp: Awaited<ReturnType<typeof engine.generateReply>>['completion'];
+    grounding: Awaited<ReturnType<typeof engine.generateReply>>['grounding'];
+  };
+  let creditsAlreadyReserved = false;
+
+  try {
+    const metered = await executeMeteredAICall(
+      {
+        organizationId: input.organizationId,
+        workspaceId: input.workspaceId,
+        creditsCost: 1,
+      },
+      async () => {
+        const runtime = await resolveProviderRuntimeConfig({
+          organizationId: input.organizationId,
+          providerId: agent?.model?.providerId,
+          modelKey: agent?.model?.modelKey,
+          temperature: agent?.configuration?.temperature,
+          maxOutputTokens: agent?.configuration?.maxOutputTokens,
+          fallbackModelKey: agent?.configuration?.fallbackModelKey ?? undefined,
+        });
+
+        const { classification, safety, completion: clsComp } = await engine.classifyMessage({
+          config: runtime,
+          messageText: input.bodyText,
+          conversationHistory: history.slice(0, -1).map((m) => m.bodyText),
+          confidenceThreshold: agent?.policies[0]?.confidenceThreshold ?? 0.75,
+        });
+
+        const availableSlots =
+          classification.intent === 'MEETING_REQUEST'
+            ? await computeNextOpenMeetingSlots(input.organizationId, input.workspaceId, 3)
+            : [];
+
+        const { reply, completion: repComp, grounding } = await engine.generateReply({
+          config: runtime,
+          systemInstructions:
+            agent?.configuration?.systemInstructions ??
+            'You are a helpful B2B sales specialist. Rely strictly on approved company knowledge.',
+          communicationStyle: agent?.configuration?.communicationStyle ?? 'professional',
+          contactName: `${contact.firstName} ${contact.lastName ?? ''}`.trim(),
+          company: contact.company,
+          conversationHistory: history.map((m) => ({
+            role: m.direction === 'INBOUND' ? ('user' as const) : ('assistant' as const),
+            content: m.bodyText,
+          })),
+          knowledgeCitations: citations,
+          maxMessageLength: agent?.configuration?.maxMessageLength ?? 1500,
+          detectedIntent: classification.intent,
+          availableSlots,
+        });
+
+        return { classification, safety, clsComp, availableSlots, reply, repComp, grounding };
+      }
+    );
+    clsResult = metered.result;
+    creditsAlreadyReserved = metered.creditsAlreadyReserved;
+  } catch (err) {
+    const isMissingConfig =
+      err instanceof AppError &&
+      (err.code === 'AI_PROVIDER_NOT_CONFIGURED' ||
+        (err.code === 'AI_PROVIDER_ERROR' && /API key is not configured/i.test(err.message)));
+    if (!isMissingConfig) {
+      throw err;
+    }
+
+    await recordActivityEvent({
       organizationId: input.organizationId,
       workspaceId: input.workspaceId,
-      creditsCost: 1,
-    },
-    async () => {
-      const runtime = await resolveProviderRuntimeConfig({
-        organizationId: input.organizationId,
-        providerId: agent?.model?.providerId,
-        modelKey: agent?.model?.modelKey,
-        temperature: agent?.configuration?.temperature,
-        maxOutputTokens: agent?.configuration?.maxOutputTokens,
-        fallbackModelKey: agent?.configuration?.fallbackModelKey ?? undefined,
-      });
-
-      const { classification, safety, completion: clsComp } = await engine.classifyMessage({
-        config: runtime,
-        messageText: input.bodyText,
-        conversationHistory: history.slice(0, -1).map((m) => m.bodyText),
-        confidenceThreshold: agent?.policies[0]?.confidenceThreshold ?? 0.75,
-      });
-
-      const availableSlots =
-        classification.intent === 'MEETING_REQUEST'
-          ? await computeNextOpenMeetingSlots(input.organizationId, input.workspaceId, 3)
-          : [];
-
-      const { reply, completion: repComp, grounding } = await engine.generateReply({
-        config: runtime,
-        systemInstructions:
-          agent?.configuration?.systemInstructions ??
-          'You are a helpful B2B sales specialist. Rely strictly on approved company knowledge.',
-        communicationStyle: agent?.configuration?.communicationStyle ?? 'professional',
-        contactName: `${contact.firstName} ${contact.lastName ?? ''}`.trim(),
-        company: contact.company,
-        conversationHistory: history.map((m) => ({
-          role: m.direction === 'INBOUND' ? ('user' as const) : ('assistant' as const),
-          content: m.bodyText,
-        })),
-        knowledgeCitations: citations,
-        maxMessageLength: agent?.configuration?.maxMessageLength ?? 1500,
-        detectedIntent: classification.intent,
-        availableSlots,
-      });
-
-      return { classification, safety, clsComp, availableSlots, reply, repComp, grounding };
-    }
-  );
+      actorId: input.actorId ?? null,
+      leadId: lead.id,
+      contactId: contact.id,
+      conversationId: conversation.id,
+      eventType: 'MESSAGE_RECEIVED',
+      title: 'Inbound message stored — AI provider unavailable',
+      description: err.message,
+      metadata: { outcome: 'AI_UNAVAILABLE' },
+    });
+    realtimeBus.emit(
+      input.organizationId,
+      'conversation.updated',
+      { conversationId: conversation.id, outcome: 'AI_UNAVAILABLE' },
+      input.workspaceId
+    );
+    return {
+      contact,
+      leadId: lead.id,
+      conversationId: conversation.id,
+      inboundMessageId: inboundMessage.id,
+      outboundMessage: null,
+      draft: null,
+      approvalRequest: null,
+      classification: null,
+      leadScore: null,
+      safety: null,
+      grounding: null,
+      matchedEscalationKeyword: null,
+      withinWorkingHours: null,
+      availableSlots: [],
+      aiUnavailableReason: err.message,
+      outcome: 'AI_UNAVAILABLE' as const,
+    };
+  }
 
   const { classification, safety, clsComp, availableSlots, reply, repComp, grounding } = clsResult;
 

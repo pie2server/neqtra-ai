@@ -19,6 +19,7 @@ import { pipelinesRouter } from './modules/pipelines/pipelines.routes.js';
 import { inboxRouter } from './modules/inbox/inbox.routes.js';
 import { outboxRouter } from './modules/messaging/outbox.routes.js';
 import { outboxEnabled, outboxReady } from './modules/messaging/outbox.service.js';
+import { isSystemEmailConfigured } from './lib/dev-mailbox.js';
 import { teamRouter } from './modules/team/team.routes.js';
 import { aiRouter } from './modules/ai/ai.routes.js';
 import { knowledgeRouter } from './modules/knowledge/knowledge.routes.js';
@@ -99,6 +100,7 @@ export function createApp() {
           database: 'connected',
           redis,
           outbound,
+          systemEmail: { configured: isSystemEmailConfigured() },
           timestamp: new Date().toISOString(),
         },
       });

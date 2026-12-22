@@ -99,7 +99,24 @@ async function register(label: string): Promise<Tenant> {
   const org = res.body.data.user.organizations[0];
   createdOrgIds.push(org.id);
   allowOutbound(org.id);
-  await prisma.subscription.update({ where: { organizationId: org.id }, data: { status: 'ACTIVE', creditsRemaining: 500 } });
+  const entPlan = await prisma.plan.upsert({
+    where: { code: 'enterprise' },
+    create: {
+      code: 'enterprise',
+      name: 'Enterprise',
+      monthlyPriceCents: 0,
+      yearlyPriceCents: 0,
+      maxUsers: 500,
+      maxWorkspaces: 100,
+      maxAgents: 250,
+      maxActiveWorkflows: 500,
+      monthlyExecutions: 100000,
+      monthlyAiCredits: 100000,
+      features: {},
+    },
+    update: {},
+  });
+  await prisma.subscription.update({ where: { organizationId: org.id }, data: { status: 'ACTIVE', creditsRemaining: 500, planId: entPlan.id } });
   await prisma.integration.create({
     data: {
       organizationId: org.id,

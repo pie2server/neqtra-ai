@@ -798,7 +798,7 @@ export function OverviewPage() {
                         <p className="text-xs font-semibold text-[#111827] truncate">
                           {c.contactName}
                         </p>
-                        <p className="text-[11px] text-[#6B7280] truncate">{c.contactEmail}</p>
+                        <p className="text-[11px] text-[#6B7280] truncate">{c.contactEmail ?? '—'}</p>
                       </div>
                       <Badge variant={c.unreadCount > 0 ? 'brand' : 'neutral'}>{c.status}</Badge>
                     </div>

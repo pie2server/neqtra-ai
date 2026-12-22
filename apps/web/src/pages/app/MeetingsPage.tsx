@@ -170,6 +170,9 @@ export function MeetingsPage() {
             <h2 className="text-sm font-semibold text-[#141414] flex items-center gap-2">
               <Clock className="h-4 w-4" /> Check Availability &amp; Book
             </h2>
+            <p className="text-xs text-[#666666]">
+              Times below reflect UTC slots against workspace bookings (or synced Google Calendar when connected). Invitees receive reminders in the selected timezone.
+            </p>
             <div className="grid grid-cols-2 gap-3">
               <Input
                 label="Date (UTC)"
@@ -178,7 +181,7 @@ export function MeetingsPage() {
                 onChange={(e) => setDate(e.target.value)}
               />
               <Input
-                label="Timezone"
+                label="Invitee / Workspace Timezone"
                 value={timezone}
                 onChange={(e) => setTimezone(e.target.value)}
               />
@@ -194,7 +197,7 @@ export function MeetingsPage() {
                     onClick={() => setSelectedSlot({ start: slot.start, end: slot.end })}
                     className={`py-1.5 px-2 rounded-md text-xs font-mono border transition-colors ${
                       !slot.available
-                        ? 'bg-[#F5F5F5] text-[#9CA3AF] border-[#E5E5E5] line-through cursor-not-allowed'
+                        ? 'bg-[#F5F5F5] text-[#6B7280] border-[#E5E5E5] line-through cursor-not-allowed'
                         : isPicked
                           ? 'bg-[#111111] text-white border-[#111111]'
                           : 'bg-white text-[#141414] border-[#E5E5E5] hover:border-[#141414]'
@@ -286,7 +289,7 @@ export function MeetingsPage() {
                             type="button"
                             title="Cancel meeting"
                             onClick={() => cancelMutation.mutate(m.id)}
-                            className="p-1.5 rounded hover:bg-rose-50 text-[#9CA3AF] hover:text-[#EF4444]"
+                            className="p-1.5 rounded hover:bg-rose-50 text-[#6B7280] hover:text-[#DC2626]"
                             aria-label="Cancel meeting"
                           >
                             <XCircle className="h-3.5 w-3.5" />

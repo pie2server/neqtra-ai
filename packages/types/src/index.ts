@@ -34,6 +34,12 @@ export type Permission =
   | 'meetings:read'
   | 'meetings:write'
   | 'analytics:read'
+  | 'voice:read'
+  | 'voice:calls:control'
+  | 'voice:numbers:manage'
+  | 'voice:consent:manage'
+  | 'voice:campaigns:write'
+  | 'voice:settings:manage'
   | 'apikeys:manage'
   | 'platform:admin';
 
@@ -66,6 +72,7 @@ export const ROLE_PERMISSIONS: Record<OrganizationRole, Permission[]> = {
     'meetings:read',
     'meetings:write',
     'analytics:read',
+    'voice:read', 'voice:calls:control', 'voice:numbers:manage', 'voice:consent:manage', 'voice:campaigns:write', 'voice:settings:manage',
     'apikeys:manage',
   ],
   [OrganizationRole.AGENCY_ADMIN]: [
@@ -94,6 +101,7 @@ export const ROLE_PERMISSIONS: Record<OrganizationRole, Permission[]> = {
     'meetings:read',
     'meetings:write',
     'analytics:read',
+    'voice:read', 'voice:calls:control', 'voice:numbers:manage', 'voice:consent:manage', 'voice:campaigns:write', 'voice:settings:manage',
   ],
   [OrganizationRole.SALES_MANAGER]: [
     'org:read',
@@ -114,6 +122,7 @@ export const ROLE_PERMISSIONS: Record<OrganizationRole, Permission[]> = {
     'meetings:read',
     'meetings:write',
     'analytics:read',
+    'voice:read', 'voice:calls:control',
   ],
   [OrganizationRole.SALES_REP]: [
     'org:read',
@@ -127,6 +136,7 @@ export const ROLE_PERMISSIONS: Record<OrganizationRole, Permission[]> = {
     'meetings:read',
     'meetings:write',
     'analytics:read',
+    'voice:read',
   ],
   [OrganizationRole.VIEWER]: [
     'org:read',
@@ -323,7 +333,7 @@ export interface DashboardMetricsDTO {
   recentConversations: Array<{
     id: string;
     contactName: string;
-    contactEmail: string;
+    contactEmail: string | null;
     company: string | null;
     channel: string;
     status: string;

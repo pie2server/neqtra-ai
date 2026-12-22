@@ -12,8 +12,11 @@ interface PlanDTO {
   name: string;
   description: string | null;
   monthlyPriceCents: number;
+  yearlyPriceCents?: number;
+  maxUsers?: number;
   maxWorkspaces: number;
   maxAgents: number;
+  maxActiveWorkflows?: number;
   monthlyAiCredits: number;
 }
 
@@ -113,6 +116,14 @@ export function BillingPage() {
             </Badge>
           )}
         </div>
+        {usageQuery.data && usageQuery.data.metrics.some((m) => m.used >= m.limit) && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 flex items-start gap-2">
+            <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+            <span>
+              Plan limit reached on one or more quotas. Existing workspaces, agents, and team members remain active, while creating additional resources requires upgrading your plan below.
+            </span>
+          </div>
+        )}
         {usageQuery.isLoading ? (
           <Skeleton className="h-24 w-full" />
         ) : (
@@ -155,10 +166,16 @@ export function BillingPage() {
               </p>
               <ul className="mt-4 space-y-1.5 text-xs text-[#4B5563]">
                 <li className="flex items-center gap-1.5">
+                  <Check className="h-3.5 w-3.5 text-[#059669]" /> {plan.maxUsers ?? 5} team seats
+                </li>
+                <li className="flex items-center gap-1.5">
                   <Check className="h-3.5 w-3.5 text-[#059669]" /> {plan.maxWorkspaces} workspaces
                 </li>
                 <li className="flex items-center gap-1.5">
                   <Check className="h-3.5 w-3.5 text-[#059669]" /> {plan.maxAgents} AI agents
+                </li>
+                <li className="flex items-center gap-1.5">
+                  <Check className="h-3.5 w-3.5 text-[#059669]" /> {plan.maxActiveWorkflows ?? 5} active workflows
                 </li>
                 <li className="flex items-center gap-1.5">
                   <Check className="h-3.5 w-3.5 text-[#059669]" /> {plan.monthlyAiCredits.toLocaleString()} AI credits

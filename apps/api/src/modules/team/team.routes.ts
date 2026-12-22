@@ -19,6 +19,7 @@ import {
   withOrgOwnershipLock,
 } from '../../lib/org-ownership.js';
 import { acceptInvitationInTx, findUsableInvitation, invitationPublicSelect } from '../../lib/invitations.js';
+import { enforcePlanQuota } from '../../lib/plan-limits.js';
 
 export const teamRouter = Router();
 
@@ -198,6 +199,13 @@ teamRouter.post(
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
       const invitation = await prisma.$transaction(async (tx) => {
+        // Re-evaluating quota under row/advisory lock prevents concurrent invite races past maxUsers.
+        const existingForEmail = await tx.teamInvitation.count({
+          where: { organizationId, email: input.email, status: 'PENDING', expiresAt: { gt: new Date() } },
+        });
+        if (existingForEmail === 0) {
+          await enforcePlanQuota(tx, organizationId, 'users');
+        }
         await tx.teamInvitation.updateMany({
           where: { organizationId, email: input.email, status: 'PENDING' },
           data: { status: 'REVOKED' },

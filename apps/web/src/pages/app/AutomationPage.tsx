@@ -596,7 +596,7 @@ export function AutomationPage() {
                   </Button>
                   <button
                     onClick={() => deleteWorkflowMutation.mutate(wf.id)}
-                    className="p-1.5 text-[#9CA3AF] hover:text-[#DC2626]"
+                    className="p-1.5 text-[#6B7280] hover:text-[#DC2626]"
                     aria-label="Delete workflow"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -615,7 +615,8 @@ export function AutomationPage() {
             <input
               value={builderName}
               onChange={(e) => setBuilderName(e.target.value)}
-              className="text-sm font-semibold text-[#111827] border border-[#E5E7EB] rounded-lg px-3 h-8 w-72"
+              aria-label="Workflow name"
+              className="text-sm font-semibold text-[#111827] border border-[#E5E7EB] rounded-lg px-3 h-8 w-full sm:w-96 min-w-0"
             />
             <div className="flex items-center gap-2">
               <Button
@@ -657,7 +658,7 @@ export function AutomationPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             {/* Left: Node Library */}
             <Card className="lg:col-span-3 p-3.5 space-y-2 h-fit">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
                 Node Library (Click to Add)
               </p>
               <div className="space-y-1.5">
@@ -807,7 +808,7 @@ export function AutomationPage() {
                           >
                             <div className="flex items-center justify-between gap-1.5">
                               <span className="inline-flex items-center gap-1 min-w-0">
-                                <GripVertical className="h-3.5 w-3.5 text-[#9CA3AF] shrink-0" />
+                                <GripVertical className="h-3.5 w-3.5 text-[#6B7280] shrink-0" />
                                 <span className="text-xs font-semibold text-[#111827] truncate">
                                   {node.label}
                                 </span>
@@ -830,7 +831,7 @@ export function AutomationPage() {
 
             {/* Right: Node Inspector */}
             <Card className="lg:col-span-3 p-4 space-y-3 h-fit">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
                 Node Configuration
               </p>
               {!selectedNode ? (

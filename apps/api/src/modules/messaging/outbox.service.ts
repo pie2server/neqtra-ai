@@ -35,7 +35,8 @@ export type BlockedCode =
   | 'BLOCKED_OVERRIDE_NOT_ALLOWED'
   | 'BLOCKED_APPROVAL_WITHDRAWN'
   | 'BLOCKED_ENROLLMENT_INACTIVE'
-  | 'BLOCKED_SEQUENCE_CONVERSATION_CLOSED';
+  | 'BLOCKED_SEQUENCE_CONVERSATION_CLOSED'
+  | 'BLOCKED_NO_EMAIL';
 
 /** Longer than the slowest bounded provider path (lemlist lookup + send with 429 retries, ~2.5 min). */
 export const OUTBOX_LEASE_MS = 300_000;
@@ -119,7 +120,8 @@ export async function evaluateSendGuards(
   tx: Tx,
   g: {
     source: DeliverySource;
-    contact: { id: string; workspaceId: string; optedOut: boolean; deletedAt: Date | null } | null;
+    channel?: string;
+    contact: { id: string; workspaceId: string; optedOut: boolean; deletedAt: Date | null; email?: string | null } | null;
     conversation?: { id: string; status: string; assignedToId: string | null } | null;
     approvalGuard?: { queuedAt: Date | string; overrideBy: string | null } | null;
     approval?: { status: string } | null;
@@ -132,6 +134,8 @@ export async function evaluateSendGuards(
     if (g.source === 'AI_AUTONOMOUS' && isHumanTakeover(g.conversation)) return 'BLOCKED_HUMAN_TAKEOVER';
   }
   if (g.contact.optedOut) return 'BLOCKED_OPTED_OUT';
+  // Contact.email is optional (phone-only callers); never hand an email adapter an empty recipient.
+  if (g.channel === 'email' && !g.contact.email) return 'BLOCKED_NO_EMAIL';
   // An approval released back to PENDING (or rejected) after its delivery was queued is not sent.
   if (g.approval && g.approval.status !== 'APPROVED' && g.approval.status !== 'EDITED_AND_APPROVED') {
     return 'BLOCKED_APPROVAL_WITHDRAWN';
@@ -417,6 +421,7 @@ async function checkGuards(tx: Tx, d: OutboundDelivery): Promise<BlockedCode | n
   ]);
   return evaluateSendGuards(tx, {
     source: d.source as DeliverySource,
+    channel: d.channel,
     contact,
     conversation,
     approvalGuard: meta(d).approvalGuard as { queuedAt: string; overrideBy: string | null } | undefined,

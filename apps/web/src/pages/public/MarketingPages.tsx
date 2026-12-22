@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { Check, ArrowRight, Terminal, Calendar, Mail, ShieldCheck, Sparkles, CheckCircle2 } from 'lucide-react';
+import { api } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
-import { Badge, Card } from '../../components/ui/Primitives';
+import { Badge, Card, Skeleton } from '../../components/ui/Primitives';
 import { ProviderIcon } from '../../components/ui/ProviderIcon';
 import { useToastStore } from '../../store/toast';
 import { usePublicWebsiteConfig } from '../../hooks/useExperienceConfig';
@@ -206,68 +208,48 @@ export function IntegrationsPublicPage() {
   );
 }
 
+interface PublicPlanDTO {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  monthlyPriceCents: number;
+  yearlyPriceCents: number;
+  currency: string;
+  maxUsers: number;
+  maxWorkspaces: number;
+  maxAgents: number;
+  maxActiveWorkflows: number;
+  monthlyExecutions: number;
+  monthlyAiCredits: number;
+  features?: Record<string, unknown>;
+}
+
 export function PricingPage() {
   const [planType, setPlanType] = useState<'credits' | 'infra'>('credits');
   const [billingPeriod, setBillingPeriod] = useState<'monthly' | 'annual'>('monthly');
 
-  const creditPlans = [
-    {
-      name: 'Professional',
-      monthly: 60,
-      credits: '200 credits / mo',
-      workspaces: '1 workspace',
-      desc: 'For solo founders & small outbound teams getting started.',
-      features: ['200 AI credits / month', '1 Client Workspace', 'Unlimited team seats & mailboxes', 'Unified Inbox & Approvals', 'Google & Outlook Calendar'],
-    },
-    {
-      name: 'Growth',
-      monthly: 150,
-      credits: '500 credits / mo',
-      workspaces: '5 workspaces',
-      desc: 'For scaling revenue teams needing API, webhooks & MCP.',
-      features: ['500 AI credits / month', '5 Client Workspaces', 'Visual Workflow Builder', 'REST API, Webhooks & MCP Server', 'CRM Push (HubSpot, GHL, Close, Attio)'],
-    },
-    {
-      name: 'Business',
-      monthly: 250,
-      credits: '1,000 credits / mo',
-      workspaces: '10 workspaces',
-      desc: 'For high-reply outbound operations with multi-rep round-robin.',
-      features: ['1,000 AI credits / month', '10 Client Workspaces', 'Round-robin calendar routing', 'Slack interactive approvals', 'Priority support'],
-    },
-    {
-      name: 'Agency',
-      monthly: 500,
-      credits: '2,500 credits / mo',
-      workspaces: 'Unlimited workspaces',
-      popular: true,
-      desc: 'Built for outbound agencies managing dozens of client accounts.',
-      features: ['2,500 AI credits / month', 'Unlimited Client Workspaces', 'Master View multi-client switcher', 'BYOK AI provider support', 'Dedicated onboarding & SLA'],
-    },
-  ];
+  const plansQuery = useQuery({
+    queryKey: ['public-plans'],
+    queryFn: () => api.get<PublicPlanDTO[]>('/public/plans'),
+    staleTime: 60_000,
+  });
+
+  const livePlans = plansQuery.data ?? [];
 
   const infraPlans = [
     {
-      name: 'Infra 15k',
-      price: '$250',
-      volume: 'Up to 15,000 replies / mo',
-      desc: 'High-volume reply infrastructure billed at wallet AI cost.',
-      features: ['Up to 15k monthly replies', 'Unlimited workspaces & agents', 'REST API, Webhooks & MCP', 'BYOK or pass-through LLM pricing'],
+      name: 'Dedicated Reply Infra (BYOK)',
+      volume: 'High-volume multi-workspace routing',
+      desc: 'Predictable infrastructure licensing for agencies running BYOK LLM keys at scale.',
+      features: ['Custom reply volume SLA', 'Unlimited workspaces & agents', 'REST API, Webhooks & MCP Server', 'Custom CRM & sequencer adapters'],
     },
     {
-      name: 'Infra 50k',
-      price: '$500',
-      volume: 'Up to 50,000 replies / mo',
+      name: 'Managed Enterprise Cluster',
       popular: true,
-      desc: 'Scale agency infrastructure with predictable platform pricing.',
-      features: ['Up to 50k monthly replies', 'Unlimited workspaces & agents', 'Custom webhook concurrency', 'Dedicated Slack channel'],
-    },
-    {
-      name: 'Infra Unlimited',
-      price: '$750',
-      volume: '100k+ replies / mo',
-      desc: 'Enterprise reply routing for massive outbound networks.',
-      features: ['Unlimited reply routing', 'Custom rate limits & SLAs', 'Dedicated onboarding', 'Custom CRM & sequencer adapters'],
+      volume: 'Isolated Postgres, Redis & dedicated workers',
+      desc: 'Dedicated single-tenant cloud cluster with custom rate limits and SLA.',
+      features: ['Isolated DB & Redis persistence', 'Custom webhook concurrency', 'Dedicated onboarding & SLA', 'Priority security & compliance review'],
     },
   ];
 
@@ -331,47 +313,79 @@ export function PricingPage() {
       </div>
 
       {planType === 'credits' ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-          {creditPlans.map((p) => {
-            const displayPrice = billingPeriod === 'annual' ? Math.round(p.monthly * 0.8) : p.monthly;
-            return (
-              <Card
-                key={p.name}
-                className={`p-6 rounded-2xl flex flex-col justify-between ${
-                  p.popular ? 'border-[#141414] ring-1 ring-[#141414]' : ''
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-base font-bold text-[#141414]">{p.name}</h3>
-                    {p.popular && <Badge variant="success">Most popular</Badge>}
+        plansQuery.isLoading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-80 w-full rounded-2xl" />
+            ))}
+          </div>
+        ) : plansQuery.isError || livePlans.length === 0 ? (
+          <Card className="p-8 rounded-2xl text-center space-y-3">
+            <p className="text-sm font-semibold text-[#141414]">Live plan catalog temporarily unavailable</p>
+            <p className="text-xs text-[#666666]">
+              Start a free workspace or check in-app billing for current plan limits and rates.
+            </p>
+            <Link to="/register" className="inline-block">
+              <Button className="rounded-full">
+                Start free <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            </Link>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+            {livePlans.map((p) => {
+              const monthlyDollars = Math.round(p.monthlyPriceCents / 100);
+              const annualMonthlyDollars = Math.round(p.yearlyPriceCents / 1200);
+              const displayPrice = billingPeriod === 'annual' ? annualMonthlyDollars : monthlyDollars;
+              const popular = p.code === 'growth' || p.code === 'agency';
+              const featureList = [
+                `${p.monthlyAiCredits.toLocaleString()} AI credits / month`,
+                `${p.maxWorkspaces} ${p.maxWorkspaces === 1 ? 'Client Workspace' : 'Client Workspaces'}`,
+                `${p.maxUsers} team seats · ${p.maxAgents} AI agents`,
+                `${p.maxActiveWorkflows} active workflows`,
+                p.features?.workflowBuilder ? 'Visual Workflow Builder' : 'Approval Workflows & Unified Inbox',
+              ];
+              return (
+                <Card
+                  key={p.id}
+                  className={`p-6 rounded-2xl flex flex-col justify-between ${
+                    popular ? 'border-[#141414] ring-1 ring-[#141414]' : ''
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-base font-bold text-[#141414]">{p.name}</h3>
+                      {popular && <Badge variant="success">Popular</Badge>}
+                    </div>
+                    <p className="kpi-serif text-4xl font-medium text-[#141414] mt-4">
+                      ${displayPrice.toLocaleString()}
+                      <span className="font-sans text-xs font-normal text-[#666666]"> /mo</span>
+                    </p>
+                    <p className="text-xs font-semibold text-[#17823E] mt-1">
+                      {p.monthlyAiCredits.toLocaleString()} credits · {p.maxWorkspaces} ws
+                    </p>
+                    <p className="text-xs text-[#666666] mt-2">{p.description ?? 'SaaS subscription tier'}</p>
+                    <ul className="mt-5 space-y-2.5 text-xs text-[#141414]">
+                      {featureList.map((f) => (
+                        <li key={f} className="flex items-start gap-2">
+                          <Check className="h-3.5 w-3.5 text-[#17823E] shrink-0 mt-0.5" />
+                          <span>{f}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                  <p className="kpi-serif text-4xl font-medium text-[#141414] mt-4">
-                    ${displayPrice}
-                    <span className="font-sans text-xs font-normal text-[#666666]"> /mo</span>
-                  </p>
-                  <p className="text-xs font-semibold text-[#17823E] mt-1">{p.credits} · {p.workspaces}</p>
-                  <p className="text-xs text-[#666666] mt-2">{p.desc}</p>
-                  <ul className="mt-5 space-y-2.5 text-xs text-[#141414]">
-                    {p.features.map((f) => (
-                      <li key={f} className="flex items-start gap-2">
-                        <Check className="h-3.5 w-3.5 text-[#17823E] shrink-0 mt-0.5" />
-                        <span>{f}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <Link to="/register" className="mt-7 block">
-                  <Button variant={p.popular ? 'primary' : 'secondary'} className="w-full rounded-full">
-                    Start free <ArrowRight className="h-3.5 w-3.5" />
-                  </Button>
-                </Link>
-              </Card>
-            );
-          })}
-        </div>
+                  <Link to="/register" className="mt-7 block">
+                    <Button variant={popular ? 'primary' : 'secondary'} className="w-full rounded-full">
+                      Start free <ArrowRight className="h-3.5 w-3.5" />
+                    </Button>
+                  </Link>
+                </Card>
+              );
+            })}
+          </div>
+        )
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 max-w-4xl mx-auto">
           {infraPlans.map((p) => (
             <Card
               key={p.name}
@@ -384,9 +398,8 @@ export function PricingPage() {
                   <h3 className="text-base font-bold text-[#141414]">{p.name}</h3>
                   {p.popular && <Badge variant="success">Popular</Badge>}
                 </div>
-                <p className="kpi-serif text-4xl font-medium text-[#141414] mt-4">
-                  {p.price}
-                  <span className="font-sans text-xs font-normal text-[#666666]"> /mo + AI wallet</span>
+                <p className="kpi-serif text-3xl font-medium text-[#141414] mt-4">
+                  Custom pricing
                 </p>
                 <p className="text-xs font-semibold text-[#17823E] mt-1">{p.volume}</p>
                 <p className="text-xs text-[#666666] mt-2">{p.desc}</p>

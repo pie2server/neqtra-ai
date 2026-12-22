@@ -11,6 +11,7 @@ import {
 } from '../../middleware/auth.js';
 import { WORKFLOW_TEMPLATES } from './templates.js';
 import { executeWorkflowRun } from './engine.js';
+import { enforcePlanQuota } from '../../lib/plan-limits.js';
 import { redactSensitivePayload } from './condition-evaluator.js';
 import {
   enqueueWorkflowExecutionJob,
@@ -753,17 +754,22 @@ workflowsRouter.patch(
         })
         .parse(req.body);
 
-      const updated = await prisma.workflow.update({
-        where: { id: existing.id },
-        data: {
-          name: input.name,
-          description: input.description,
-          triggerType: input.triggerType,
-          status: input.status,
-          ...(input.definition
-            ? { definition: input.definition as unknown as Prisma.InputJsonValue }
-            : {}),
-        },
+      const updated = await prisma.$transaction(async (tx) => {
+        if (existing.status !== 'ACTIVE' && input.status === 'ACTIVE') {
+          await enforcePlanQuota(tx, existing.organizationId, 'workflows');
+        }
+        return tx.workflow.update({
+          where: { id: existing.id },
+          data: {
+            name: input.name,
+            description: input.description,
+            triggerType: input.triggerType,
+            status: input.status,
+            ...(input.definition
+              ? { definition: input.definition as unknown as Prisma.InputJsonValue }
+              : {}),
+          },
+        });
       });
 
       res.json({ success: true, data: updated });
@@ -793,23 +799,29 @@ workflowsRouter.post(
       if (!workflow) throw new NotFoundError('Workflow');
 
       const nextNum = (workflow.versions[0]?.versionNumber ?? 0) + 1;
-      const version = await prisma.workflowVersion.create({
-        data: {
-          organizationId: workflow.organizationId,
-          workflowId: workflow.id,
-          versionNumber: nextNum,
-          definition: workflow.definition as Prisma.InputJsonValue,
-          publishedById: req.auth!.userId,
-        },
-      });
+      const { updated, version } = await prisma.$transaction(async (tx) => {
+        if (workflow.status !== 'ACTIVE') {
+          await enforcePlanQuota(tx, workflow.organizationId, 'workflows');
+        }
+        const version = await tx.workflowVersion.create({
+          data: {
+            organizationId: workflow.organizationId,
+            workflowId: workflow.id,
+            versionNumber: nextNum,
+            definition: workflow.definition as Prisma.InputJsonValue,
+            publishedById: req.auth!.userId,
+          },
+        });
 
-      const updated = await prisma.workflow.update({
-        where: { id: workflow.id },
-        data: {
-          status: 'ACTIVE',
-          version: nextNum,
-          activeVersionId: version.id,
-        },
+        const updated = await tx.workflow.update({
+          where: { id: workflow.id },
+          data: {
+            status: 'ACTIVE',
+            version: nextNum,
+            activeVersionId: version.id,
+          },
+        });
+        return { updated, version };
       });
 
       res.status(201).json({ success: true, data: { workflow: updated, version } });
