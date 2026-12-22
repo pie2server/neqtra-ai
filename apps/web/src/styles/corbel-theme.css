@@ -1,0 +1,242 @@
+/* =========================================================================
+   Corbel-inspired visual tokens & primitives, strictly scoped to .cb-scope
+   so existing Neqtra AI pages (Inbox, Smart Dialer, Admin, Auth) stay intact.
+   ========================================================================= */
+
+.cb-scope {
+  --cb-bg: #eef2f5;
+  --cb-mesh-a: rgba(188, 217, 242, 0.45);
+  --cb-mesh-b: rgba(191, 230, 214, 0.42);
+  --cb-mesh-c: rgba(246, 207, 199, 0.35);
+
+  --cb-glass: rgba(255, 255, 255, 0.72);
+  --cb-glass-2: rgba(255, 255, 255, 0.84);
+  --cb-glass-3: #ffffff;
+  --cb-rim: rgba(255, 255, 255, 0.92);
+  --cb-surface: #fbfcfd;
+  --cb-well: rgba(20, 32, 42, 0.06);
+  --cb-line: rgba(20, 32, 42, 0.09);
+  --cb-line-2: rgba(20, 32, 42, 0.16);
+  --cb-shadow: 0 1px 0 rgba(255, 255, 255, 0.75) inset, 0 20px 44px -28px rgba(28, 60, 82, 0.24);
+  --cb-shadow-pop: 0 20px 48px -18px rgba(20, 40, 56, 0.34), 0 2px 6px rgba(20, 40, 56, 0.08);
+
+  --cb-text: #14202a;
+  --cb-muted: #4c5a65;
+  --cb-faint: #64748b;
+
+  --cb-primary: #2a6f9a;
+  --cb-primary-2: #8ec3ea;
+  --cb-primary-ink: #1d5578;
+  --cb-primary-soft: #d6e8f5;
+  --cb-pill: #14202a;
+  --cb-on-pill: #f3f7f8;
+
+  --cb-sky: #a9d2f1;
+  --cb-mint: #a7e1ca;
+  --cb-lemon: #f1e08f;
+  --cb-coral: #f6b4a3;
+  --cb-ocean: #1f4d6a;
+  --cb-oc-1: #a9d2f1;
+  --cb-oc-2: #a7e1ca;
+  --cb-oc-3: #f1e08f;
+
+  --cb-c1: #2a6f9a;
+  --cb-c2: #2f9a7e;
+  --cb-c3: #df7659;
+  --cb-c4: #cf9426;
+  --cb-c5: #8ec3ea;
+
+  --cb-hatch: rgba(42, 111, 154, 0.24);
+  --cb-hatch-bg: rgba(42, 111, 154, 0.055);
+
+  --cb-up: #1b5e4a;
+  --cb-up-soft: rgba(255, 255, 255, 0.55);
+  --cb-down: #8f3220;
+  --cb-down-soft: rgba(255, 255, 255, 0.55);
+  --cb-sea: #1b6e78;
+  --cb-sea-soft: #d3ecee;
+
+  color: var(--cb-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.cb-scope[data-palette='sage'] {
+  --cb-bg: #eef3ee;
+  --cb-text: #162b22;
+  --cb-muted: #445e53;
+  --cb-faint: #5c7569;
+  --cb-pill: #234a3a;
+  --cb-on-pill: #f3f7f5;
+  --cb-mesh-a: rgba(207, 227, 200, 0.5);
+  --cb-mesh-b: rgba(230, 226, 198, 0.42);
+  --cb-mesh-c: rgba(201, 226, 214, 0.48);
+  --cb-primary: #2f6b4f;
+  --cb-primary-2: #9ccdb2;
+  --cb-primary-ink: #245640;
+  --cb-primary-soft: #dcede3;
+  --cb-sky: #bfe0c4;
+  --cb-mint: #a9dcc6;
+  --cb-lemon: #ece2a8;
+  --cb-coral: #e9c9a7;
+  --cb-ocean: #234a3a;
+  --cb-oc-1: #bfe0c4;
+  --cb-oc-2: #ece2a8;
+  --cb-oc-3: #ffffff;
+  --cb-c1: #2f6b4f;
+  --cb-c2: #5c9a3e;
+  --cb-c3: #d0864f;
+  --cb-c4: #c79a2a;
+  --cb-c5: #9ccdb2;
+  --cb-hatch: rgba(47, 107, 79, 0.24);
+  --cb-hatch-bg: rgba(47, 107, 79, 0.055);
+  --cb-sea: #245640;
+  --cb-sea-soft: #dcede3;
+}
+
+.cb-scope[data-palette='ocean'] {
+  --cb-bg: #eaf2f8;
+  --cb-text: #122a3d;
+  --cb-muted: #455e72;
+  --cb-faint: #5e788c;
+  --cb-pill: #173f5f;
+  --cb-on-pill: #f2f7fb;
+  --cb-mesh-a: rgba(180, 211, 239, 0.52);
+  --cb-mesh-b: rgba(182, 226, 230, 0.45);
+  --cb-mesh-c: rgba(207, 224, 243, 0.45);
+  --cb-primary: #1c5a86;
+  --cb-primary-2: #9fcbef;
+  --cb-primary-ink: #173f5f;
+  --cb-primary-soft: #d6e9f8;
+  --cb-sky: #9fcbef;
+  --cb-mint: #9fdce0;
+  --cb-lemon: #cfe3f5;
+  --cb-coral: #8fc6d6;
+  --cb-ocean: #173f5f;
+  --cb-oc-1: #9fcbef;
+  --cb-oc-2: #9fdce0;
+  --cb-oc-3: #ffffff;
+  --cb-c1: #173f5f;
+  --cb-c2: #1c7b88;
+  --cb-c3: #4f94c4;
+  --cb-c4: #76b1c8;
+  --cb-c5: #9fcbef;
+  --cb-hatch: rgba(23, 63, 95, 0.22);
+  --cb-hatch-bg: rgba(23, 63, 95, 0.05);
+}
+
+.cb-scope[data-palette='mono'] {
+  --cb-mesh-a: rgba(225, 225, 222, 0.4);
+  --cb-mesh-b: rgba(244, 244, 241, 0.5);
+  --cb-mesh-c: rgba(230, 230, 227, 0.35);
+  --cb-primary: #121212;
+  --cb-primary-2: #a3a39e;
+  --cb-primary-ink: #121212;
+  --cb-primary-soft: #e4e4e1;
+  --cb-pill: #121212;
+  --cb-on-pill: #f6f6f4;
+  --cb-sky: #121212;
+  --cb-mint: #ffffff;
+  --cb-lemon: #e5e5e1;
+  --cb-coral: #d5d5d0;
+  --cb-ocean: #121212;
+  --cb-oc-1: #ffffff;
+  --cb-oc-2: #8e8e89;
+  --cb-oc-3: #cfcfca;
+  --cb-c1: #121212;
+  --cb-c2: #6a6a66;
+  --cb-c3: #a3a39e;
+  --cb-c4: #c8c8c3;
+  --cb-c5: #8e8e89;
+  --cb-hatch: rgba(0, 0, 0, 0.16);
+  --cb-hatch-bg: rgba(0, 0, 0, 0.035);
+  --cb-sea: #3f3f3c;
+  --cb-sea-soft: #e4e4e1;
+}
+
+.cb-pane {
+  position: relative;
+  min-width: 0;
+  border-radius: 22px;
+  background: var(--cb-glass);
+  border: 1px solid var(--cb-line);
+  box-shadow: var(--cb-shadow);
+  backdrop-filter: blur(10px);
+}
+
+.cb-tile {
+  --cb-text: #14202a;
+  --cb-muted: rgba(20, 32, 42, 0.78);
+  --cb-faint: rgba(20, 32, 42, 0.68);
+  --cb-well: rgba(20, 32, 42, 0.09);
+  --cb-line: rgba(20, 32, 42, 0.12);
+  --cb-line-2: rgba(20, 32, 42, 0.22);
+  --cb-surface: rgba(255, 255, 255, 0.8);
+  --cb-primary: #14202a;
+  --cb-primary-ink: #14202a;
+  --cb-c1: #14202a;
+  --cb-c2: rgba(20, 32, 42, 0.34);
+  --cb-c3: #14202a;
+  color: var(--cb-text);
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 12px 28px -18px rgba(20, 40, 56, 0.28);
+}
+
+.cb-sky {
+  background: var(--cb-sky);
+}
+.cb-mint {
+  background: var(--cb-mint);
+}
+.cb-lemon {
+  background: var(--cb-lemon);
+}
+.cb-coral {
+  background: var(--cb-coral);
+}
+
+.cb-ocean,
+.cb-scope[data-palette='mono'] .cb-sky {
+  --cb-text: #f3f7f8;
+  --cb-muted: rgba(243, 247, 248, 0.8);
+  --cb-faint: rgba(243, 247, 248, 0.68);
+  --cb-well: rgba(255, 255, 255, 0.14);
+  --cb-line: rgba(255, 255, 255, 0.16);
+  --cb-line-2: rgba(255, 255, 255, 0.28);
+  --cb-surface: var(--cb-ocean);
+  --cb-primary: #f3f7f8;
+  --cb-primary-ink: #f3f7f8;
+  --cb-c1: var(--cb-oc-1);
+  --cb-c2: var(--cb-oc-2);
+  --cb-c4: var(--cb-oc-3);
+  color: var(--cb-text);
+}
+
+.cb-ocean {
+  background: radial-gradient(120% 100% at 100% 0%, rgba(255, 255, 255, 0.12), transparent 52%), var(--cb-ocean);
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 20px 44px -22px rgba(15, 35, 50, 0.45);
+}
+
+.cb-hatch {
+  background: repeating-linear-gradient(-45deg, var(--cb-hatch) 0 2px, transparent 2px 7px), var(--cb-hatch-bg);
+}
+
+.cb-lens {
+  background: linear-gradient(180deg, var(--cb-primary-2), var(--cb-primary) 42%, var(--cb-primary-ink));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+
+.cb-tip {
+  background: var(--cb-pill);
+  color: var(--cb-on-pill);
+  box-shadow: var(--cb-shadow-pop);
+}
+
+.cb-mesh-backdrop {
+  background-image:
+    radial-gradient(at 0% 0%, var(--cb-mesh-a) 0px, transparent 52%),
+    radial-gradient(at 100% 100%, var(--cb-mesh-b) 0px, transparent 52%),
+    radial-gradient(at 85% 5%, var(--cb-mesh-c) 0px, transparent 42%);
+}

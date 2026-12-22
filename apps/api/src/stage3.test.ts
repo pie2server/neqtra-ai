@@ -202,14 +202,14 @@ describe('Stage 3 — AI Intelligence Engine, Agents, RAG, Approvals, Tools & Se
     });
     convAId = convRes.body.data.id;
 
-    // Draft AI Reply is draft-only: no approval, no send, whatever the agent's execution mode
+    // A draft from an agent that needs approval waits for an OK
     const genRes = await authA(request(app).post('/api/v1/ai/replies/generate')).send({
       conversationId: convAId,
       agentId: agentAId,
     });
     expect(genRes.status).toBe(201);
-    expect(genRes.body.data.autonomousOutcome).toBe('DRAFT_ONLY');
-    expect(genRes.body.data.approvalRequest).toBeNull();
+    expect(genRes.body.data.autonomousOutcome).toBe('QUEUED_FOR_APPROVAL');
+    expect(genRes.body.data.approvalRequest).toBeTruthy();
 
     // Approvals come from the automatic-reply path (APPROVAL_REQUIRED mode)
     const incomingRes = await authA(request(app).post('/api/v1/ai/process-incoming')).send({

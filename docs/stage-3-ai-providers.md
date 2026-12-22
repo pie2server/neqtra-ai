@@ -3,9 +3,9 @@
 ## Supported Providers & Default Models
 | Provider | Enum | Default Models | Endpoint |
 |---|---|---|---|
-| OpenAI | `OPENAI` | `gpt-4o-mini`, `gpt-4o` | `https://api.openai.com/v1` |
-| Google Gemini | `GEMINI` | `gemini-2.0-flash`, `gemini-2.5-pro` | `https://generativelanguage.googleapis.com/v1beta` |
-| Anthropic | `ANTHROPIC` | `claude-3-5-sonnet-latest` | `https://api.anthropic.com/v1` |
+| OpenAI | `OPENAI` | `gpt-6-luna`, `gpt-6.1-sol` | `https://api.openai.com/v1` |
+| Google Gemini | `GEMINI` | `gemini-3.8-flash`, `gemini-3.5-flash-lite` | `https://generativelanguage.googleapis.com/v1beta` |
+| Anthropic | `ANTHROPIC` | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5` | `https://api.anthropic.com/v1` |
 | Ollama (Local) | `OLLAMA` | `llama3.2` (any pulled local model) | `http://localhost:11434` |
 | OpenAI-Compatible | `OPENAI_COMPATIBLE` | Custom model key | Custom `baseUrl` |
 

@@ -1,0 +1,132 @@
+# ==============================================================================
+# DOGRAH OSS — Coolify Production Compose for Hostinger VPS
+# Uses official dograhai/* images with zero host port conflicts (Coolify uses :8000).
+# Assign domains in Coolify:
+#   - ui  (port 3010) -> https://voice.neqtra.com
+#   - api (port 8000) -> https://voice-api.neqtra.com
+# ==============================================================================
+
+services:
+  postgres:
+    image: pgvector/pgvector:1.0.0-pg17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-postgres}"
+      POSTGRES_DB: postgres
+    volumes:
+      - dograh_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: >
+      --requirepass ${REDIS_PASSWORD:-redissecret}
+    volumes:
+      - dograh_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-redissecret}", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: dograhai/minio:2026.09.22
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: "${MINIO_ROOT_USER:-minioadmin}"
+      MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD:-minioadmin}"
+      MINIO_API_CORS_ALLOW_ORIGIN: "*"
+    volumes:
+      - dograh_minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    image: dograhai/dograh-api:latest
+    restart: unless-stopped
+    expose:
+      - "8000"
+    environment:
+      SERVICE_FQDN_API_8000: "https://voice-api.neqtra.com"
+      ENVIRONMENT: "${ENVIRONMENT:-production}"
+      LOG_LEVEL: "INFO"
+      ENABLE_SIGNUP: "${ENABLE_SIGNUP:-true}"
+      PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-https://voice-api.neqtra.com}"
+      PUBLIC_HOST: "${PUBLIC_HOST:-voice-api.neqtra.com}"
+      BACKEND_API_ENDPOINT: "${BACKEND_API_ENDPOINT:-https://voice-api.neqtra.com}"
+      DATABASE_URL: "postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/postgres"
+      REDIS_URL: "redis://:${REDIS_PASSWORD:-redissecret}@redis:6379"
+      ENABLE_AWS_S3: "${ENABLE_AWS_S3:-false}"
+      MINIO_ENDPOINT: "minio:9000"
+      MINIO_PUBLIC_ENDPOINT: "${MINIO_PUBLIC_ENDPOINT:-https://voice-api.neqtra.com}"
+      MINIO_ACCESS_KEY: "${MINIO_ROOT_USER:-minioadmin}"
+      MINIO_SECRET_KEY: "${MINIO_ROOT_PASSWORD:-minioadmin}"
+      MINIO_BUCKET: "voice-audio"
+      MINIO_SECURE: "false"
+      FASTAPI_WORKERS: "${FASTAPI_WORKERS:-1}"
+      ENABLE_ARI_MANAGER: "${ENABLE_ARI_MANAGER:-true}"
+      ENABLE_CAMPAIGN_ORCHESTRATOR: "${ENABLE_CAMPAIGN_ORCHESTRATOR:-true}"
+      FORWARDED_ALLOW_IPS: "*"
+      ENABLE_COTURN: "${ENABLE_COTURN:-true}"
+      TURN_HOST: "${TURN_HOST:-72.62.245.196}"
+      TURN_SECRET: "${TURN_SECRET:-}"
+      FORCE_TURN_RELAY: "${FORCE_TURN_RELAY:-false}"
+      OSS_JWT_SECRET: "${OSS_JWT_SECRET:?OSS_JWT_SECRET must be set to a strong secret}"
+      ENABLE_TELEMETRY: "${ENABLE_TELEMETRY:-false}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'python -c "import urllib.request; urllib.request.urlopen(''http://localhost:8000/api/v1/health'').read()"',
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  ui:
+    image: dograhai/dograh-ui:latest
+    restart: unless-stopped
+    expose:
+      - "3010"
+    environment:
+      SERVICE_FQDN_UI_3010: "https://voice.neqtra.com"
+      HOSTNAME: "0.0.0.0"
+      BACKEND_URL: "http://api:8000"
+      NODE_ENV: "oss"
+      ENABLE_TELEMETRY: "${ENABLE_TELEMETRY:-false}"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://127.0.0.1:3010 || exit 1",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  dograh_postgres_data:
+  dograh_redis_data:
+  dograh_minio_data:

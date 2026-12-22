@@ -10,6 +10,8 @@ const sampleUser: AuthUserDTO = {
   email: 'founder@acme.io',
   fullName: 'Founder User',
   avatarUrl: null,
+  jobTitle: null,
+  phone: null,
   isPlatformAdmin: false,
   organizations: [
     {

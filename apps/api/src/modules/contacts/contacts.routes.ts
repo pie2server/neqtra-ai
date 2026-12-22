@@ -60,6 +60,11 @@ contactsRouter.get(
         organizationId: req.tenant!.organizationId,
         workspaceId,
         deletedAt: null,
+        // Synced spam creates senders; keep them out of the CRM unless they become leads
+        NOT: {
+          leads: { none: {} },
+          conversations: { some: {}, every: { folder: 'SPAM' as const } },
+        },
         ...(source ? { source } : {}),
         ...(search
           ? {

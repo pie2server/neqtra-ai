@@ -5,8 +5,9 @@ import { Check, ArrowRight, Terminal, Calendar, Mail, ShieldCheck, Sparkles, Che
 import { api } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { Badge, Card, Skeleton } from '../../components/ui/Primitives';
+import { SignUpLink } from '../../components/SignUpLink';
+import { cn } from '../../lib/cn';
 import { ProviderIcon } from '../../components/ui/ProviderIcon';
-import { useToastStore } from '../../store/toast';
 import { usePublicWebsiteConfig } from '../../hooks/useExperienceConfig';
 import { PublicSectionRenderer } from '../../components/cms/PublicSectionRenderer';
 
@@ -50,10 +51,10 @@ export function FeaturesPage() {
     <div className="max-w-6xl mx-auto px-6 py-16 space-y-12">
       <div className="max-w-3xl">
         <span className="eyebrow-pill mb-3">Platform Capabilities</span>
-        <h1 className="font-marketing text-3xl md:text-5xl font-bold tracking-tighter text-[#141414]">
+        <h1 className="font-marketing text-3xl md:text-5xl font-bold tracking-tighter text-[#111827]">
           Everything between a reply and a booked meeting
         </h1>
-        <p className="text-base text-[#666666] mt-4 leading-relaxed">
+        <p className="text-base text-[#6B7280] mt-4 leading-relaxed">
           Neqtra AI unifies outbound reply triage, human-in-the-loop approvals, calendar booking,
           CRM pipelines, and client workspaces into one multi-tenant platform.
         </p>
@@ -66,9 +67,9 @@ export function FeaturesPage() {
           { stat: 'Unlimited', label: 'Team seats & mailboxes' },
           { stat: 'Strict', label: 'Multi-tenant isolation' },
         ].map((item) => (
-          <Card key={item.label} className="p-5 bg-[#FCFCFC]">
-            <p className="kpi-serif text-3xl font-medium text-[#141414]">{item.stat}</p>
-            <p className="text-xs text-[#666666] mt-1">{item.label}</p>
+          <Card key={item.label} className="p-5 bg-[#F8F9FB]">
+            <p className="kpi-serif text-3xl font-medium text-[#111827]">{item.stat}</p>
+            <p className="text-xs text-[#6B7280] mt-1">{item.label}</p>
           </Card>
         ))}
       </div>
@@ -76,10 +77,10 @@ export function FeaturesPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {modules.map((m) => (
           <Card key={m.title} className="p-6 flex items-start gap-3.5 rounded-2xl">
-            <Check className="h-4 w-4 text-[#17823E] shrink-0 mt-1" />
+            <Check className="h-4 w-4 text-[#059669] shrink-0 mt-1" />
             <div>
-              <h3 className="text-base font-bold text-[#141414]">{m.title}</h3>
-              <p className="text-sm text-[#666666] mt-1.5 leading-relaxed">{m.desc}</p>
+              <h3 className="text-base font-bold text-[#111827]">{m.title}</h3>
+              <p className="text-sm text-[#6B7280] mt-1.5 leading-relaxed">{m.desc}</p>
             </div>
           </Card>
         ))}
@@ -103,10 +104,10 @@ export function AgentsPublicPage() {
     <div className="max-w-6xl mx-auto px-6 py-16 space-y-10">
       <div className="max-w-2xl">
         <span className="eyebrow-pill mb-3">Inbox Agents</span>
-        <h1 className="font-marketing text-3xl md:text-5xl font-bold tracking-tighter text-[#141414]">
+        <h1 className="font-marketing text-3xl md:text-5xl font-bold tracking-tighter text-[#111827]">
           Purpose-built AI inbox agents
         </h1>
-        <p className="text-base text-[#666666] mt-3 leading-relaxed">
+        <p className="text-base text-[#6B7280] mt-3 leading-relaxed">
           Configure voice, trigger keywords, working hours, smart follow-ups, calendar slots, and
           per-category approval rules in a 6-step setup wizard.
         </p>
@@ -114,8 +115,8 @@ export function AgentsPublicPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {agents.map((a) => (
           <Card key={a.name} className="p-6 rounded-2xl">
-            <h3 className="text-base font-bold text-[#141414]">{a.name}</h3>
-            <p className="text-sm text-[#666666] mt-2 leading-relaxed">{a.desc}</p>
+            <h3 className="text-base font-bold text-[#111827]">{a.name}</h3>
+            <p className="text-sm text-[#6B7280] mt-2 leading-relaxed">{a.desc}</p>
           </Card>
         ))}
       </div>
@@ -178,10 +179,10 @@ export function IntegrationsPublicPage() {
     <div className="max-w-6xl mx-auto px-6 py-16 space-y-10">
       <div className="max-w-2xl">
         <span className="eyebrow-pill mb-3">Ecosystem</span>
-        <h1 className="font-marketing text-3xl md:text-5xl font-bold tracking-tighter text-[#141414]">
+        <h1 className="font-marketing text-3xl md:text-5xl font-bold tracking-tighter text-[#111827]">
           Official, encrypted, health-monitored integrations
         </h1>
-        <p className="text-base text-[#666666] mt-3 leading-relaxed">
+        <p className="text-base text-[#6B7280] mt-3 leading-relaxed">
           All integration credentials are encrypted server-side with AES-256-GCM. Connections are
           marked connected only after real authentication and verification succeed.
         </p>
@@ -189,12 +190,12 @@ export function IntegrationsPublicPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {groups.map((g) => (
           <Card key={g.title} className="p-6 rounded-2xl">
-            <h3 className="text-sm font-bold text-[#141414] mb-4">{g.title}</h3>
+            <h3 className="text-sm font-bold text-[#111827] mb-4">{g.title}</h3>
             <div className="flex flex-wrap gap-2">
               {g.items.map((item) => (
                 <span
                   key={item.name}
-                  className="inline-flex items-center gap-2 rounded-full border border-[#E0E0E0] bg-[#FCFCFC] px-3 py-1.5 text-xs font-medium text-[#141414]"
+                  className="inline-flex items-center gap-2 rounded-full border border-[#E5E7EB] bg-[#F8F9FB] px-3 py-1.5 text-xs font-medium text-[#111827]"
                 >
                   <ProviderIcon provider={item.key} size={15} />
                   {item.name}
@@ -446,23 +447,23 @@ export function McpPublicPage() {
     <div className="max-w-5xl mx-auto px-6 py-16 space-y-10">
       <div className="max-w-2xl space-y-3">
         <span className="eyebrow-pill">
-          <Terminal className="h-3.5 w-3.5 text-[#17823E]" /> Hosted MCP Server
+          <Terminal className="h-3.5 w-3.5 text-[#059669]" /> Hosted MCP Server
         </span>
-        <h1 className="font-marketing text-3xl md:text-5xl font-bold tracking-tighter text-[#141414]">
+        <h1 className="font-marketing text-3xl md:text-5xl font-bold tracking-tighter text-[#111827]">
           Build &amp; manage Inbox Agents from Claude, Cursor &amp; Codex
         </h1>
-        <p className="text-base text-[#666666] leading-relaxed">
+        <p className="text-base text-[#6B7280] leading-relaxed">
           Connect your AI assistant directly to Neqtra AI via Model Context Protocol (MCP) or the
           REST API using workspace-scoped API keys.
         </p>
       </div>
 
-      <Card className="p-6 rounded-2xl bg-[#141414] text-white space-y-3">
-        <p className="text-xs font-mono text-[#26D968]">MCP Server Endpoint (Streamable HTTP)</p>
+      <Card className="p-6 rounded-2xl bg-[#111827] text-white space-y-3">
+        <p className="text-xs font-mono text-[#10B981]">MCP Server Endpoint (Streamable HTTP)</p>
         <pre className="text-xs font-mono overflow-x-auto text-zinc-200">{`{
   "mcpServers": {
     "neqtra": {
-      "url": "https://api.ai.neqtra.com/api/mcp",
+      "url": "${window.location.origin}/api/mcp",
       "headers": {
         "X-API-Key": "nq_your_workspace_api_key"
       }
@@ -478,8 +479,8 @@ export function McpPublicPage() {
           { title: 'Configure Agents & Workflows', desc: 'List agents, toggle workflows, and pull daily summary analytics programmatically.' },
         ].map((c) => (
           <Card key={c.title} className="p-6 rounded-2xl">
-            <h3 className="text-sm font-bold text-[#141414]">{c.title}</h3>
-            <p className="text-xs text-[#666666] mt-2 leading-relaxed">{c.desc}</p>
+            <h3 className="text-sm font-bold text-[#111827]">{c.title}</h3>
+            <p className="text-xs text-[#6B7280] mt-2 leading-relaxed">{c.desc}</p>
           </Card>
         ))}
       </div>
@@ -488,19 +489,18 @@ export function McpPublicPage() {
 }
 
 export function DemoPage() {
-  const pushToast = useToastStore((s) => s.push);
   const [submitted, setSubmitted] = useState(false);
 
   return (
     <div className="max-w-5xl mx-auto px-6 py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
       <div className="lg:col-span-6 space-y-5">
         <span className="eyebrow-pill">
-          <Calendar className="h-3.5 w-3.5 text-[#17823E]" /> 30-Minute Live Walkthrough
+          <Calendar className="h-3.5 w-3.5 text-[#059669]" /> 30-Minute Live Walkthrough
         </span>
-        <h1 className="font-marketing text-3xl md:text-5xl font-bold tracking-tighter text-[#141414]">
+        <h1 className="font-marketing text-3xl md:text-5xl font-bold tracking-tighter text-[#111827]">
           See a reply turn into a booked meeting.
         </h1>
-        <p className="text-base text-[#666666] leading-relaxed">
+        <p className="text-base text-[#6B7280] leading-relaxed">
           Walk through your outbound stack, multi-client workspaces, approval guardrails, and
           round-robin calendar routing with an engineer.
         </p>
@@ -510,8 +510,8 @@ export function DemoPage() {
             'Custom 6-step Inbox Agent setup tailored to your offer & FAQ',
             'Approval routing in-app, via Email, or Slack interactive buttons',
           ].map((item) => (
-            <div key={item} className="flex items-start gap-2.5 text-sm text-[#141414]">
-              <CheckCircle2 className="h-4 w-4 text-[#17823E] shrink-0 mt-0.5" />
+            <div key={item} className="flex items-start gap-2.5 text-sm text-[#111827]">
+              <CheckCircle2 className="h-4 w-4 text-[#059669] shrink-0 mt-0.5" />
               <span>{item}</span>
             </div>
           ))}
@@ -521,29 +521,29 @@ export function DemoPage() {
       <Card className="lg:col-span-6 p-6 rounded-2xl">
         {submitted ? (
           <div className="py-10 text-center space-y-3">
-            <Sparkles className="h-8 w-8 text-[#17823E] mx-auto" />
-            <h3 className="text-lg font-bold text-[#141414]">Demo request received</h3>
-            <p className="text-xs text-[#666666]">
-              Meanwhile, you can create a free workspace immediately and explore the platform.
+            <Sparkles className="h-8 w-8 text-[#059669] mx-auto" />
+            <h3 className="text-lg font-bold text-[#111827]">Your email app has the request</h3>
+            <p className="text-xs text-[#6B7280]">
+              Press Send there and we will reply with times. If nothing opened, write to sales@neqtra.com.
             </p>
-            <Link to="/register" className="inline-block pt-2">
-              <Button className="rounded-full">Start free workspace</Button>
-            </Link>
+            <SignUpLink className="inline-flex h-10 items-center rounded-full bg-[#111827] px-5 text-sm font-semibold text-white" />
           </div>
         ) : (
           <form
             onSubmit={(e) => {
               e.preventDefault();
+              const form = new FormData(e.currentTarget);
+              const body = `Name: ${form.get('name')}\nEmail: ${form.get('email')}\nCompany: ${form.get('company')}\n${form.get('volume')}`;
+              window.location.href = `mailto:sales@neqtra.com?subject=${encodeURIComponent('Demo request')}&body=${encodeURIComponent(body)}`;
               setSubmitted(true);
-              pushToast({ title: 'Demo request submitted', variant: 'success' });
             }}
             className="space-y-4"
           >
-            <h2 className="text-base font-bold text-[#141414]">Request a live demo</h2>
-            <input required placeholder="Full name" className="w-full h-10 rounded-lg border border-[#E5E5E5] px-3 text-sm" />
-            <input required type="email" placeholder="Work email" className="w-full h-10 rounded-lg border border-[#E5E5E5] px-3 text-sm" />
-            <input placeholder="Company / Agency name" className="w-full h-10 rounded-lg border border-[#E5E5E5] px-3 text-sm" />
-            <select className="w-full h-10 rounded-lg border border-[#E5E5E5] px-3 text-sm bg-white">
+            <h2 className="text-base font-bold text-[#111827]">Request a live demo</h2>
+            <input name="name" required placeholder="Full name" className="w-full h-10 rounded-lg border border-[#E5E7EB] px-3 text-sm" />
+            <input name="email" required type="email" placeholder="Work email" className="w-full h-10 rounded-lg border border-[#E5E7EB] px-3 text-sm" />
+            <input name="company" placeholder="Company / Agency name" className="w-full h-10 rounded-lg border border-[#E5E7EB] px-3 text-sm" />
+            <select name="volume" aria-label="Monthly replies" className="w-full h-10 rounded-lg border border-[#E5E7EB] px-3 text-sm bg-white">
               <option>Monthly outbound replies: &lt; 1,000</option>
               <option>Monthly outbound replies: 1,000 – 10,000</option>
               <option>Monthly outbound replies: 10,000+</option>
@@ -562,10 +562,10 @@ export function AboutPage() {
   return (
     <div className="max-w-4xl mx-auto px-6 py-16 space-y-8">
       <span className="eyebrow-pill">About Neqtra AI</span>
-      <h1 className="font-marketing text-3xl md:text-5xl font-bold tracking-tighter text-[#141414]">
+      <h1 className="font-marketing text-3xl md:text-5xl font-bold tracking-tighter text-[#111827]">
         Built for teams that treat replies as pipeline, not chores.
       </h1>
-      <p className="text-base text-[#666666] leading-relaxed">
+      <p className="text-base text-[#6B7280] leading-relaxed">
         Outbound teams invest heavily in domains, warmup, copy, and enrichment — then lose deals
         when positive replies wait hours in scattered inboxes. Neqtra AI provides dedicated reply
         infrastructure that unifies every channel, grounds every draft in verified knowledge, and
@@ -580,9 +580,9 @@ export function AboutPage() {
           const Icon = item.icon;
           return (
             <Card key={item.title} className="p-5 rounded-2xl">
-              <Icon className="h-5 w-5 text-[#17823E] mb-3" />
-              <h3 className="text-sm font-bold text-[#141414]">{item.title}</h3>
-              <p className="text-xs text-[#666666] mt-1.5 leading-relaxed">{item.desc}</p>
+              <Icon className="h-5 w-5 text-[#059669] mb-3" />
+              <h3 className="text-sm font-bold text-[#111827]">{item.title}</h3>
+              <p className="text-xs text-[#6B7280] mt-1.5 leading-relaxed">{item.desc}</p>
             </Card>
           );
         })}
@@ -604,7 +604,7 @@ export function RoadmapPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <span className="eyebrow-pill mb-2">Product Roadmap</span>
-          <h1 className="font-marketing text-3xl md:text-4xl font-bold tracking-tighter text-[#141414]">
+          <h1 className="font-marketing text-3xl md:text-4xl font-bold tracking-tighter text-[#111827]">
             What we shipped &amp; what&apos;s next
           </h1>
         </div>
@@ -617,8 +617,8 @@ export function RoadmapPage() {
         {milestones.map((m) => (
           <Card key={m.title} className="p-5 rounded-2xl flex items-start justify-between gap-4">
             <div>
-              <h3 className="text-sm font-bold text-[#141414]">{m.title}</h3>
-              <p className="text-xs text-[#666666] mt-1">{m.desc}</p>
+              <h3 className="text-sm font-bold text-[#111827]">{m.title}</h3>
+              <p className="text-xs text-[#6B7280] mt-1">{m.desc}</p>
             </div>
             <Badge variant={m.status === 'Shipped' ? 'success' : 'brand'}>{m.status}</Badge>
           </Card>
@@ -629,87 +629,22 @@ export function RoadmapPage() {
 }
 
 export function ContactPage() {
-  const pushToast = useToastStore((s) => s.push);
-  const [selectedTools, setSelectedTools] = useState<string[]>(['Smartlead']);
-  const [sent, setSent] = useState(false);
-
-  const TOOLS = ['Smartlead', 'Instantly', 'Email Bison', 'PlusVibe', 'Lemlist', 'HeyReach', 'Expandi', 'Gmail', 'Outlook', 'HubSpot'];
-
-  const toggleTool = (t: string) =>
-    setSelectedTools((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]));
-
   return (
-    <div className="max-w-4xl mx-auto px-6 py-16 grid grid-cols-1 md:grid-cols-12 gap-8">
-      <div className="md:col-span-5 space-y-5">
-        <span className="eyebrow-pill">Get in Touch</span>
-        <h1 className="font-marketing text-3xl font-bold tracking-tighter text-[#141414]">
-          Contact Neqtra AI
-        </h1>
-        <p className="text-sm text-[#666666] leading-relaxed">
-          Need high-volume Infra pricing, custom integrations, or security documentation? Reach our
-          engineering and sales team directly.
-        </p>
-        <Card className="p-5 rounded-2xl space-y-3 bg-[#FCFCFC]">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#666666]">Sales</p>
-            <p className="text-sm font-medium text-[#141414] mt-0.5">sales@neqtra.com</p>
-          </div>
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#666666]">Security</p>
-            <p className="text-sm font-medium text-[#141414] mt-0.5">security@neqtra.com</p>
-          </div>
-        </Card>
-      </div>
-
-      <Card className="md:col-span-7 p-6 rounded-2xl">
-        {sent ? (
-          <div className="py-10 text-center space-y-2">
-            <CheckCircle2 className="h-8 w-8 text-[#17823E] mx-auto" />
-            <h3 className="text-base font-bold text-[#141414]">Message received</h3>
-            <p className="text-xs text-[#666666]">We&apos;ll respond to your work email shortly.</p>
-          </div>
-        ) : (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setSent(true);
-              pushToast({ title: 'Message sent to Neqtra AI team', variant: 'success' });
-            }}
-            className="space-y-4"
-          >
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <input required placeholder="Name" className="h-10 rounded-lg border border-[#E5E5E5] px-3 text-sm" />
-              <input required type="email" placeholder="Work email" className="h-10 rounded-lg border border-[#E5E5E5] px-3 text-sm" />
-            </div>
-            <input placeholder="Company" className="w-full h-10 rounded-lg border border-[#E5E5E5] px-3 text-sm" />
-            <div>
-              <p className="text-xs font-medium text-[#141414] mb-2">Outbound tools you use</p>
-              <div className="flex flex-wrap gap-1.5">
-                {TOOLS.map((t) => {
-                  const active = selectedTools.includes(t);
-                  return (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => toggleTool(t)}
-                      className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
-                        active
-                          ? 'bg-[#141414] text-white border-[#141414]'
-                          : 'bg-white text-[#666666] border-[#E0E0E0]'
-                      }`}
-                    >
-                      {t}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <textarea required rows={4} placeholder="How can we help?" className="w-full rounded-lg border border-[#E5E5E5] p-3 text-sm" />
-            <Button type="submit" className="w-full rounded-full h-10">
-              Send Message <ArrowRight className="h-4 w-4" />
-            </Button>
-          </form>
-        )}
+    <div className="max-w-xl mx-auto px-6 py-16">
+      <h1 className="text-3xl font-display font-bold text-[#111827]">Contact Neqtra AI</h1>
+      <p className="text-sm text-[#4B5563] mt-2">
+        Need enterprise volume pricing, custom integrations, or security documentation? Reach our
+        team directly.
+      </p>
+      <Card className="p-6 mt-8 space-y-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">Sales</p>
+          <p className="text-sm font-medium text-[#111827] mt-1">sales@neqtra.com</p>
+        </div>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">Security</p>
+          <p className="text-sm font-medium text-[#111827] mt-1">security@neqtra.com</p>
+        </div>
       </Card>
     </div>
   );
@@ -729,8 +664,8 @@ export function LegalPage({ type }: { type: 'privacy' | 'terms' | 'cookies' }) {
         : 'Cookie Policy';
   return (
     <div className="max-w-3xl mx-auto px-6 py-16 space-y-4">
-      <h1 className="font-marketing text-3xl font-bold text-[#141414]">{title}</h1>
-      <p className="text-xs text-[#666666]">Effective Date: December 2026</p>
+      <h1 className="font-marketing text-3xl font-bold text-[#111827]">{title}</h1>
+      <p className="text-xs text-[#6B7280]">Effective Date: December 2026</p>
       <p className="text-sm text-[#4B5563] leading-relaxed">
         Neqtra AI enforces strict multi-tenant data isolation, AES-256-GCM encryption for
         third-party credentials, opt-out and unsubscribe compliance, and comprehensive audit
@@ -747,7 +682,7 @@ export function CustomMarketingPage() {
 
   if (isLoading && !page) {
     return (
-      <div className="max-w-4xl mx-auto px-6 py-20 text-center text-xs text-[#666666]">
+      <div className="max-w-4xl mx-auto px-6 py-20 text-center text-xs text-[#6B7280]">
         Loading page...
       </div>
     );
@@ -756,11 +691,11 @@ export function CustomMarketingPage() {
   if (!page) {
     return (
       <div className="max-w-2xl mx-auto px-6 py-20 text-center space-y-3">
-        <h1 className="font-marketing text-2xl font-bold text-[#141414]">Page not found</h1>
-        <p className="text-sm text-[#666666]">
+        <h1 className="font-marketing text-2xl font-bold text-[#111827]">Page not found</h1>
+        <p className="text-sm text-[#6B7280]">
           No published Website Studio page exists for slug <span className="font-mono">{slug}</span>.
         </p>
-        <Link to="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#17823E] hover:underline">
+        <Link to="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#059669] hover:underline">
           Return home <ArrowRight className="h-3.5 w-3.5" />
         </Link>
       </div>

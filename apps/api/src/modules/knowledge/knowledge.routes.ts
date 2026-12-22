@@ -181,6 +181,16 @@ knowledgeRouter.post(
           'User-Agent': 'NeqtraAI-MetadataBot/1.0 (+https://ai.neqtra.com)',
           Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
         },
+      }).catch((err: Error & { cause?: Error }) => {
+        if (err instanceof AppError) throw err;
+        const insecure = /certificate/i.test(`${err.message} ${err.cause?.message}`);
+        throw new ValidationError(
+          err.name === 'TimeoutError' || err.name === 'AbortError'
+            ? 'This website took too long to answer. Fill in the details yourself.'
+            : insecure
+              ? "This website's security certificate isn't valid, so it can't be read. Fill in the details yourself."
+              : 'Could not open this website. Check the address, or fill in the details yourself.'
+        );
       });
       if (!response.ok) {
         throw new ValidationError(`Website returned HTTP ${response.status}`);

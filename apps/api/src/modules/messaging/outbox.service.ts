@@ -141,15 +141,15 @@ export async function evaluateSendGuards(
     return 'BLOCKED_APPROVAL_WITHDRAWN';
   }
   if (g.approvalGuard && g.conversation) {
+    const queuedAt = new Date(g.approvalGuard.queuedAt);
+    const assigned = (createdAt: Prisma.DateTimeFilter) =>
+      tx.conversationAssignment.count({
+        where: { conversationId: g.conversation!.id, assignedToId: { not: null }, createdAt },
+      });
+    // Auto-reply also drafts for threads that already have an owner; that is no takeover
     const takenOverSinceQueued =
-      isHumanTakeover(g.conversation) ||
-      (await tx.conversationAssignment.count({
-        where: {
-          conversationId: g.conversation.id,
-          assignedToId: { not: null },
-          createdAt: { gte: new Date(g.approvalGuard.queuedAt) },
-        },
-      })) > 0;
+      (await assigned({ gte: queuedAt })) > 0 ||
+      (isHumanTakeover(g.conversation) && (await assigned({ lt: queuedAt })) === 0);
     if (takenOverSinceQueued) {
       const overrideBy = g.approvalGuard.overrideBy;
       if (!overrideBy) return 'BLOCKED_TAKEN_OVER_SINCE_QUEUED';
@@ -338,7 +338,7 @@ async function finalizeSent(tx: Tx, id: string): Promise<OutboundDelivery> {
   const messageId = await upsertLogicalMessage(tx, d, 'SENT');
   if (d.conversationId) {
     const at = d.providerAcceptedAt ?? new Date();
-    await tx.conversation.update({ where: { id: d.conversationId }, data: { lastMessageAt: at } });
+    await tx.conversation.update({ where: { id: d.conversationId }, data: { lastMessageAt: at, lastMessageDirection: 'OUTBOUND' } });
     // A conversation closed while the message was in flight stays closed.
     await tx.conversation.updateMany({
       where: { id: d.conversationId, status: { notIn: [...CLOSED_CONVERSATION_STATUSES] } },
@@ -482,6 +482,8 @@ export async function processDelivery(id: string, workerId = `${WORKER_NAME}:${c
     bodyText: d.bodyText,
     bodyHtml: d.bodyHtml ?? undefined,
     threadId: d.threadId ?? undefined,
+    conversationId: d.conversationId ?? undefined,
+    automated: d.source === 'AI_AUTONOMOUS' || d.source === 'SEQUENCE',
     idempotencyKey: `outbox:${d.id}`,
   });
   await hook('afterDispatch');

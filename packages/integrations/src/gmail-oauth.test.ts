@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setOutboundTransportForTests, type OutboundTransport } from './core/secure-fetch.js';
-import { PROVIDER_CATALOG } from './core/catalog.js';
-import { buildGmailAuthUrl, exchangeGmailOAuthCode, GMAIL_SCOPES, revokeGoogleToken } from './providers/gmail.js';
+import { buildAuthorizationUrl, exchangeOAuthCode, OAUTH_PROVIDERS } from './core/oauth.js';
+import { GMAIL_SCOPES, revokeGoogleToken } from './providers/gmail.js';
 
 const calls: Array<{ url: string; body: string }> = [];
 function respond(status: number, body: unknown): OutboundTransport {
@@ -10,7 +10,13 @@ function respond(status: number, body: unknown): OutboundTransport {
     return { status, statusText: '', headers: new Headers({ 'content-type': 'application/json' }), body: Buffer.from(JSON.stringify(body)) };
   };
 }
+beforeEach(() => {
+  vi.stubEnv('GOOGLE_CLIENT_ID', 'c');
+  vi.stubEnv('GOOGLE_CLIENT_SECRET', 'secret-value');
+});
 afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   setOutboundTransportForTests(null);
   calls.length = 0;
 });
@@ -18,28 +24,28 @@ afterEach(() => {
 const READ_ONLY = ['openid', 'https://www.googleapis.com/auth/userinfo.email', 'https://www.googleapis.com/auth/gmail.readonly'];
 
 describe('S-3 Gmail requests read-only scopes', () => {
-  it('the default and catalog scopes are exactly openid, userinfo.email and gmail.readonly', () => {
+  it('the default and sign-in scopes are exactly openid, userinfo.email and gmail.readonly', () => {
     expect(GMAIL_SCOPES).toEqual(READ_ONLY);
-    expect(PROVIDER_CATALOG.find((p) => p.provider === 'GMAIL')!.oauthScopes).toEqual(READ_ONLY);
+    expect(OAUTH_PROVIDERS.GMAIL.scopes).toEqual(READ_ONLY);
   });
   it('the authorization URL carries no send scope', () => {
-    const url = new URL(buildGmailAuthUrl({ clientId: 'c', redirectUri: 'http://localhost:4000/cb', state: 's', codeChallenge: 'x' }));
+    const url = new URL(buildAuthorizationUrl('GMAIL', { redirectUri: 'http://localhost:4000/cb', state: 's', codeChallenge: 'x' }));
     expect(url.searchParams.get('scope')!.split(' ')).toEqual(READ_ONLY);
-    expect(url.searchParams.get('scope')).not.toContain('gmail.send');
+    expect(url.searchParams.get('scope')).not.toMatch(/gmail\.(send|modify)/);
   });
 });
 
 describe('S-4 Google error text never reaches the error message', () => {
   it('a failed exchange reports only the status and Google\'s short error code', async () => {
-    setOutboundTransportForTests(respond(400, { error: 'invalid_grant', error_description: 'SENSITIVE detail from Google body' }));
-    const err = await exchangeGmailOAuthCode({ clientId: 'c', clientSecret: 'secret-value', redirectUri: 'r', code: 'the-code' }).catch((e: Error) => e);
-    expect((err as Error).message).toBe('Gmail OAuth token exchange failed (400 invalid_grant)');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ error: 'invalid_grant', error_description: 'SENSITIVE detail from Google body' }, { status: 400 }));
+    const err = await exchangeOAuthCode('GMAIL', { redirectUri: 'r', code: 'the-code' }).catch((e: Error) => e);
+    expect((err as Error).message).toBe('Sign-in was not accepted: invalid_grant');
     expect((err as Error).message).not.toMatch(/SENSITIVE|secret-value|the-code/);
   });
-  it('a non-JSON or odd error body becomes unknown_error', async () => {
-    setOutboundTransportForTests(respond(500, { error: { nested: 'object with <html>' } }));
-    const err = await exchangeGmailOAuthCode({ clientId: 'c', clientSecret: 's', redirectUri: 'r', code: 'k' }).catch((e: Error) => e);
-    expect((err as Error).message).toBe('Gmail OAuth token exchange failed (500 unknown_error)');
+  it('a non-JSON or odd error body becomes the HTTP status', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ error: { nested: 'object with <html>' } }, { status: 500 }));
+    const err = await exchangeOAuthCode('GMAIL', { redirectUri: 'r', code: 'k' }).catch((e: Error) => e);
+    expect((err as Error).message).toBe('Sign-in was not accepted: HTTP 500');
   });
 });
 

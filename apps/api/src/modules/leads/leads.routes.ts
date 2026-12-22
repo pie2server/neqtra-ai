@@ -12,6 +12,37 @@ import {
 import { recordActivityEvent } from '../../lib/activity.js';
 import { sanitizeCsvCell } from '../../lib/csv.js';
 import { realtimeBus } from '../../lib/realtime.js';
+import { notifyMembers } from '../notifications/notify.js';
+import { enrichLeadCompany } from './enrichment.service.js';
+
+const leadAssigned = (lead: {
+  id: string;
+  contact: { firstName: string; lastName: string | null; company?: string | null };
+}) => ({
+  title: 'A lead was assigned to you',
+  body: [`${lead.contact.firstName} ${lead.contact.lastName ?? ''}`.trim(), lead.contact.company]
+    .filter(Boolean)
+    .join(', '),
+  linkUrl: `/app/leads/${lead.id}`,
+});
+
+/** Nothing to tell when people give themselves a lead. */
+async function notifyLeadOwner(
+  req: AuthenticatedRequest,
+  workspaceId: string,
+  ownerId: string | null,
+  content: { title: string; body: string; linkUrl: string }
+) {
+  if (!ownerId || ownerId === req.auth!.userId) return;
+  await notifyMembers({
+    organizationId: req.tenant!.organizationId,
+    workspaceId,
+    userIds: [ownerId],
+    exceptUserId: req.auth!.userId,
+    type: 'TEAM',
+    ...content,
+  });
+}
 
 export const leadsRouter = Router();
 
@@ -222,6 +253,8 @@ leadsRouter.post(
         },
       });
 
+      await notifyLeadOwner(req, workspaceId, lead.ownerId, leadAssigned(lead));
+
       if (input.tags?.length) {
         for (const tagName of input.tags) {
           const tag = await prisma.leadTag.upsert({
@@ -280,16 +313,27 @@ leadsRouter.post(
       if (input.ownerId !== undefined) data.ownerId = input.ownerId;
       if (input.status !== undefined) data.status = input.status;
 
-      const result = await prisma.lead.updateMany({
-        where: {
-          id: { in: input.leadIds },
-          organizationId: req.tenant!.organizationId,
-          workspaceId,
-          deletedAt: null,
-        },
-        data,
-      });
+      const where = {
+        id: { in: input.leadIds },
+        organizationId: req.tenant!.organizationId,
+        workspaceId,
+        deletedAt: null,
+      };
+      const assigned = input.ownerId
+        ? await prisma.lead.count({
+            where: { ...where, OR: [{ ownerId: null }, { ownerId: { not: input.ownerId } }] },
+          })
+        : 0;
+      const result = await prisma.lead.updateMany({ where, data });
 
+      if (input.ownerId && assigned) {
+        await notifyLeadOwner(req, workspaceId, input.ownerId, {
+          title:
+            assigned === 1 ? 'A lead was assigned to you' : `${assigned} leads were assigned to you`,
+          body: 'Open your leads to see what is new.',
+          linkUrl: '/app/leads',
+        });
+      }
       res.json({ success: true, data: { updatedCount: result.count } });
     } catch (err) {
       next(err);
@@ -651,7 +695,7 @@ leadsRouter.get(
             include: { author: { select: { id: true, fullName: true, email: true } } },
           },
           followUps: { orderBy: { scheduledFor: 'asc' } },
-          meetings: { orderBy: { startTime: 'desc' } },
+          meetings: { orderBy: { startTime: 'desc' }, omit: { manageToken: true } },
           activityEvents: {
             orderBy: { createdAt: 'desc' },
             take: 50,
@@ -661,6 +705,31 @@ leadsRouter.get(
       });
       if (!lead) throw new NotFoundError('Lead');
       res.json({ success: true, data: lead });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+leadsRouter.post(
+  '/:id/enrich',
+  requirePermission('leads:write'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const workspaceId = await resolveWorkspaceId(req);
+      const input = z
+        .object({
+          websiteUrl: z.string().trim().max(300).optional(),
+        })
+        .parse(req.body ?? {});
+      const brief = await enrichLeadCompany({
+        organizationId: req.tenant!.organizationId,
+        workspaceId,
+        leadId: String(req.params.id),
+        actorId: req.auth!.userId,
+        websiteUrl: input.websiteUrl,
+      });
+      res.json({ success: true, data: brief });
     } catch (err) {
       next(err);
     }
@@ -774,6 +843,9 @@ leadsRouter.patch(
           eventType: 'LEAD_UPDATED',
           title: 'Lead profile updated',
         });
+      }
+      if (updated.ownerId && updated.ownerId !== existing.ownerId) {
+        await notifyLeadOwner(req, existing.workspaceId, updated.ownerId, leadAssigned(updated));
       }
 
       realtimeBus.emit(

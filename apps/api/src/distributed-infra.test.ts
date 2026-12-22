@@ -5,6 +5,7 @@ import request from 'supertest';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { prisma } from '@neqtra/database';
+import { acceptAnyKey } from './test-fetch.js';
 import { enforceProviderRateLimit, setDistributedRateLimiter, signWebhookPayload } from '@neqtra/integrations';
 import { env } from './config/env.js';
 import { createApp } from './app.js';
@@ -179,12 +180,14 @@ describe('Distributed Infrastructure, Multi-Worker BullMQ, Per-Integration Webho
   // PHASE 1 — PER-INTEGRATION WEBHOOK SECURITY
   // ==========================================================================
   it('enforces unique encrypted per-integration secrets, raw-body multi-scheme signatures, rotation, replay block & workspace isolation', async () => {
-    const slackConn = await request(app)
+    const slackConn = await acceptAnyKey(() =>
+      request(app)
       .post('/api/v1/integrations/slack/connect')
       .set('Authorization', `Bearer ${tokenA}`)
       .set('X-Organization-Id', orgA)
       .set('X-Workspace-Id', ws1)
-      .send({ displayName: 'WS1 Slack Alerts', credentials: { botToken: 'xoxb-test-token' } });
+      .send({ displayName: 'WS1 Slack Alerts', credentials: { botToken: 'xoxb-test-token' } })
+    );
     expect(slackConn.status).toBe(201);
     const slackId = slackConn.body.data.id as string;
     const slackSecret1 = slackConn.body.data.webhookSecret as string;
@@ -296,12 +299,14 @@ describe('Distributed Infrastructure, Multi-Worker BullMQ, Per-Integration Webho
     expect(newSecretPost.status).toBe(201);
 
     // HubSpot v3 signature check on second integration
-    const hsConn = await request(app)
+    const hsConn = await acceptAnyKey(() =>
+      request(app)
       .post('/api/v1/integrations/hubspot/connect')
       .set('Authorization', `Bearer ${tokenA}`)
       .set('X-Organization-Id', orgA)
       .set('X-Workspace-Id', ws2)
-      .send({ displayName: 'WS2 HubSpot', credentials: { apiKey: 'hs-pat' } });
+      .send({ displayName: 'WS2 HubSpot', credentials: { apiKey: 'hs-pat' } })
+    );
     const hsId = hsConn.body.data.id as string;
     const hsSecret = hsConn.body.data.webhookSecret as string;
     const hsBody = `{"eventType":"crm.updated","email":"hs-${runId}@acme.io"}`;

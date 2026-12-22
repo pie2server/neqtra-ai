@@ -1,0 +1,84 @@
+# NEQTRA AI — Local Telephony & Voice Stack (Stage 2+)
+# Runs alongside existing PostgreSQL, Redis, API (:4000), and Web (:5173)
+# Usage:
+#   cp .env.telephony.example .env.telephony
+#   docker compose -f docker-compose.telephony.yml --env-file .env.telephony up -d --build
+
+services:
+  asterisk:
+    build:
+      context: ./infra/telephony/asterisk
+      dockerfile: Dockerfile
+    container_name: neqtra-asterisk
+    hostname: neqtra-pbx.local
+    restart: unless-stopped
+    environment:
+      ASTERISK_ARI_USER: ${ASTERISK_ARI_USER:-neqtra_ari}
+      ASTERISK_ARI_PASSWORD: ${ASTERISK_ARI_PASSWORD:-change_me_local_ari_secret}
+      ASTERISK_EXTERNAL_IP: ${ASTERISK_EXTERNAL_IP:-127.0.0.1}
+      SIP_TEST_1001_PASSWORD: ${SIP_TEST_1001_PASSWORD:-neqtra_local_1001}
+      SIP_TEST_1002_PASSWORD: ${SIP_TEST_1002_PASSWORD:-neqtra_local_1002}
+      VOBIZ_TRUNK_HOST: ${VOBIZ_TRUNK_HOST:-disabled.invalid}
+      VOBIZ_TRUNK_USER: ${VOBIZ_TRUNK_USER:-unconfigured}
+      VOBIZ_TRUNK_PASSWORD: ${VOBIZ_TRUNK_PASSWORD:-unconfigured}
+      VOBIZ_CALLER_ID: ${VOBIZ_CALLER_ID:-+10000000000}
+    ports:
+      # Internal ARI HTTP/WS — bound ONLY to localhost (never public internet)
+      - "127.0.0.1:${ASTERISK_ARI_PORT:-8088}:8088"
+      # WebRTC WSS signaling for browser SIP.js softphones
+      - "${ASTERISK_WSS_PORT:-8089}:8089"
+      # SIP signaling (UDP/TCP)
+      - "${ASTERISK_SIP_PORT:-5060}:5060/udp"
+      - "${ASTERISK_SIP_PORT:-5060}:5060/tcp"
+      # Narrow RTP media port range for local Docker Desktop dev (expand in production)
+      - "10000-10099:10000-10099/udp"
+    volumes:
+      - asterisk_recordings:/var/spool/asterisk/recording
+      - asterisk_logs:/var/log/asterisk
+    networks:
+      - neqtra-telephony
+    healthcheck:
+      test: ["CMD-SHELL", "asterisk -rx 'core show version' >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  coturn:
+    image: coturn/coturn:4.6.2
+    container_name: neqtra-coturn
+    restart: unless-stopped
+    command:
+      - -n
+      - --log-file=stdout
+      - --realm=${TURN_REALM:-neqtra.local}
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_STATIC_SECRET:-change_me_local_turn_secret}
+      - --listening-port=3478
+      - --min-port=49152
+      - --max-port=49200
+      - --no-tlsv1
+      - --no-tlsv1_1
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+    ports:
+      - "3478:3478/udp"
+      - "3478:3478/tcp"
+      - "49152-49200:49152-49200/udp"
+    networks:
+      - neqtra-telephony
+    healthcheck:
+      test: ["CMD-SHELL", "turnutils_stunclient 127.0.0.1 >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  asterisk_recordings:
+  asterisk_logs:
+
+networks:
+  neqtra-telephony:
+    driver: bridge

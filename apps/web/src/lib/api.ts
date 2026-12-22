@@ -1,6 +1,6 @@
 import { useAuthStore } from '../store/auth';
 
-const API_BASE = import.meta.env.VITE_API_URL ?? '/api/v1';
+export const API_BASE = import.meta.env.VITE_API_URL ?? '/api/v1';
 
 /** First server-side message for one field of a 400 validation error, if any. */
 export function apiFieldError(err: unknown, field: string): string | undefined {
@@ -73,8 +73,13 @@ async function rawFetch<T>(path: string, options: RequestInit = {}, retry = true
     headers.set('X-Workspace-Id', activeWorkspaceId);
   }
 
-  // credentials: the OAuth connect sets a browser-binding cookie that must also work when the API is cross-origin.
-  const res = await fetch(`${API_BASE}${path}`, { credentials: 'include', ...options, headers });
+  const res = await fetch(`${API_BASE}${path}`, { credentials: 'include', ...options, headers }).catch(() => {
+    throw new ApiClientError(
+      0,
+      'OFFLINE',
+      'Neqtra can’t be reached. Check your connection and try again.'
+    );
+  });
 
   if (res.status === 401 && retry && refreshToken && !path.startsWith('/auth/')) {
     // Another caller may already have refreshed while this request was in flight.
@@ -88,7 +93,8 @@ async function rawFetch<T>(path: string, options: RequestInit = {}, retry = true
     throw new ApiClientError(
       res.status,
       json?.error?.code ?? 'REQUEST_FAILED',
-      json?.error?.message ?? 'Request failed',
+      json?.error?.message ??
+        (res.status >= 500 ? 'Neqtra is not responding. Try again in a moment.' : 'Request failed'),
       json?.error?.details
     );
   }

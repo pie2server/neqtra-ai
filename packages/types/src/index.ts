@@ -1,3 +1,5 @@
+export * from './inbox-search.js';
+
 export enum OrganizationRole {
   ORG_OWNER = 'ORG_OWNER',
   AGENCY_ADMIN = 'AGENCY_ADMIN',
@@ -263,6 +265,9 @@ export interface AuthUserDTO {
   email: string;
   fullName: string;
   avatarUrl: string | null;
+  /** Shown to customers of meetings this person is assigned to. */
+  jobTitle: string | null;
+  phone: string | null;
   isPlatformAdmin: boolean;
   adminPermissions?: string[];
   impersonation?: AuthImpersonationDTO | null;
@@ -286,7 +291,10 @@ export interface DashboardMetricsDTO {
   newLeadsToday: number;
   totalConversations: number;
   unreadConversations: number;
+  /** AI replies that really went out; failed and unsent ones don't count. */
   aiRepliesSent: number;
+  /** Every reply the AI has ever written, sent or not. */
+  repliesDrafted: number;
   repliesAwaitingApproval: number;
   qualifiedLeads: number;
   meetingsBooked: number;
@@ -332,6 +340,7 @@ export interface DashboardMetricsDTO {
   dailyActivity: Array<{ date: string; leads: number; aiReplies: number; meetings: number }>;
   recentConversations: Array<{
     id: string;
+    workspaceId: string;
     contactName: string;
     contactEmail: string | null;
     company: string | null;

@@ -4,9 +4,9 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', '"DM Sans"', 'system-ui', '-apple-system', 'sans-serif'],
-        marketing: ['"DM Sans"', 'Inter', 'system-ui', 'sans-serif'],
-        display: ['"DM Sans"', 'Inter', 'system-ui', 'sans-serif'],
+        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+        marketing: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif'],
+        display: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif'],
         serif: ['Newsreader', 'Georgia', 'serif'],
         editorial: ['Gloock', 'Newsreader', 'Georgia', 'serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
@@ -37,11 +37,11 @@ export default {
           accent: 'hsl(var(--sidebar-accent))',
         },
         // Legacy aliases preserved for backward compatibility
-        canvas: '#FCFCFC',
+        canvas: '#F8F9FB',
         surface: '#FFFFFF',
-        subtle: '#F5F5F5',
-        charcoal: '#141414',
-        brand: '#17823E',
+        subtle: '#F1F3F6',
+        charcoal: '#111827',
+        brand: '#2563EB',
       },
       borderRadius: {
         lg: 'var(--radius)',
@@ -49,8 +49,8 @@ export default {
         sm: 'calc(var(--radius) - 4px)',
       },
       boxShadow: {
-        card: '0 1px 2px rgba(20, 20, 20, 0.04), 0 1px 1px rgba(20, 20, 20, 0.02)',
-        elevated: '0 20px 50px rgba(0, 0, 0, 0.12)',
+        card: '0 1px 2px rgba(17, 24, 39, 0.04), 0 1px 1px rgba(17, 24, 39, 0.02)',
+        elevated: '0 10px 25px -5px rgba(17, 24, 39, 0.08), 0 4px 10px -6px rgba(17, 24, 39, 0.04)',
         glow: '0 0 30px rgba(0, 0, 0, 0.08)',
       },
       keyframes: {

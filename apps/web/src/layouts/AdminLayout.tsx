@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Activity,
-  ArrowLeftRight,
   Building2,
   ChevronLeft,
   ChevronRight,
@@ -18,6 +17,7 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuthStore } from '../store/auth';
+import { useLogout } from '../hooks/useSession';
 import { useAdminContextStore } from '../store/adminContext';
 import {
   ADMIN_MODES,
@@ -37,6 +37,12 @@ import { AdminBreadcrumbs } from '../components/admin/AdminPrimitives';
 import { ImpersonationBanner } from '../components/admin/ImpersonationBanner';
 import { cn } from '../lib/cn';
 import { hasAdminPermission, type AdminPermission } from '@neqtra/types';
+import { type CorbelPalette } from '../components/charts/CorbelCharts';
+import { GlobalThemeControl } from '../components/ui/GlobalThemeControl';
+import {
+  CORBEL_SHELL_THEMES,
+  readStoredCorbelPalette,
+} from '../styles/corbel-shell-theme';
 
 interface OrgQuickOption {
   id: string;
@@ -55,7 +61,8 @@ export function AdminLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const { orgId: routeOrgId } = useParams<{ orgId?: string }>();
-  const { user, refreshToken, clearSession, setOverrideOrg } = useAuthStore();
+  const { user } = useAuthStore();
+  const logout = useLogout();
   const {
     selectedTenantOrgId,
     selectedTenantOrgName,
@@ -66,6 +73,61 @@ export function AdminLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
+  const [palette, setPalette] = useState<CorbelPalette>(readStoredCorbelPalette);
+  const [sidebarTip, setSidebarTip] = useState<{ label: string; top: number; left: number } | null>(
+    null
+  );
+
+  useEffect(() => {
+    const syncPalette = (ev?: Event) => {
+      const custom = ev as CustomEvent<string> | undefined;
+      if (custom?.detail && custom.detail in CORBEL_SHELL_THEMES) {
+        setPalette(custom.detail as CorbelPalette);
+      } else {
+        setPalette(readStoredCorbelPalette());
+      }
+    };
+    window.addEventListener('neqtra-palette-change', syncPalette);
+    window.addEventListener('storage', syncPalette);
+    return () => {
+      window.removeEventListener('neqtra-palette-change', syncPalette);
+      window.removeEventListener('storage', syncPalette);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!collapsed) setSidebarTip(null);
+  }, [collapsed]);
+
+  const showSidebarTip = (target: EventTarget | null) => {
+    if (!collapsed || !(target instanceof HTMLElement)) {
+      setSidebarTip(null);
+      return;
+    }
+    const item = target.closest<HTMLElement>(
+      'a[data-tip], button[data-tip], a[title], button[title], a[aria-label], button[aria-label]'
+    );
+    if (!item) {
+      setSidebarTip(null);
+      return;
+    }
+    const label =
+      item.getAttribute('data-tip') || item.getAttribute('title') || item.getAttribute('aria-label');
+    if (!label) {
+      setSidebarTip(null);
+      return;
+    }
+    if (item.hasAttribute('title')) {
+      item.setAttribute('data-tip', label);
+      item.removeAttribute('title');
+    }
+    const rect = item.getBoundingClientRect();
+    setSidebarTip({ label, top: rect.top + rect.height / 2, left: rect.right + 12 });
+  };
+
+  const hideSidebarTip = () => setSidebarTip(null);
+
+  const sb = CORBEL_SHELL_THEMES[palette];
 
   const activeOrgId = routeOrgId ?? selectedTenantOrgId;
 
@@ -179,28 +241,13 @@ export function AdminLayout() {
     navigate(`/admin/tenant/${nextOrgId}/${section}`);
   };
 
-  const handleLogout = async () => {
-    try {
-      await api.post('/auth/logout', { refreshToken });
-    } catch {
-      // ignore
-    }
-    clearSession();
-    navigate('/login');
-  };
-
-  const handleOpenUserApp = () => {
-    setOverrideOrg(null);
-    navigate('/app');
-  };
-
   const navClass = ({ isActive }: { isActive: boolean }) =>
     cn(
-      'flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12px] leading-tight transition-colors',
+      'group relative flex items-center gap-2.5 text-[12.5px] leading-tight transition-all duration-150 rounded-full',
       isActive
-        ? 'bg-[#141414] text-white font-semibold'
-        : 'text-[#374151] font-medium hover:bg-[#EFEFEF] hover:text-[#141414]',
-      collapsed && 'justify-center px-2'
+        ? 'bg-[var(--sb-active-bg)] text-[var(--sb-active-text)] font-semibold shadow-[0_8px_18px_-10px_rgba(20,32,42,0.55)]'
+        : 'text-[var(--sb-text)] font-medium hover:bg-[var(--sb-hover-bg)]',
+      collapsed ? 'justify-center h-10 w-10 mx-auto px-0' : 'px-3 py-2'
     );
 
   // Prefer the permission-adjusted mode so its links (breadcrumb root) open a page this admin can use.
@@ -209,21 +256,68 @@ export function AdminLayout() {
     ADMIN_MODES.find((m) => m.id === contextMeta.mode) ??
     ADMIN_MODES[0];
 
+  const userInitials = (user?.fullName || user?.email || 'PA')
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
+  const sidebarStyle = {
+    background: sb.bg,
+    '--sb-active-bg': sb.activeBg,
+    '--sb-active-text': sb.activeText,
+    '--sb-active-icon': sb.activeIcon,
+    '--sb-hover-bg': sb.hoverBg,
+    '--sb-accent-soft': sb.accentSoft,
+    '--sb-accent-text': sb.accentText,
+    '--sb-text': sb.text,
+    '--sb-muted': sb.muted,
+    '--sb-divider': sb.divider,
+    '--admin-banner-bg': sb.bannerBg,
+  } as React.CSSProperties;
+
   const renderSidebar = (isMobile = false) => (
-    <div className="flex flex-col h-full bg-[#FAFAFA]">
-      <div className="h-12 border-b border-[#E5E5E5] px-3.5 flex items-center justify-between shrink-0">
-        <Link to={modes[0]?.defaultPath ?? '/admin/overview'} className="flex items-center gap-2.5 min-w-0">
-          <div className="h-7 w-7 rounded-lg bg-[#141414] text-white flex items-center justify-center shrink-0">
-            <Shield className="h-4 w-4 text-[#17823E]" />
-          </div>
+    <div className="flex flex-col h-full backdrop-blur-md relative" style={sidebarStyle}>
+      {/* Brand Lockup */}
+      <div
+        style={{ borderBottomColor: sb.divider }}
+        className={cn(
+          'relative h-14 border-b flex items-center shrink-0',
+          collapsed && !isMobile ? 'justify-center px-2' : 'justify-between px-3.5 gap-2'
+        )}
+      >
+        <Link
+          to={modes[0]?.defaultPath ?? '/admin/overview'}
+          aria-label="Neqtra Control"
+          className={cn(
+            'flex items-center gap-2.5 min-w-0 rounded-lg',
+            collapsed && !isMobile && 'justify-center h-9 w-9'
+          )}
+        >
+          <img
+            src="/icons/icon-green-192.png"
+            alt="Neqtra AI"
+            style={{ filter: sb.logoFilter }}
+            className="h-8 w-8 rounded-lg object-contain shrink-0 transition-[filter] duration-300"
+          />
           {(!collapsed || isMobile) && (
             <div className="min-w-0">
-              <p className="font-display font-bold text-sm text-[#141414] truncate leading-tight">
-                Neqtra <span className="text-[#17823E]">Control</span>
+              <p
+                style={{ color: sb.text }}
+                className="font-display font-bold text-[14px] tracking-tight truncate leading-tight"
+              >
+                Neqtra <span style={{ color: sb.accentText }}>Control</span>
               </p>
-              <p className="text-[10px] text-[#6B7280] uppercase tracking-wider font-semibold truncate">
-                {activeModeMeta.shortLabel} Mode
-              </p>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                <p
+                  style={{ color: sb.muted }}
+                  className="text-[10px] uppercase tracking-wider font-semibold truncate"
+                >
+                  {activeModeMeta.shortLabel} Console
+                </p>
+              </div>
             </div>
           )}
         </Link>
@@ -231,30 +325,45 @@ export function AdminLayout() {
           <button
             type="button"
             onClick={() => setCollapsed((v) => !v)}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="p-1 rounded-md text-[#6B7280] hover:bg-[#EAEAEA] hover:text-[#141414]"
+            className={
+              collapsed
+                ? 'hidden lg:flex absolute -right-3 top-1/2 -translate-y-1/2 z-50 h-6 w-6 items-center justify-center rounded-full bg-white border border-[var(--sb-divider)] shadow-[0_6px_14px_-6px_rgba(20,32,42,0.35)] text-[var(--sb-text)] hover:bg-[var(--sb-active-bg)] hover:text-[var(--sb-active-text)] hover:border-transparent cursor-pointer transition-all'
+                : 'hidden lg:flex h-7 w-7 items-center justify-center rounded-full text-[var(--sb-muted)] hover:bg-[var(--sb-hover-bg)] hover:text-[var(--sb-text)] transition-colors cursor-pointer'
+            }
           >
-            {collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-3.5 w-3.5" />}
+            {collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-4 w-4" />}
           </button>
         )}
       </div>
 
+      {/* Mobile Operating Mode Switcher */}
       {isMobile && (
-        <div className="px-2.5 pt-2.5 pb-1 border-b border-[#E5E5E5] space-y-1">
-          <p className="px-1 text-[10px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
+        <div
+          style={{ borderBottomColor: sb.divider }}
+          className="px-3 pt-3 pb-2.5 border-b space-y-1.5"
+        >
+          <p
+            style={{ color: sb.muted }}
+            className="px-1 text-[10px] font-semibold uppercase tracking-wider"
+          >
             Operating Mode
           </p>
-          <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${modes.length}, minmax(0, 1fr))` }}>
+          <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${modes.length}, minmax(0, 1fr))` }}>
             {modes.map((m) => (
               <button
                 key={m.id}
                 type="button"
                 onClick={() => handleModeSwitch(m.id)}
-                className={cn(
-                  'px-2 py-1.5 rounded-md text-[11px] font-semibold transition-colors text-center',
+                style={
                   contextMeta.mode === m.id
-                    ? 'bg-[#141414] text-white'
-                    : 'bg-white border border-[#E5E5E5] text-[#4B5563]'
+                    ? { backgroundColor: sb.activeBg, color: sb.activeText }
+                    : { color: sb.muted, borderColor: sb.border }
+                }
+                className={cn(
+                  'px-2 py-1.5 rounded-full text-[11px] font-semibold transition-all text-center',
+                  contextMeta.mode === m.id ? 'shadow-sm' : 'bg-white/60 border hover:bg-white'
                 )}
               >
                 {m.shortLabel}
@@ -264,16 +373,38 @@ export function AdminLayout() {
         </div>
       )}
 
-      <nav className="flex-1 px-2.5 py-2.5 space-y-3 overflow-y-auto">
+      {/* Navigation Groups */}
+      <nav className="flex-1 px-2.5 py-3.5 space-y-4 overflow-y-auto admin-sidebar-scroll">
         {activeSidebarGroups.map((group) => (
-          <div key={group.heading} className="space-y-0.5">
+          <div key={group.heading} className="space-y-1">
             {(!collapsed || isMobile) && (
-              <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
+              <p
+                style={{ color: sb.muted }}
+                className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.09em] opacity-75"
+              >
                 {group.heading}
               </p>
             )}
             {group.items.map((item) => {
               const Icon = item.icon;
+              const isPlaceholderTenantLink =
+                contextMeta.mode === 'tenant' && !activeOrgId && !item.end && item.to === '/admin/tenant';
+              if (isPlaceholderTenantLink) {
+                return (
+                  <div
+                    key={`${item.to}-${item.label}`}
+                    title="Select an organization first"
+                    className={cn(
+                      'flex items-center gap-2.5 rounded-full text-[12.5px] leading-tight opacity-45 cursor-not-allowed select-none',
+                      collapsed && !isMobile ? 'justify-center h-10 w-10 mx-auto px-0' : 'px-3 py-2'
+                    )}
+                    style={{ color: sb.muted }}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    {(!collapsed || isMobile) && <span className="truncate">{item.label}</span>}
+                  </div>
+                );
+              }
               return (
                 <NavLink
                   key={`${item.to}-${item.label}`}
@@ -283,8 +414,15 @@ export function AdminLayout() {
                   onClick={() => setMobileOpen(false)}
                   className={navClass}
                 >
-                  <Icon className="h-3.5 w-3.5 shrink-0" />
-                  {(!collapsed || isMobile) && <span className="truncate">{item.label}</span>}
+                  {({ isActive }) => (
+                    <>
+                      <Icon
+                        className="h-4 w-4 shrink-0 transition-colors"
+                        style={{ color: isActive ? sb.activeIcon : sb.muted }}
+                      />
+                      {(!collapsed || isMobile) && <span className="truncate">{item.label}</span>}
+                    </>
+                  )}
                 </NavLink>
               );
             })}
@@ -292,119 +430,211 @@ export function AdminLayout() {
         ))}
       </nav>
 
-      <div className="border-t border-[#E5E5E5] p-2 space-y-1.5 shrink-0">
-        <button
-          type="button"
-          onClick={handleOpenUserApp}
-          title="Switch to User Dashboard"
-          className={cn(
-            'w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-[#E5E5E5] bg-white text-xs font-semibold text-[#141414] hover:bg-[#F3F4F6] transition-colors',
-            collapsed && !isMobile && 'justify-center px-2'
-          )}
-        >
-          <span className="flex items-center gap-2">
-            <ArrowLeftRight className="h-3.5 w-3.5 text-[#17823E]" />
-            {(!collapsed || isMobile) && 'User App'}
-          </span>
-          {(!collapsed || isMobile) && <span className="text-[10px] font-mono text-[#6B7280]">/app</span>}
-        </button>
-
-        <div className="flex items-center justify-between gap-2 px-1.5 py-1">
-          {(!collapsed || isMobile) && (
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-[#141414] truncate">{user?.fullName}</p>
-              <p className="text-[11px] text-[#6B7280] truncate">{user?.email}</p>
+      {/* Super Admin Identity & Sign Out Footer */}
+      <div style={{ borderTopColor: sb.divider }} className="border-t p-2.5 shrink-0">
+        {collapsed && !isMobile ? (
+          <div className="flex flex-col items-center gap-2">
+            <div
+              style={{ backgroundColor: sb.activeBg, color: sb.activeText }}
+              title={user?.fullName || 'Platform Admin'}
+              className="h-9 w-9 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0"
+            >
+              {userInitials}
             </div>
-          )}
-          <button
-            type="button"
-            onClick={handleLogout}
-            title="Sign out"
-            className="p-1.5 rounded-lg text-[#6B7280] hover:bg-rose-50 hover:text-rose-700 transition-colors shrink-0"
+            <button
+              type="button"
+              onClick={() => void logout()}
+              title="Sign out"
+              aria-label="Sign out"
+              className="h-9 w-9 rounded-full flex items-center justify-center text-[var(--sb-muted)] hover:bg-[#FEE2E2]/85 hover:text-[#B91C1C] transition-colors"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        ) : (
+          <div
+            style={{ borderColor: sb.border }}
+            className="flex items-center justify-between gap-2.5 rounded-2xl bg-white/75 border p-2"
           >
-            <LogOut className="h-4 w-4" />
-          </button>
-        </div>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div
+                style={{ backgroundColor: sb.activeBg, color: sb.activeText }}
+                className="h-8 w-8 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0"
+              >
+                {userInitials}
+              </div>
+              <div className="min-w-0">
+                <p style={{ color: sb.text }} className="text-xs font-semibold truncate">
+                  {user?.fullName || 'Platform Admin'}
+                </p>
+                <p style={{ color: sb.muted }} className="text-[10.5px] truncate">
+                  {user?.email}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              title="Sign out"
+              aria-label="Sign out"
+              className="p-1.5 rounded-full text-[var(--sb-muted)] hover:bg-[#FEE2E2]/85 hover:text-[#B91C1C] transition-colors shrink-0"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen flex bg-[#F8F9FB]">
+    <div
+      data-palette={palette}
+      style={{ '--admin-banner-bg': sb.bannerBg } as React.CSSProperties}
+      className="min-h-screen flex admin-shell cb-scope cb-mesh-backdrop"
+    >
       <aside
+        onMouseOver={(e) => showSidebarTip(e.target)}
+        onMouseLeave={hideSidebarTip}
+        onFocus={(e) => showSidebarTip(e.target)}
+        onBlur={hideSidebarTip}
+        onClick={hideSidebarTip}
+        style={{ borderRightColor: sb.border }}
         className={cn(
-          'hidden lg:flex flex-col sticky top-0 h-screen border-r border-[#E5E5E5] bg-[#FAFAFA] shrink-0 transition-all duration-150',
-          collapsed ? 'w-16' : 'w-60'
+          'hidden lg:flex flex-col sticky top-0 h-screen border-r shrink-0 transition-all duration-200 z-40 shadow-[8px_0_32px_-24px_rgba(20,32,42,0.22)]',
+          collapsed ? 'w-[68px]' : 'w-[252px]'
         )}
       >
         {renderSidebar(false)}
       </aside>
 
+      {collapsed &&
+        sidebarTip &&
+        createPortal(
+          <div
+            role="tooltip"
+            style={{
+              top: sidebarTip.top,
+              left: sidebarTip.left,
+              backgroundColor: sb.tooltipBg,
+            }}
+            className="fixed -translate-y-1/2 z-[90] pointer-events-none px-3 py-1.5 rounded-xl text-white text-xs font-semibold whitespace-nowrap shadow-[0_14px_32px_-12px_rgba(16,24,40,0.45)] flex items-center gap-2 animate-fade-in"
+          >
+            <span
+              className="h-1.5 w-1.5 rounded-full shrink-0"
+              style={{ backgroundColor: sb.tooltipDot }}
+              aria-hidden="true"
+            />
+            {sidebarTip.label}
+            <span
+              aria-hidden="true"
+              style={{ backgroundColor: sb.tooltipBg }}
+              className="absolute -left-1 top-1/2 -translate-y-1/2 h-2.5 w-2.5 rotate-45 rounded-[2px]"
+            />
+          </div>,
+          document.body
+        )}
+
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-64 h-full bg-[#FAFAFA] border-r border-[#E5E5E5] relative">
+          <div className="w-[268px] h-full border-r border-black/10 relative shadow-2xl">
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
-              className="absolute top-3 right-3 p-1 text-[#6B7280]"
+              style={{ color: sb.muted }}
+              className="absolute top-3.5 right-3 z-10 p-1.5 rounded-full hover:bg-black/5"
               aria-label="Close admin menu"
             >
               <X className="h-4 w-4" />
             </button>
             {renderSidebar(true)}
           </div>
-          <div className="flex-1 bg-[#141414]/30" onClick={() => setMobileOpen(false)} />
+          <div className="flex-1 bg-slate-950/35 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
         </div>
       )}
 
       <div className="flex-1 flex flex-col min-w-0 max-w-full overflow-x-clip">
         <ImpersonationBanner />
 
-        <header className="bg-white border-b border-[#E5E5E5] sticky top-0 z-30">
+        <header
+          style={{ background: sb.bg, borderBottomColor: sb.border }}
+          className="backdrop-blur-md border-b sticky top-0 z-30"
+        >
           {/* Primary Utility Header */}
-          <div className="h-12 px-4 lg:px-6 flex items-center justify-between gap-3">
+          <div
+            className={cn(
+              'h-14 flex items-center justify-between gap-3 transition-all duration-200',
+              collapsed ? 'px-4 lg:pl-7 lg:pr-7' : 'px-4 lg:px-7'
+            )}
+          >
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
-                className="lg:hidden p-1.5 rounded-md text-[#4B5563] hover:bg-[#F3F4F6]"
+                style={{ borderColor: sb.border, color: sb.text }}
+                className="lg:hidden p-2 rounded-full bg-white/80 hover:bg-white border"
                 aria-label="Open admin menu"
               >
                 <Menu className="h-4 w-4" />
               </button>
-              <AdminBreadcrumbs
-                items={[
-                  { label: activeModeMeta.label, to: activeModeMeta.defaultPath },
-                  ...(contextMeta.mode === 'tenant' && resolvedOrgName && activeOrgId
-                    ? [{ label: resolvedOrgName, to: `/admin/tenant/${activeOrgId}/overview` }]
-                    : []),
-                  { label: contextMeta.pageLabel },
-                ]}
-              />
+              <span style={{ color: sb.text }} className="sm:hidden text-sm font-display font-bold truncate">
+                {contextMeta.pageLabel}
+              </span>
+              <div className="hidden sm:block min-w-0">
+                <AdminBreadcrumbs
+                  items={[
+                    { label: activeModeMeta.label, to: activeModeMeta.defaultPath },
+                    ...(contextMeta.mode === 'tenant' && resolvedOrgName && activeOrgId
+                      ? [{ label: resolvedOrgName, to: `/admin/tenant/${activeOrgId}/overview` }]
+                      : []),
+                    { label: contextMeta.pageLabel },
+                  ]}
+                />
+              </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              <GlobalThemeControl />
+
               <button
                 type="button"
                 onClick={() => setCmdOpen(true)}
-                className="hidden sm:inline-flex items-center gap-2 h-8 px-2.5 rounded-lg border border-[#E5E5E5] bg-[#FAFAFA] text-xs text-[#6B7280] hover:text-[#141414] hover:border-[#D4D4D4]"
+                style={{ borderColor: sb.border, color: sb.muted }}
+                className="hidden sm:inline-flex items-center gap-2 h-8 px-3.5 rounded-full border bg-white/75 hover:bg-white text-xs shadow-[0_2px_8px_-4px_rgba(20,32,42,0.14)] transition-colors"
               >
                 <Search className="h-3.5 w-3.5" />
-                <span>Quick jump</span>
-                <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white border border-[#E5E5E5] rounded">
+                <span>Quick jump...</span>
+                <kbd
+                  style={{ borderColor: sb.divider, color: sb.muted }}
+                  className="px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-white border rounded-md"
+                >
                   ⌘K
                 </kbd>
               </button>
 
               {healthQuery.data ? (
-                <Link to="/admin/system-health" title="Inspect system health">
-                  <Badge variant={healthQuery.data.redis?.connected === false ? 'warning' : 'success'}>
-                    <Activity className="h-3 w-3" />
-                    <span className="hidden sm:inline">
-                      DB {healthQuery.data.database.latencyMs}ms ·{' '}
-                    </span>
-                    {healthQuery.data.redis?.connected ? 'Redis OK' : 'Redis Offline'}
-                  </Badge>
+                <Link
+                  to="/admin/system-health"
+                  title="Inspect system health"
+                  className={cn(
+                    'inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full border text-[11px] font-semibold transition-colors shadow-[0_2px_8px_-4px_rgba(20,32,42,0.14)]',
+                    healthQuery.data.redis?.connected === false
+                      ? 'border-amber-200/90 bg-amber-50/90 text-amber-800 hover:bg-amber-50'
+                      : 'border-emerald-200/90 bg-emerald-50/90 text-emerald-800 hover:bg-emerald-50'
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'h-2 w-2 rounded-full',
+                      healthQuery.data.redis?.connected === false
+                        ? 'bg-amber-500 animate-pulse'
+                        : 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.65)]'
+                    )}
+                  />
+                  <span className="hidden sm:inline tabular-nums">
+                    DB {healthQuery.data.database.latencyMs}ms ·{' '}
+                  </span>
+                  <span>{healthQuery.data.redis?.connected ? 'Systems Live' : 'Redis Offline'}</span>
                 </Link>
               ) : (
                 <Badge variant="neutral">Telemetry...</Badge>
@@ -413,11 +643,18 @@ export function AdminLayout() {
           </div>
 
           {/* Operating-Mode & Scope Context Strip */}
-          <div className="px-4 lg:px-6 py-1.5 border-t border-[#F0F0F0] bg-[#FAFAFA] flex flex-wrap items-center justify-between gap-2">
+          <div
+            style={{ borderTopColor: sb.divider }}
+            className={cn(
+              'py-2 border-t flex flex-wrap items-center justify-between gap-2.5',
+              collapsed ? 'px-4 lg:pl-7 lg:pr-7' : 'px-4 lg:px-7'
+            )}
+          >
             <div
               role="tablist"
               aria-label="Control Center Operating Mode"
-              className="inline-flex items-center p-0.5 rounded-lg border border-[#E5E5E5] bg-white max-w-full overflow-x-auto"
+              style={{ backgroundColor: 'rgba(20,32,42,0.06)' }}
+              className="grid w-full sm:w-auto sm:inline-flex items-center p-1 rounded-full max-w-full gap-0.5"
             >
               {modes.map((m) => {
                 const Icon = MODE_ICONS[m.id];
@@ -429,14 +666,20 @@ export function AdminLayout() {
                     role="tab"
                     aria-selected={active}
                     onClick={() => handleModeSwitch(m.id)}
-                    className={cn(
-                      'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] whitespace-nowrap transition-colors',
+                    style={
                       active
-                        ? 'bg-[#141414] text-white font-semibold'
-                        : 'text-[#4B5563] font-medium hover:text-[#141414] hover:bg-[#F3F4F6]'
+                        ? { backgroundColor: sb.activeBg, color: sb.activeText }
+                        : { color: sb.muted }
+                    }
+                    className={cn(
+                      'inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 sm:py-1 rounded-full text-[11.5px] whitespace-nowrap transition-all',
+                      active ? 'font-semibold shadow-sm' : 'font-medium hover:bg-white/65'
                     )}
                   >
-                    <Icon className="h-3 w-3 shrink-0" />
+                    <Icon
+                      className="h-3.5 w-3.5 shrink-0"
+                      style={{ color: active ? sb.activeIcon : sb.muted }}
+                    />
                     <span className="sm:hidden">{m.shortLabel}</span>
                     <span className="hidden sm:inline">{m.label}</span>
                   </button>
@@ -447,14 +690,18 @@ export function AdminLayout() {
             <div className="flex items-center gap-2 min-w-0">
               {contextMeta.mode === 'tenant' ? (
                 <div className="inline-flex items-center gap-2 max-w-full">
-                  <span className="text-[11px] font-medium text-[#6B7280] hidden md:inline">
-                    Tenant Scope:
+                  <span
+                    style={{ color: sb.muted }}
+                    className="text-[11px] font-semibold uppercase tracking-wider hidden md:inline"
+                  >
+                    Tenant Scope
                   </span>
                   <select
                     aria-label="Active Tenant Organization"
                     value={activeOrgId ?? ''}
                     onChange={(e) => handleOrgSelectChange(e.target.value)}
-                    className="h-7 max-w-[220px] px-2 rounded-md border border-[#E5E5E5] bg-white text-[11px] font-medium text-[#141414]"
+                    style={{ borderColor: sb.border, color: sb.text }}
+                    className="h-8 max-w-[240px] px-3 rounded-full border bg-white/85 text-xs font-medium shadow-[0_2px_8px_-4px_rgba(20,32,42,0.14)]"
                   >
                     <option value="">All Organizations Directory</option>
                     {(orgOptionsQuery.data ?? []).map((o) => (
@@ -465,8 +712,11 @@ export function AdminLayout() {
                   </select>
                 </div>
               ) : (
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#E5E5E5] bg-white text-[11px] font-medium text-[#374151]">
-                  <Globe className="h-3 w-3 text-[#17823E]" />
+                <div
+                  style={{ backgroundColor: sb.accentSoft, color: sb.accentText }}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold"
+                >
+                  <Globe className="h-3.5 w-3.5" />
                   <span>
                     {contextMeta.mode === 'studio'
                       ? 'Experience Governance Scope'
@@ -478,7 +728,7 @@ export function AdminLayout() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto min-w-0">
+        <main className="flex-1 p-4 sm:p-5 lg:p-7 max-w-[1460px] w-full mx-auto min-w-0">
           <Outlet />
         </main>
       </div>
@@ -486,19 +736,22 @@ export function AdminLayout() {
       <Modal
         open={cmdOpen}
         onClose={() => setCmdOpen(false)}
-        title="Command Palette — Control Center"
+        title="Command Palette — Neqtra Control"
         maxWidthClass="max-w-lg"
       >
         <div className="space-y-3">
-          <input
-            autoFocus
-            type="text"
-            value={cmdQuery}
-            onChange={(e) => setCmdQuery(e.target.value)}
-            placeholder="Search Platform, Experience Studio, or Tenant Control..."
-            className="w-full h-9 px-3 rounded-lg border border-[#E5E5E5] text-xs focus:outline-none focus:ring-2 focus:ring-[#17823E]/25"
-          />
-          <div className="max-h-80 overflow-y-auto divide-y divide-[#F5F5F5]">
+          <div className="relative">
+            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              autoFocus
+              type="text"
+              value={cmdQuery}
+              onChange={(e) => setCmdQuery(e.target.value)}
+              placeholder="Jump to Platform, Experience Studio, or Tenant Control..."
+              className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 bg-slate-50/70 text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+            />
+          </div>
+          <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-100">
             {filteredNav.map((item) => {
               const Icon = item.icon;
               const modeShort = ADMIN_MODES.find((m) => m.id === item.mode)?.shortLabel ?? item.mode;
@@ -511,16 +764,18 @@ export function AdminLayout() {
                     setCmdOpen(false);
                     setCmdQuery('');
                   }}
-                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 text-xs text-[#141414] hover:bg-[#F5F5F5] rounded-md"
+                  className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-xs text-slate-900 hover:bg-emerald-50/60 transition-colors"
                 >
-                  <span className="flex items-center gap-2 font-medium min-w-0">
-                    <Icon className="h-3.5 w-3.5 text-[#6B7280] shrink-0" />
+                  <span className="flex items-center gap-2.5 font-medium min-w-0">
+                    <span className="h-7 w-7 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                      <Icon className="h-3.5 w-3.5" />
+                    </span>
                     <span className="truncate">{item.label}</span>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#F3F4F6] text-[#4B5563] uppercase">
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 font-semibold uppercase">
                       {modeShort}
                     </span>
                   </span>
-                  <span className="text-[11px] font-mono text-[#9CA3AF] truncate max-w-[160px]">
+                  <span className="text-[11px] font-mono text-slate-400 truncate max-w-[160px]">
                     {item.to}
                   </span>
                 </button>

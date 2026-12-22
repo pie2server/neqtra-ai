@@ -44,7 +44,7 @@ export function AdminAgentsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-display font-bold text-[#141414]">AI Agents Operations</h1>
+        <h1 className="text-xl font-display font-bold text-[#111827]">AI Agents Operations</h1>
         <p className="text-xs text-[#6B7280] mt-0.5">
           Monitor configured AI agent types, autonomy modes, execution volumes, and failed agent runs across workspaces.
         </p>
@@ -54,7 +54,7 @@ export function AdminAgentsPage() {
         <select
           value={status}
           onChange={(e) => setStatus(e.target.value)}
-          className="h-9 px-3 rounded-lg border border-[#E5E5E5] bg-white text-xs"
+          className="h-9 px-3 rounded-lg border border-[#E5E7EB] bg-white text-xs"
         >
           <option value="ALL">All Agent Statuses</option>
           {['ACTIVE', 'PAUSED', 'TESTING', 'DRAFT', 'ARCHIVED'].map((s) => (
@@ -79,7 +79,7 @@ export function AdminAgentsPage() {
             header: 'Agent',
             render: (a) => (
               <div>
-                <p className="font-semibold text-[#141414]">{a.name}</p>
+                <p className="font-semibold text-[#111827]">{a.name}</p>
                 <p className="text-[11px] font-mono text-[#6B7280]">{a.agentType}</p>
               </div>
             ),
@@ -110,7 +110,7 @@ export function AdminAgentsPage() {
 
       {query.data && query.data.failedExecutions.length > 0 && (
         <Card className="p-4">
-          <h3 className="text-sm font-semibold text-[#141414] mb-2">Recent Failed Agent Executions</h3>
+          <h3 className="text-sm font-semibold text-[#111827] mb-2">Recent Failed Agent Executions</h3>
           <div className="divide-y divide-[#F0F0F0] text-xs">
             {query.data.failedExecutions.map((f) => (
               <div key={f.id} className="py-2 flex items-center justify-between gap-2">
@@ -195,7 +195,7 @@ export function AdminWorkflowsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-display font-bold text-[#141414]">Workflows, Sequences &amp; Queues</h1>
+        <h1 className="text-xl font-display font-bold text-[#111827]">Workflows, Sequences &amp; Queues</h1>
         <p className="text-xs text-[#6B7280] mt-0.5">
           Inspect live BullMQ queue depth, DLQ failed jobs, checkpointed executions, and trigger safe retries.
         </p>
@@ -399,7 +399,7 @@ export function AdminIntegrationsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-display font-bold text-[#141414]">Integration Health Registry</h1>
+        <h1 className="text-xl font-display font-bold text-[#111827]">Integration Health Registry</h1>
         <p className="text-xs text-[#6B7280] mt-0.5">
           Monitor connected provider status, OAuth expiry metadata, webhook verification failures, and disable compromised connections. Credentials remain encrypted at rest.
         </p>
@@ -409,7 +409,7 @@ export function AdminIntegrationsPage() {
         <select
           value={status}
           onChange={(e) => setStatus(e.target.value)}
-          className="h-9 px-3 rounded-lg border border-[#E5E5E5] bg-white text-xs"
+          className="h-9 px-3 rounded-lg border border-[#E5E7EB] bg-white text-xs"
         >
           <option value="ALL">All Connection States</option>
           {['CONNECTED', 'AWAITING_CREDENTIALS', 'ERROR', 'EXPIRED', 'REQUIRES_REAUTH', 'DISABLED'].map((s) => (
@@ -434,7 +434,7 @@ export function AdminIntegrationsPage() {
             header: 'Provider',
             render: (i) => (
               <div>
-                <p className="font-semibold text-[#141414]">{i.displayName}</p>
+                <p className="font-semibold text-[#111827]">{i.displayName}</p>
                 <p className="text-[11px] font-mono text-[#6B7280]">
                   {i.provider} {i.accountEmail ? `· ${i.accountEmail}` : ''}
                 </p>
@@ -482,7 +482,7 @@ export function AdminIntegrationsPage() {
 
       {query.data && query.data.webhookFailures.length > 0 && (
         <Card className="p-4">
-          <h3 className="text-sm font-semibold text-[#141414] mb-2">Recent Inbound Webhook Security Failures</h3>
+          <h3 className="text-sm font-semibold text-[#111827] mb-2">Recent Inbound Webhook Security Failures</h3>
           <div className="divide-y divide-[#F0F0F0] text-xs">
             {query.data.webhookFailures.map((w) => (
               <div key={w.id} className="py-2 flex items-center justify-between gap-2">
@@ -541,7 +541,7 @@ export function AdminInboxMonitorPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-display font-bold text-[#141414]">Inbox &amp; Delivery Monitor</h1>
+          <h1 className="text-xl font-display font-bold text-[#111827]">Inbox &amp; Delivery Monitor</h1>
           <p className="text-xs text-[#6B7280] mt-0.5">
             Privacy-safe operational telemetry for message delivery failures, bounces, and approval backlog. Private message text is never exposed here.
           </p>

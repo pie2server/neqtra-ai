@@ -116,6 +116,28 @@ export const openApiSpec = {
       get: { summary: 'List Unified Inbox conversations with semantic views and filters', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Conversations list' } } },
       post: { summary: 'Create a conversation with optional initial message', security: [{ bearerAuth: [] }], responses: { '201': { description: 'Conversation created' } } },
     },
+    '/conversations/folders': {
+      get: { summary: 'Inbox folder badge counts and labels in use', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Folder counts and labels' } } },
+    },
+    '/conversations/auto-reply': {
+      get: { summary: 'Auto-reply mode and setup status', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Auto-reply status' } } },
+      put: { summary: 'Set auto-reply to OFF, DRAFT or SEND', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Auto-reply status' } } },
+    },
+    '/conversations/bulk': {
+      post: { summary: 'Move conversations to Trash or restore them', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Number updated' } } },
+    },
+    '/conversations/delete-forever': {
+      post: { summary: 'Permanently delete conversations in Trash or Spam', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Number deleted' } } },
+    },
+    '/conversations/folder-rules': {
+      get: { summary: 'List sender and domain folder rules', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Folder rules' } } },
+    },
+    '/conversations/folder-rules/{ruleId}': {
+      delete: { summary: 'Delete a folder rule', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Rule deleted' } } },
+    },
+    '/conversations/{id}/move': {
+      post: { summary: 'Move a conversation to a folder, optionally always for its sender or domain', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Conversation moved' } } },
+    },
     '/conversations/{id}/messages': {
       post: { summary: 'Send outbound message via configured adapter or ingest inbound message', security: [{ bearerAuth: [] }], responses: { '201': { description: 'Message recorded/sent' } } },
     },
@@ -208,6 +230,14 @@ export const openApiSpec = {
     '/meetings': {
       get: { summary: 'List workspace meetings', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Meetings' } } },
       post: { summary: 'Schedule meeting with double-booking prevention and idempotency', security: [{ bearerAuth: [] }], responses: { '201': { description: 'Meeting created' } } },
+    },
+    '/meetings/settings': {
+      get: { summary: 'Booking page settings', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Settings' } } },
+      patch: { summary: 'Update booking page settings', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Settings' } } },
+    },
+    '/public/booking/{slug}': {
+      get: { summary: 'Public booking page details', responses: { '200': { description: 'Booking page' } } },
+      post: { summary: 'Book a time as a guest', responses: { '201': { description: 'Booked' }, '409': { description: 'Time no longer free' } } },
     },
     '/meetings/availability': {
       get: { summary: 'Retrieve non-overlapping availability slots for a date', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Availability slots' } } },

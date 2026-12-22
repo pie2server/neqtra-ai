@@ -60,35 +60,51 @@ export function StudioWorkspaceFrame({
 }) {
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[#E5E5E5] rounded-xl px-4 py-3">
+      <div
+        data-corbel-hero=""
+        className="flex flex-wrap items-center justify-between gap-3 text-white border border-white/15 rounded-[22px] px-5 py-4 shadow-[0_18px_36px_-22px_rgba(15,35,50,0.45)]"
+        style={{
+          background:
+            'var(--admin-banner-bg, linear-gradient(135deg, #1f4d6a 0%, #16374d 68%, #1d4a44 100%))',
+        }}
+      >
         <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-lg font-display font-bold text-[#141414]">{title}</h1>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-lg font-display font-bold text-white tracking-tight">{title}</h1>
             {scopeBadge}
-            {statusText && <span className="text-[11px] font-mono text-[#6B7280]">{statusText}</span>}
+            {statusText && (
+              <span className="text-[11px] font-mono text-white/90 bg-white/12 border border-white/20 px-2.5 py-0.5 rounded-full">
+                {statusText}
+              </span>
+            )}
           </div>
-          <p className="text-xs text-[#6B7280] mt-0.5">{subtitle}</p>
+          <p className="text-xs text-white/75 mt-1">{subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 max-w-full">
           <Link
             to={releasesPath}
-            className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-[#E5E5E5] bg-[#FAFAFA] text-xs font-medium text-[#374151] hover:text-[#141414] hover:bg-[#F3F4F6]"
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-white/20 bg-white/10 text-xs font-medium text-white hover:bg-white/20 transition-colors"
           >
             <History className="h-3.5 w-3.5" /> History &amp; Rollback
           </Link>
           {onValidate && (
-            <Button size="sm" variant="secondary" loading={validating} onClick={onValidate}>
+            <Button size="sm" variant="secondary" loading={validating} onClick={onValidate} className="rounded-full">
               <ShieldCheck className="h-3.5 w-3.5" /> Validate
             </Button>
           )}
           {onSaveDraft && (
-            <Button size="sm" variant="secondary" loading={saving} onClick={onSaveDraft}>
+            <Button size="sm" variant="secondary" loading={saving} onClick={onSaveDraft} className="rounded-full">
               <Save className="h-3.5 w-3.5" /> Save Draft
             </Button>
           )}
           {onPublish && (
-            <Button size="sm" loading={publishing} onClick={onPublish}>
+            <Button
+              size="sm"
+              loading={publishing}
+              onClick={onPublish}
+              className="bg-white hover:bg-white/90 text-[#14202a] font-semibold border-0 rounded-full px-4"
+            >
               <Rocket className="h-3.5 w-3.5" /> Publish Live
             </Button>
           )}
@@ -170,10 +186,10 @@ export function ViewportPreviewFrame({
     viewport === 'mobile' ? 'max-w-[390px]' : viewport === 'tablet' ? 'max-w-[768px]' : 'w-full';
 
   return (
-    <Card className="overflow-hidden border-[#E5E5E5]">
-      <div className="h-10 bg-[#FAFAFA] border-b border-[#E5E5E5] px-3 flex items-center justify-between gap-2">
+    <Card className="overflow-hidden border-[#E5E7EB]">
+      <div className="h-10 bg-[#FAFAFA] border-b border-[#E5E7EB] px-3 flex items-center justify-between gap-2">
         <span className="text-[11px] font-semibold text-[#4B5563] inline-flex items-center gap-1.5">
-          <CheckCircle2 className="h-3.5 w-3.5 text-[#17823E]" />
+          <CheckCircle2 className="h-3.5 w-3.5 text-[#059669]" />
           {title}
         </span>
         <div className="flex items-center gap-1">
@@ -189,8 +205,10 @@ export function ViewportPreviewFrame({
                 type="button"
                 title={btn.label}
                 onClick={() => onViewportChange(btn.id)}
-                className={`p-1.5 rounded-md text-xs ${
-                  viewport === btn.id ? 'bg-[#141414] text-white' : 'text-[#6B7280] hover:bg-[#EAEAEA]'
+                className={`p-1.5 rounded-full text-xs transition-colors ${
+                  viewport === btn.id
+                    ? 'bg-[var(--cb-pill,#14202a)] text-[var(--cb-on-pill,#f3f7f8)]'
+                    : 'text-[var(--cb-muted,#4c5a65)] hover:bg-[var(--cb-well,rgba(20,32,42,0.06))]'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -201,7 +219,7 @@ export function ViewportPreviewFrame({
       </div>
 
       <div className="bg-[#F3F4F6] p-3 overflow-x-auto max-h-[680px] overflow-y-auto">
-        <div className={`${widthClass} mx-auto bg-white border border-[#E5E5E5] rounded-lg overflow-hidden shadow-sm transition-all`}>
+        <div className={`${widthClass} mx-auto bg-white border border-[#E5E7EB] rounded-lg overflow-hidden shadow-sm transition-all`}>
           {children}
         </div>
       </div>
@@ -250,13 +268,13 @@ export function PublishReleaseModal({
       }
     >
       <div className="space-y-2">
-        <label className="text-xs font-medium text-[#141414]">Release Notes (optional, audited)</label>
+        <label className="text-xs font-medium text-[#111827]">Release Notes (optional, audited)</label>
         <textarea
           rows={3}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           placeholder="e.g. Updated homepage hero CTA and annual pricing copy"
-          className="w-full p-2.5 rounded-lg border border-[#E5E5E5] text-xs"
+          className="w-full p-2.5 rounded-lg border border-[#E5E7EB] text-xs"
         />
       </div>
     </Modal>

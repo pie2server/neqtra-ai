@@ -11,6 +11,14 @@ export type IntegrationCategory =
 
 export type AuthMethod = 'oauth2' | 'api_key' | 'webhook_secret' | 'smtp';
 
+/** One box in the "paste your key" form. */
+export interface CredentialField {
+  key: string;
+  label: string;
+  placeholder?: string;
+  secret?: boolean;
+}
+
 export interface ProviderCapabilityMeta {
   provider: string;
   name: string;
@@ -18,7 +26,10 @@ export interface ProviderCapabilityMeta {
   description: string;
   authMethod: AuthMethod;
   requiredEnvVars: string[];
-  oauthScopes?: string[];
+  /** Present when the provider can also be connected by pasting a key. */
+  credentialFields?: CredentialField[];
+  /** Page where the user creates that key. */
+  keyUrl?: string;
   capabilities: {
     syncMessages?: boolean;
     sendMessages?: boolean;
@@ -53,6 +64,39 @@ export interface NormalizedEmailMessage {
   bodyHtml?: string;
   receivedAt: string;
   labels?: string[];
+  /** Where the provider filed it. 'other' covers folders with no Neqtra equivalent. */
+  providerFolder?: 'spam' | 'trash' | 'promotions' | 'other';
+  isOutbound?: boolean;
+  isDraft?: boolean;
+  isUnread?: boolean;
+  isArchived?: boolean;
+  /** Mailing-list headers present (List-Unsubscribe, List-Id, Precedence: bulk). */
+  isBulk?: boolean;
+  /** Sent by a machine (auto-responder, bounce, notification), so it must never be auto-answered. */
+  isAutomated?: boolean;
+  /** Receiving server reported a DMARC failure. */
+  authFailed?: boolean;
+}
+
+type HeaderLookup = (name: string) => string;
+
+export function readMailHeaders(
+  hdr: HeaderLookup
+): Pick<NormalizedEmailMessage, 'isBulk' | 'isAutomated' | 'authFailed'> {
+  return {
+    isBulk:
+      Boolean(hdr('List-Unsubscribe') || hdr('List-Id')) || /bulk|list/i.test(hdr('Precedence')),
+    isAutomated:
+      /^\s*auto-/i.test(hdr('Auto-Submitted')) ||
+      /auto_reply|bulk|junk|list/i.test(hdr('Precedence')) ||
+      Boolean(hdr('X-Autoreply') || hdr('X-Autorespond') || hdr('X-Failed-Recipients')),
+    authFailed: /\bdmarc=fail\b/i.test(hdr('Authentication-Results')),
+  };
+}
+
+/** "Jane Doe <jane@x.com>, bob@y.com" → "jane@x.com" */
+export function firstAddress(header: string): string {
+  return (/[^\s<>",;]+@[^\s<>",;]+/.exec(header)?.[0] ?? '').toLowerCase();
 }
 
 export interface SendEmailInput {
@@ -66,6 +110,10 @@ export interface SendEmailInput {
   bodyText: string;
   bodyHtml?: string;
   threadId?: string;
+  /** Outlook: provider id of the message being answered. */
+  replyToMessageId?: string;
+  /** Marks the email as machine-written so other auto-responders don't answer it. */
+  automated?: boolean;
   inReplyTo?: string;
   references?: string;
   campaignId?: string;

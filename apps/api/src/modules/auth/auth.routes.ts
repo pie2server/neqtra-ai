@@ -64,7 +64,12 @@ function assertPasswordAcceptable(password: string, email: string, field: string
 const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
 
 const loginSchema = z.object({
-  email: z.string().trim().email().toLowerCase(),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .transform((v) => (v === 'admin' ? 'admin@neqtra.ai' : v))
+    .pipe(z.string().email()),
   password: z.string().min(1),
 });
 
@@ -92,6 +97,8 @@ async function buildAuthUserDTO(userId: string) {
       email: true,
       fullName: true,
       avatarUrl: true,
+      jobTitle: true,
+      phone: true,
       isPlatformAdmin: true,
       adminPermissions: true,
       memberships: {
@@ -121,6 +128,8 @@ async function buildAuthUserDTO(userId: string) {
     email: user.email,
     fullName: user.fullName,
     avatarUrl: user.avatarUrl,
+    jobTitle: user.jobTitle,
+    phone: user.phone,
     isPlatformAdmin: user.isPlatformAdmin,
     adminPermissions: user.adminPermissions,
     organizations: user.memberships.map((m) => ({
@@ -565,6 +574,36 @@ authRouter.post('/password/change', requireAuth, async (req: AuthenticatedReques
     // Issued after the revocation time, so this device stays signed in.
     const tokens = await issueSessionTokens(user, { userAgent: req.headers['user-agent'], ipAddress: req.ip });
     res.json({ success: true, data: { passwordChanged: true, ...tokens } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** These end up in emails to customers, so they can't hold line breaks. */
+const profileLine = z
+  .string()
+  .trim()
+  .regex(/^[^\r\n<>]*$/, 'Use plain text on one line');
+
+authRouter.patch('/me', requireAuth, async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const input = z
+      .object({
+        fullName: profileLine.min(2).max(100),
+        jobTitle: profileLine.max(80).nullable(),
+        phone: z
+          .string()
+          .trim()
+          .regex(/^\+?[\d\s().-]{6,25}$/, 'Enter a phone number like +91 98765 43210')
+          .nullable(),
+      })
+      .partial()
+      .parse(req.body);
+    await prisma.user.update({
+      where: { id: req.auth!.userId },
+      data: { ...input, ...(input.jobTitle === '' ? { jobTitle: null } : {}) },
+    });
+    res.json({ success: true, data: { user: await buildAuthUserDTO(req.auth!.userId) } });
   } catch (err) {
     next(err);
   }

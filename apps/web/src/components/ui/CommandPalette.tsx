@@ -13,6 +13,7 @@ import {
   BarChart3,
   Plug,
   Settings,
+  Smartphone,
   CreditCard,
   KeyRound,
 } from 'lucide-react';
@@ -25,10 +26,11 @@ const COMMANDS = [
   { label: 'AI Agents', path: '/app/agents', icon: Bot, group: 'Automation' },
   { label: 'Workflows & Follow-ups', path: '/app/automations', icon: Workflow, group: 'Automation' },
   { label: 'Knowledge Base', path: '/app/knowledge', icon: BookOpen, group: 'Automation' },
-  { label: 'Meetings & Calendar', path: '/app/meetings', icon: Calendar, group: 'Sales' },
+  { label: 'Bookings', path: '/app/meetings', icon: Calendar, group: 'Sales' },
   { label: 'Analytics & Reports', path: '/app/analytics', icon: BarChart3, group: 'Sales' },
   { label: 'Integrations', path: '/app/integrations', icon: Plug, group: 'Settings' },
   { label: 'Billing & Subscription', path: '/app/billing', icon: CreditCard, group: 'Settings' },
+  { label: 'Phone App & Notifications', path: '/app/phone', icon: Smartphone, group: 'Settings' },
   { label: 'API Keys', path: '/app/api-keys', icon: KeyRound, group: 'Settings' },
   { label: 'Organization & Workspace Settings', path: '/app/settings', icon: Settings, group: 'Settings' },
 ];

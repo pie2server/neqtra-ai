@@ -68,7 +68,7 @@ export function AdminWorkspacesPage() {
       header: 'Workspace',
       render: (w) => (
         <div>
-          <p className="font-semibold text-[#141414]">{w.name}</p>
+          <p className="font-semibold text-[#111827]">{w.name}</p>
           <p className="text-[11px] font-mono text-[#6B7280]">{w.slug}</p>
         </div>
       ),
@@ -78,7 +78,7 @@ export function AdminWorkspacesPage() {
       header: 'Parent Organization',
       render: (w) => (
         <div>
-          <p className="font-medium text-[#141414]">{w.organization.name}</p>
+          <p className="font-medium text-[#111827]">{w.organization.name}</p>
           <p className="text-[11px] text-[#6B7280]">
             {w.organization.members?.[0]?.user.email ?? '—'}
           </p>
@@ -120,7 +120,7 @@ export function AdminWorkspacesPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-display font-bold text-[#141414]">Workspace Administration</h1>
+        <h1 className="text-xl font-display font-bold text-[#111827]">Workspace Administration</h1>
         <p className="text-xs text-[#6B7280] mt-0.5">
           Inspect multi-tenant workspaces, IANA timezones, resource utilization, and parent organization health.
         </p>
@@ -186,7 +186,7 @@ export function AdminWorkspacesPage() {
             </Card>
 
             <Card className="p-4 space-y-3">
-              <h4 className="text-xs font-semibold text-[#141414]">Edit Workspace Metadata</h4>
+              <h4 className="text-xs font-semibold text-[#111827]">Edit Workspace Metadata</h4>
               <Input
                 label="Workspace Name"
                 value={editName}

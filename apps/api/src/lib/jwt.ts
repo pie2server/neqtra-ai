@@ -59,3 +59,19 @@ export function verifyRefreshToken(token: string): RefreshTokenPayload {
   }
   return decoded;
 }
+
+/** Lets one device approve one AI reply from its notification, without being signed in there. */
+export interface ApproveTokenPayload {
+  approvalId: string;
+  deviceId: string;
+}
+
+export function signApproveToken(payload: ApproveTokenPayload): string {
+  return jwt.sign({ ...payload, type: 'approve' }, env.JWT_SECRET, { expiresIn: '24h' });
+}
+
+export function verifyApproveToken(token: string): ApproveTokenPayload {
+  const decoded = jwt.verify(token, env.JWT_SECRET) as ApproveTokenPayload & { type: string };
+  if (decoded.type !== 'approve') throw new Error('Invalid token type');
+  return decoded;
+}

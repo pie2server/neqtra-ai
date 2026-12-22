@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma, type Prisma } from '@neqtra/database';
 import { AppError, NotFoundError, sha256 } from '@neqtra/shared';
 import { requireAdminPermission, type AuthenticatedRequest } from '../../middleware/auth.js';
+import { env } from '../../config/env.js';
 import { signAccessToken } from '../../lib/jwt.js';
 
 export const adminGovernanceRouter = Router();
@@ -248,6 +249,13 @@ adminGovernanceRouter.post(
   requireAdminPermission('admin:impersonate'),
   async (req: AuthenticatedRequest, res, next) => {
     try {
+      if (!env.ADMIN_IMPERSONATION_ENABLED) {
+        throw new AppError(
+          403,
+          'IMPERSONATION_DISABLED',
+          'Opening the app as a customer is switched off on this server.'
+        );
+      }
       const input = z
         .object({
           organizationId: z.string().uuid(),

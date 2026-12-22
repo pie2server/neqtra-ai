@@ -18,16 +18,16 @@ export function AdminBreadcrumbs({
   items: Array<{ label: string; to?: string }>;
 }) {
   return (
-    <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#6B7280] whitespace-nowrap overflow-hidden">
+    <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[var(--cb-muted,#4c5a65)] whitespace-nowrap overflow-hidden">
       {items.map((item, idx) => (
         <React.Fragment key={`${item.label}-${idx}`}>
-          {idx > 0 && <ChevronRight className="h-3.5 w-3.5 text-[#9CA3AF] shrink-0" />}
+          {idx > 0 && <ChevronRight className="h-3.5 w-3.5 text-[var(--cb-faint,#5f6d78)]/60 shrink-0" />}
           {item.to && idx < items.length - 1 ? (
-            <Link to={item.to} className="hover:text-[#141414] transition-colors shrink-0">
+            <Link to={item.to} className="hover:text-[var(--cb-text,#14202a)] font-medium transition-colors shrink-0">
               {item.label}
             </Link>
           ) : (
-            <span className={cn('truncate', idx === items.length - 1 ? 'font-medium text-[#141414]' : '')}>
+            <span className={cn('truncate', idx === items.length - 1 ? 'font-semibold text-[var(--cb-text,#14202a)]' : '')}>
               {item.label}
             </span>
           )}
@@ -50,22 +50,73 @@ export function MetricCard({
   icon?: React.ReactNode;
   tone?: 'default' | 'success' | 'warning' | 'danger';
 }) {
-  const toneBorder =
+  const toneStyles =
     tone === 'danger'
-      ? 'border-rose-200'
+      ? {
+          card: 'border-rose-200/80 hover:border-rose-300/90',
+          bar: 'bg-rose-500',
+          iconBg: 'bg-rose-50/90 text-rose-600 ring-1 ring-rose-100',
+          barStyle: undefined as React.CSSProperties | undefined,
+          iconStyle: undefined as React.CSSProperties | undefined,
+        }
       : tone === 'warning'
-        ? 'border-amber-200'
+        ? {
+            card: 'border-amber-200/80 hover:border-amber-300/90',
+            bar: 'bg-amber-500',
+            iconBg: 'bg-amber-50/90 text-amber-600 ring-1 ring-amber-100',
+            barStyle: undefined as React.CSSProperties | undefined,
+            iconStyle: undefined as React.CSSProperties | undefined,
+          }
         : tone === 'success'
-          ? 'border-emerald-200'
-          : 'border-[#E5E5E5]';
+          ? {
+              card: 'border-emerald-200/80 hover:border-emerald-300/90',
+              bar: 'bg-emerald-500',
+              iconBg: 'bg-emerald-50/90 text-emerald-600 ring-1 ring-emerald-100',
+              barStyle: undefined as React.CSSProperties | undefined,
+              iconStyle: undefined as React.CSSProperties | undefined,
+            }
+          : {
+              card: 'border-[var(--cb-line,rgba(20,32,42,0.09))] hover:border-[var(--cb-line-2,rgba(20,32,42,0.16))]',
+              bar: '',
+              iconBg: 'ring-1 ring-[var(--cb-line,rgba(20,32,42,0.09))]',
+              barStyle: { backgroundColor: 'var(--cb-primary, #2a6f9a)' } as React.CSSProperties | undefined,
+              iconStyle: {
+                backgroundColor: 'var(--cb-primary-soft, #d6e8f5)',
+                color: 'var(--cb-primary-ink, #1d5578)',
+              } as React.CSSProperties | undefined,
+            };
+
   return (
-    <Card className={cn('p-4', toneBorder)}>
-      <div className="flex items-center justify-between gap-2 text-xs text-[#6B7280]">
-        <span className="font-medium truncate">{label}</span>
-        {icon && <span className="text-[#4B5563] shrink-0">{icon}</span>}
+    <Card
+      className={cn(
+        'relative overflow-hidden rounded-[22px] p-4 sm:p-5 bg-white/80 backdrop-blur-md shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_18px_36px_-26px_rgba(28,60,82,0.22)] hover:shadow-[0_1px_0_rgba(255,255,255,0.85)_inset,0_20px_40px_-24px_rgba(28,60,82,0.28)] transition-all duration-200',
+        toneStyles.card
+      )}
+    >
+      <span
+        className={cn('absolute inset-x-0 top-0 h-[3px] opacity-90', toneStyles.bar)}
+        style={toneStyles.barStyle}
+      />
+      <div className="flex items-start justify-between gap-3">
+        <span className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[var(--cb-muted,#4c5a65)] truncate pt-0.5">
+          {label}
+        </span>
+        {icon && (
+          <span
+            className={cn(
+              'h-8 w-8 rounded-xl flex items-center justify-center shrink-0',
+              toneStyles.iconBg
+            )}
+            style={toneStyles.iconStyle}
+          >
+            {icon}
+          </span>
+        )}
       </div>
-      <div className="mt-2 text-2xl font-bold text-[#141414] tabular-nums kpi-serif">{value}</div>
-      {subtext && <p className="mt-1 text-[11px] text-[#6B7280] truncate">{subtext}</p>}
+      <div className="mt-2.5 text-2xl sm:text-[26px] font-bold tracking-tight text-[var(--cb-text,#14202a)] tabular-nums leading-none">
+        {value}
+      </div>
+      {subtext && <p className="mt-2 text-[11.5px] text-[var(--cb-faint,#5f6d78)] truncate">{subtext}</p>}
     </Card>
   );
 }
@@ -84,11 +135,16 @@ export function ChartPanel({
   className?: string;
 }) {
   return (
-    <Card className={cn('p-5', className)}>
-      <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+    <Card
+      className={cn(
+        'rounded-[22px] p-5 bg-white/80 backdrop-blur-md border-[var(--cb-line,rgba(20,32,42,0.09))] shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_18px_36px_-26px_rgba(28,60,82,0.22)]',
+        className
+      )}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3 pb-4 mb-4 border-b border-[var(--cb-line,rgba(20,32,42,0.09))]">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-[#141414]">{title}</h3>
-          {subtitle && <p className="text-xs text-[#6B7280] mt-0.5">{subtitle}</p>}
+          <h3 className="text-[14px] font-display font-bold text-[var(--cb-text,#14202a)] tracking-tight">{title}</h3>
+          {subtitle && <p className="text-xs text-[var(--cb-muted,#4c5a65)] mt-0.5">{subtitle}</p>}
         </div>
         {action}
       </div>
@@ -107,7 +163,20 @@ export function StatusIndicator({ status }: { status: string | null | undefined 
         : ['SUSPENDED', 'FAILED', 'ERROR', 'EXPIRED', 'BOUNCED', 'CANCELLED', 'PAST_DUE', 'CRITICAL', 'DISABLED', 'REQUIRES_REAUTH'].includes(s)
           ? 'danger'
           : 'neutral';
-  return <Badge variant={variant}>{s.replace(/_/g, ' ')}</Badge>;
+  const dotColor =
+    variant === 'success'
+      ? 'bg-emerald-500'
+      : variant === 'warning'
+        ? 'bg-amber-500'
+        : variant === 'danger'
+          ? 'bg-rose-500'
+          : 'bg-slate-400';
+  return (
+    <Badge variant={variant} className="inline-flex items-center gap-1.5 font-semibold tracking-wide">
+      <span className={cn('h-1.5 w-1.5 rounded-full shrink-0', dotColor)} />
+      {s.replace(/_/g, ' ')}
+    </Badge>
+  );
 }
 
 export function FilterBar({
@@ -122,16 +191,16 @@ export function FilterBar({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2.5">
+    <div className="flex flex-wrap items-center gap-2.5 p-3 rounded-[22px] bg-white/80 backdrop-blur-md border border-[var(--cb-line,rgba(20,32,42,0.09))] shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_18px_36px_-26px_rgba(28,60,82,0.18)]">
       {onSearchChange !== undefined && (
         <div className="relative flex-1 min-w-[220px] max-w-sm">
-          <Search className="h-3.5 w-3.5 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="h-3.5 w-3.5 text-[var(--cb-faint,#5f6d78)] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search ?? ''}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={searchPlaceholder}
-            className="w-full h-9 pl-8 pr-3 rounded-lg border border-[#E5E5E5] bg-white text-xs text-[#141414] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#17823E]/25"
+            className="w-full h-9 pl-9 pr-3.5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/75 text-xs text-[var(--cb-text,#14202a)] placeholder:text-[var(--cb-faint,#5f6d78)] focus:bg-white focus:outline-none"
           />
         </div>
       )}
@@ -167,7 +236,7 @@ export function ErrorState({
             <AlertTriangle className="h-4 w-4" />
           </div>
           <div>
-            <h3 className="text-sm font-semibold text-[#141414]">{title}</h3>
+            <h3 className="text-sm font-semibold text-[#111827]">{title}</h3>
             <p className="text-xs text-[#6B7280] mt-1">
               {message || 'Unable to retrieve records from the backend service.'}
             </p>
@@ -247,13 +316,13 @@ export function ConfirmationDialog({
       {requireTypedConfirm && (
         <div className="space-y-2">
           <p className="text-xs text-[#4B5563]">
-            Type <span className="font-mono font-semibold text-[#141414]">{requireTypedConfirm}</span> to confirm:
+            Type <span className="font-mono font-semibold text-[#111827]">{requireTypedConfirm}</span> to confirm:
           </p>
           <input
             type="text"
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
-            className="w-full h-9 px-3 rounded-lg border border-[#E5E5E5] text-xs font-mono"
+            className="w-full h-9 px-3 rounded-lg border border-[#E5E7EB] text-xs font-mono"
             placeholder={requireTypedConfirm}
           />
         </div>
@@ -277,23 +346,23 @@ export function AuditTimeline({
 }) {
   const formatted = useMemo(() => events ?? [], [events]);
   if (!formatted.length) {
-    return <p className="text-xs text-[#6B7280] py-4">No audit events recorded yet.</p>;
+    return <p className="text-xs text-[var(--cb-muted,#4c5a65)] py-4">No audit events recorded yet.</p>;
   }
   return (
-    <div className="divide-y divide-[#F0F0F0]">
+    <div className="divide-y divide-[var(--cb-line,rgba(20,32,42,0.08))]">
       {formatted.map((ev) => (
         <div key={ev.id} className="py-2.5 flex items-start justify-between gap-3 text-xs">
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-mono text-[11px] font-semibold text-[#141414]">{ev.action}</span>
-              <span className="text-[11px] text-[#6B7280]">{ev.resource}</span>
+              <span className="font-mono text-[11px] font-semibold text-[var(--cb-text,#14202a)]">{ev.action}</span>
+              <span className="text-[11px] text-[var(--cb-muted,#4c5a65)]">{ev.resource}</span>
             </div>
-            <p className="text-[11px] text-[#6B7280] mt-0.5 truncate">
+            <p className="text-[11px] text-[var(--cb-faint,#5f6d78)] mt-0.5 truncate">
               Actor: {ev.user?.email ?? 'System'}
               {ev.details ? ` · ${JSON.stringify(ev.details).slice(0, 120)}` : ''}
             </p>
           </div>
-          <span className="text-[11px] text-[#9CA3AF] shrink-0 inline-flex items-center gap-1 tabular-nums">
+          <span className="text-[11px] text-[var(--cb-faint,#5f6d78)] shrink-0 inline-flex items-center gap-1 tabular-nums">
             <Clock className="h-3 w-3" />
             {new Date(ev.createdAt).toLocaleString()}
           </span>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   ArrowRight,
@@ -14,6 +14,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { api, ApiClientError } from '../../lib/api';
+import { startOneClickConnect, type CatalogItem } from '../../lib/integrations';
 import { useAuthStore } from '../../store/auth';
 import { useToastStore } from '../../store/toast';
 import { Button } from '../../components/ui/Button';
@@ -53,7 +54,6 @@ const CONNECT_TOOLS = [
   { id: 'LEMLIST', label: 'Lemlist', auth: 'api_key', hint: 'Find it in Lemlist → Settings → Integrations.' },
   { id: 'GMAIL', label: 'Gmail', auth: 'oauth2', hint: 'Connect via official Google OAuth 2.0 + PKCE.' },
   { id: 'OUTLOOK', label: 'Outlook / 365', auth: 'oauth2', hint: 'Connect via official Microsoft Graph OAuth 2.0.' },
-  { id: 'WHATSAPP_BUSINESS', label: 'WhatsApp Business', auth: 'api_key', hint: 'Uses official Meta Cloud API token.' },
   { id: 'HUBSPOT', label: 'HubSpot', auth: 'api_key', hint: 'Provide your HubSpot Private App token.' },
   { id: 'SLACK', label: 'Slack', auth: 'api_key', hint: 'Provide your Slack Bot token (xoxb-...).' },
 ];
@@ -110,37 +110,31 @@ export function SetupWizardPage() {
   const next = () => update('step', Math.min(9, draft.step + 1));
   const back = () => update('step', Math.max(1, draft.step - 1));
 
+  const catalogQuery = useQuery({
+    queryKey: ['integration-catalog'],
+    queryFn: () => api.get<CatalogItem[]>('/integrations/catalog'),
+    enabled: Boolean(activeOrgId),
+  });
+  const selectedTool = CONNECT_TOOLS.find((t) => t.id === draft.selectedTool) ?? CONNECT_TOOLS[0];
+  const oneClick = catalogQuery.data?.find((c) => c.provider === selectedTool.id)?.oauth?.ready;
+  const activeToolMeta = oneClick
+    ? { ...selectedTool, auth: 'oauth2', hint: `Sign in to ${selectedTool.label} and come straight back.` }
+    : selectedTool;
+
   const verifyToolMutation = useMutation({
     mutationFn: async () => {
       setToolVerifyMsg(null);
-      const tool = CONNECT_TOOLS.find((t) => t.id === draft.selectedTool)!;
+      const tool = activeToolMeta;
       if (tool.auth === 'oauth2') {
-        const res = await api.post<{ authorizationUrl?: string }>(
-          `/integrations/${tool.id}/connect`,
-          {}
-        );
-        if (res.authorizationUrl) {
-          window.open(res.authorizationUrl, '_blank', 'noopener,noreferrer');
-          return { ok: true, text: 'OAuth window opened. Complete authorization in the new tab.' };
-        }
-        return { ok: false, text: 'OAuth URL was not returned.' };
+        await startOneClickConnect(tool.id);
+        return { ok: true, text: `Opening ${tool.label}…` };
       }
-
       const saved = await api.post<{ id: string }>(`/integrations/${tool.id}/connect`, {
         displayName: draft.toolConnectionName || tool.label,
-        credentials: { apiKey: draft.toolApiKey, botToken: draft.toolApiKey, accessToken: draft.toolApiKey },
+        credentials: { [tool.id === 'SLACK' ? 'botToken' : 'apiKey']: draft.toolApiKey },
       });
-      const test = await api.post<{ ok: boolean; latencyMs: number; error?: string }>(
-        `/integrations/${saved.id}/test`
-      );
-      if (test.ok) {
-        update('connectedIntegrationId', saved.id);
-        return { ok: true, text: `Verified & connected (${test.latencyMs}ms).` };
-      }
-      return {
-        ok: false,
-        text: test.error || 'Credentials saved, but provider verification failed. Check your API key.',
-      };
+      update('connectedIntegrationId', saved.id);
+      return { ok: true, text: `${tool.label} connected.` };
     },
     onSuccess: (res) => {
       setToolVerifyMsg(res);
@@ -252,7 +246,6 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
     },
   });
 
-  const activeToolMeta = CONNECT_TOOLS.find((t) => t.id === draft.selectedTool) ?? CONNECT_TOOLS[0];
 
   return (
     <div className="min-h-[calc(100vh-5rem)] bg-white rounded-2xl border border-[#E5E7EB] flex items-center justify-center px-6 py-12">

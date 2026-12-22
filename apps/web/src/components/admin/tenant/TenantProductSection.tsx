@@ -137,14 +137,14 @@ export function TenantProductSection({ org }: { org: TenantDetailDTO }) {
               return (
                 <div key={q.label}>
                   <div className="flex justify-between mb-1">
-                    <span className="font-medium text-[#141414]">{q.label}</span>
+                    <span className="font-medium text-[#111827]">{q.label}</span>
                     <span className="font-mono text-[#4B5563]">
                       {q.used} / {q.max || '—'}
                     </span>
                   </div>
                   <div className="h-1.5 w-full rounded-full bg-[#F0F0F0] overflow-hidden">
                     <div
-                      className={`h-full rounded-full ${pct >= 90 ? 'bg-rose-500' : 'bg-[#17823E]'}`}
+                      className={`h-full rounded-full ${pct >= 90 ? 'bg-rose-500' : 'bg-[#059669]'}`}
                       style={{ width: `${pct}%` }}
                     />
                   </div>
@@ -181,7 +181,7 @@ export function TenantProductSection({ org }: { org: TenantDetailDTO }) {
               <select
                 value={subForm.planCode}
                 onChange={(e) => setSubForm({ ...subForm, planCode: e.target.value })}
-                className="w-full h-9 mt-1 px-2.5 rounded-lg border border-[#E5E5E5] text-xs bg-white"
+                className="w-full h-9 mt-1 px-2.5 rounded-lg border border-[#E5E7EB] text-xs bg-white"
               >
                 {(plansQuery.data ?? []).map((p) => (
                   <option key={p.id} value={p.code}>
@@ -195,7 +195,7 @@ export function TenantProductSection({ org }: { org: TenantDetailDTO }) {
               <select
                 value={subForm.status}
                 onChange={(e) => setSubForm({ ...subForm, status: e.target.value })}
-                className="w-full h-9 mt-1 px-2.5 rounded-lg border border-[#E5E5E5] text-xs bg-white"
+                className="w-full h-9 mt-1 px-2.5 rounded-lg border border-[#E5E7EB] text-xs bg-white"
               >
                 {['TRIALING', 'ACTIVE', 'PAST_DUE', 'GRACE_PERIOD', 'CANCELLED', 'PAUSED'].map((st) => (
                   <option key={st} value={st}>
@@ -296,7 +296,7 @@ export function TenantProductSection({ org }: { org: TenantDetailDTO }) {
               value={flagKey}
               onChange={(e) => setFlagKey(e.target.value)}
               placeholder="Flag key (e.g. customer.mcp.beta)"
-              className="flex-1 h-9 px-3 rounded-lg border border-[#E5E5E5] text-xs font-mono"
+              className="flex-1 h-9 px-3 rounded-lg border border-[#E5E7EB] text-xs font-mono"
             />
             <Button
               size="sm"
@@ -314,7 +314,7 @@ export function TenantProductSection({ org }: { org: TenantDetailDTO }) {
               org.featureFlags.map((f) => (
                 <div key={f.id} className="py-2 flex items-center justify-between gap-2">
                   <div>
-                    <p className="font-mono font-semibold text-[#141414]">{f.key}</p>
+                    <p className="font-mono font-semibold text-[#111827]">{f.key}</p>
                     {f.description && <p className="text-[11px] text-[#6B7280]">{f.description}</p>}
                   </div>
                   <div className="flex items-center gap-1.5">

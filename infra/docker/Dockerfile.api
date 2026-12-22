@@ -1,0 +1,55 @@
+# NEQTRA AI — Production API Dockerfile (Coolify / Hostinger VPS)
+FROM node:20-bookworm-slim AS builder
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+
+# Copy workspace manifests first for Docker layer caching
+COPY package.json package-lock.json ./
+COPY apps/ai-engine/package.json apps/ai-engine/package.json
+COPY apps/api/package.json apps/api/package.json
+COPY apps/web/package.json apps/web/package.json
+COPY packages/types/package.json packages/types/package.json
+COPY packages/shared/package.json packages/shared/package.json
+COPY packages/database/package.json packages/database/package.json
+COPY packages/integrations/package.json packages/integrations/package.json
+
+RUN npm ci --no-audit --no-fund
+
+# Copy source code
+COPY tsconfig.base.json ./
+COPY packages ./packages
+COPY apps/ai-engine ./apps/ai-engine
+COPY apps/api ./apps/api
+
+# Build all backend workspaces in dependency order
+RUN npm --workspace=@neqtra/types run build \
+  && npm --workspace=@neqtra/shared run build \
+  && npm --workspace=@neqtra/database run build \
+  && npm --workspace=@neqtra/integrations run build \
+  && npm --workspace=@neqtra/ai-engine run build \
+  && npm --workspace=@neqtra/api run build
+
+# ── Runtime stage ─────────────────────────────────────────────────────────────
+FROM node:20-bookworm-slim AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates curl \
+  && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /app/package.json /app/package-lock.json ./
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/packages ./packages
+COPY --from=builder /app/apps/ai-engine ./apps/ai-engine
+COPY --from=builder /app/apps/api/package.json ./apps/api/package.json
+COPY --from=builder /app/apps/api/dist ./apps/api/dist
+
+EXPOSE 4000
+
+HEALTHCHECK --interval=15s --timeout=5s --retries=5 --start-period=30s \
+  CMD curl -sf http://127.0.0.1:4000/api/v1/health >/dev/null || exit 1
+
+# Run Prisma migrations automatically on startup, then boot API
+CMD ["sh", "-c", "npx --workspace=@neqtra/database prisma migrate deploy && node apps/api/dist/index.js"]

@@ -83,17 +83,17 @@ export function BillingPage() {
         </p>
       </div>
 
-      {/* Current Subscription */}
-      <Card className="p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-[#F1F3F6] border border-[#E5E7EB] flex items-center justify-center">
-            <CreditCard className="h-5 w-5 text-[#111827]" />
+      {/* Current Subscription (Corbel Ocean Hero Card) */}
+      <div className="cb-ocean p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="h-11 w-11 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center text-white">
+            <CreditCard className="h-5 w-5" />
           </div>
           <div>
-            <p className="text-sm font-semibold text-[#111827]">
+            <p className="text-sm font-semibold text-white">
               Current Plan: {subQuery.data?.plan.name ?? 'Starter Trial'}
             </p>
-            <p className="text-xs text-[#6B7280]">
+            <p className="text-xs text-white/75 mt-0.5">
               Status: {subQuery.data?.status ?? 'TRIALING'} · Renewal:{' '}
               {subQuery.data?.currentPeriodEnd
                 ? new Date(subQuery.data.currentPeriodEnd).toLocaleDateString()
@@ -101,10 +101,10 @@ export function BillingPage() {
             </p>
           </div>
         </div>
-        <Badge variant={subQuery.data?.status === 'ACTIVE' ? 'success' : 'brand'}>
+        <span className="rounded-full bg-white/15 border border-white/20 px-3 py-1 text-xs font-semibold text-white">
           {subQuery.data?.status ?? 'TRIALING'}
-        </Badge>
-      </Card>
+        </span>
+      </div>
 
       {/* Usage Quotas */}
       <Card className="p-5 space-y-4">

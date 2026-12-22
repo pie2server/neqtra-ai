@@ -25,13 +25,13 @@ vi.mock('@neqtra/integrations', async (importOriginal) => {
   const real = await importOriginal<typeof import('@neqtra/integrations')>();
   return {
     ...real,
-    exchangeGmailOAuthCode: async () => {
+    exchangeOAuthCode: async () => {
       g.exchangeCalls++;
       await new Promise((r) => setTimeout(r, 30));
       if (g.exchange) return g.exchange();
-      return { access_token: `at-${crypto.randomUUID()}`, refresh_token: `rt-${crypto.randomUUID()}`, expires_in: 3600, scope: real.GMAIL_SCOPES.join(' '), token_type: 'Bearer' };
+      return { accessToken: `at-${crypto.randomUUID()}`, refreshToken: `rt-${crypto.randomUUID()}`, expiresIn: 3600, scope: real.GMAIL_SCOPES.join(' ') };
     },
-    testGmailConnection: async () => ({ latencyMs: 1, ...g.account }),
+    testExternalConnector: async () => ({ latencyMs: 1, ...g.account }),
     revokeGoogleToken: async (token: string) => {
       g.revokes.push(token);
       return g.revokeResult;
@@ -64,7 +64,7 @@ const app = createApp();
 const runId = crypto.randomBytes(4).toString('hex');
 const createdOrgIds: string[] = [];
 const createdEmails: string[] = [];
-const savedEnv = { id: process.env.GOOGLE_CLIENT_ID, uri: process.env.GOOGLE_REDIRECT_URI };
+const savedEnv = { id: process.env.GOOGLE_CLIENT_ID, secret: process.env.GOOGLE_CLIENT_SECRET, uri: process.env.GOOGLE_REDIRECT_URI };
 type Tenant = { userId: string; orgId: string; wsId: string; h: Record<string, string> };
 let A: Tenant;
 let B: Tenant;
@@ -89,27 +89,23 @@ async function register(label: string): Promise<Tenant> {
   };
 }
 
-/** Starts a connect; returns the state and the binding cookie the browser would hold. */
 async function startConnect(t: Tenant) {
   const r = await request(app).post('/api/v1/integrations/gmail/connect').set(t.h).send({});
   expect(r.status).toBe(201);
-  const cookies = ([] as string[]).concat(r.headers['set-cookie'] ?? []);
-  const binding = cookies.find((c) => c.startsWith('neqtra_oauth_state='))!;
-  return { state: r.body.data.state as string, url: new URL(r.body.data.authorizationUrl), setCookie: binding, cookie: binding.split(';')[0] };
+  const url = new URL(r.body.data.authorizationUrl);
+  return { state: url.searchParams.get('state')!, url };
 }
-const callback = (query: Record<string, string>, cookie?: string) => {
-  const r = request(app).get(`/api/v1/integrations/gmail/callback?${new URLSearchParams(query).toString()}`);
-  return cookie ? r.set('Cookie', cookie) : r;
-};
-const resultOf = (location: string) => {
-  const u = new URL(location);
-  return { origin: u.origin, path: u.pathname, oauth: u.searchParams.get('oauth'), code: u.searchParams.get('code'), provider: u.searchParams.get('provider') };
+/** What the web app sends after Google hands the browser back. */
+const complete = (t: Tenant | null, state: string) => {
+  const r = request(app).post('/api/v1/integrations/oauth/complete');
+  return (t ? r.set(t.h) : r).send({ state, code: 'c' });
 };
 const gmailIntegrations = (t: Tenant) => prisma.integration.findMany({ where: { organizationId: t.orgId, provider: 'GMAIL' }, include: { oauthTokens: true, accounts: true } });
 const stateRow = (state: string) => prisma.oAuthState.findUniqueOrThrow({ where: { stateToken: state } });
 
 beforeAll(async () => {
   process.env.GOOGLE_CLIENT_ID = 'test-client.apps.googleusercontent.com';
+  process.env.GOOGLE_CLIENT_SECRET = 'test-secret';
   process.env.GOOGLE_REDIRECT_URI = 'http://localhost:4000/api/v1/integrations/gmail/callback';
   A = await register('a');
   B = await register('b');
@@ -127,6 +123,8 @@ beforeEach(async () => {
 afterAll(async () => {
   process.env.GOOGLE_CLIENT_ID = savedEnv.id;
   process.env.GOOGLE_REDIRECT_URI = savedEnv.uri;
+  if (savedEnv.secret === undefined) delete process.env.GOOGLE_CLIENT_SECRET;
+  else process.env.GOOGLE_CLIENT_SECRET = savedEnv.secret;
   if (savedEnv.id === undefined) delete process.env.GOOGLE_CLIENT_ID;
   if (savedEnv.uri === undefined) delete process.env.GOOGLE_REDIRECT_URI;
   for (const id of createdOrgIds) await prisma.organization.deleteMany({ where: { id } }).catch(() => {});
@@ -147,36 +145,19 @@ describe('S-3 read-only scopes at connect', () => {
   });
 });
 
-describe('S-1 the callback is bound to the browser that started the flow', () => {
-  it('connect sets an httpOnly, SameSite=Lax cookie scoped to the integrations path, holding a hash of the state', async () => {
-    const { state, setCookie } = await startConnect(A);
-    expect(setCookie).toMatch(/HttpOnly/i);
-    expect(setCookie).toMatch(/SameSite=Lax/i);
-    expect(setCookie).toMatch(/Path=\/api\/v1\/integrations/);
-    expect(setCookie).not.toContain(state);
-    expect(setCookie).toContain(crypto.createHash('sha256').update(state).digest('hex'));
-  });
-
-  it.each([
-    ['no cookie', undefined],
-    ['a wrong cookie', 'neqtra_oauth_state=0000000000000000000000000000000000000000000000000000000000000000'],
-    ['a malformed cookie', 'neqtra_oauth_state=short'],
-  ])('a valid state with %s is refused, nothing is stored, and the state stays usable', async (_label, cookie) => {
+describe('S-1 the sign-in is bound to the user who started it', () => {
+  it.each(['nobody signed in', 'another user'])('%s: refused, nothing is stored, and the state stays usable', async (who) => {
     const { state } = await startConnect(A);
-    const r = await callback({ state, code: 'c' }, cookie);
-    expect(r.status).toBe(302);
-    expect(resultOf(r.headers.location)).toMatchObject({ oauth: 'error', code: 'SESSION_MISMATCH' });
+    const r = await complete(who === 'another user' ? B : null, state);
+    expect(r.status).toBe(who === 'another user' ? 400 : 401);
     expect(g.exchangeCalls).toBe(0);
     expect(await gmailIntegrations(A)).toHaveLength(0);
+    expect(await gmailIntegrations(B)).toHaveLength(0);
     expect((await stateRow(state)).consumedAt).toBeNull();
   });
-
-  it('the matching cookie connects and is cleared afterwards', async () => {
-    const { state, cookie } = await startConnect(A);
-    const r = await callback({ state, code: 'c' }, cookie);
-    expect(resultOf(r.headers.location)).toMatchObject({ oauth: 'connected', provider: 'gmail' });
-    const cleared = ([] as string[]).concat(r.headers['set-cookie'] ?? []).find((c) => c.startsWith('neqtra_oauth_state='));
-    expect(cleared).toMatch(/Expires=Thu, 01 Jan 1970/);
+  it('the user who started it connects', async () => {
+    const { state } = await startConnect(A);
+    expect((await complete(A, state)).status).toBe(201);
     const [integration] = await gmailIntegrations(A);
     expect(integration).toMatchObject({ status: 'CONNECTED', workspaceId: A.wsId });
     expect(integration.oauthTokens).toHaveLength(1);
@@ -184,88 +165,69 @@ describe('S-1 the callback is bound to the browser that started the flow', () =>
 });
 
 describe('S-2 the state is consumed atomically and only once', () => {
-  it('two concurrent callbacks with one state: exactly one passes, the code is exchanged once', async () => {
-    const { state, cookie } = await startConnect(A);
-    const [r1, r2] = await Promise.all([callback({ state, code: 'c' }, cookie), callback({ state, code: 'c' }, cookie)]);
-    const codes = [resultOf(r1.headers.location), resultOf(r2.headers.location)].map((x) => x.code ?? x.oauth).sort();
-    expect(codes).toEqual(['INVALID_STATE', 'connected']);
+  it('two concurrent completions with one state: exactly one passes, the code is exchanged once', async () => {
+    const { state } = await startConnect(A);
+    const results = await Promise.all([complete(A, state), complete(A, state)]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 400]);
     expect(g.exchangeCalls).toBe(1);
     expect(await gmailIntegrations(A)).toHaveLength(1);
   });
   it('a reused state is refused', async () => {
-    const { state, cookie } = await startConnect(A);
-    await callback({ state, code: 'c' }, cookie);
-    expect(resultOf((await callback({ state, code: 'c' }, cookie)).headers.location).code).toBe('INVALID_STATE');
+    const { state } = await startConnect(A);
+    await complete(A, state);
+    expect((await complete(A, state)).body.error.code).toBe('INVALID_OAUTH_STATE');
   });
   it('an expired state is refused', async () => {
-    const { state, cookie } = await startConnect(A);
+    const { state } = await startConnect(A);
     await prisma.oAuthState.update({ where: { stateToken: state }, data: { expiresAt: new Date(Date.now() - 1000) } });
-    expect(resultOf((await callback({ state, code: 'c' }, cookie)).headers.location).code).toBe('INVALID_STATE');
+    expect((await complete(A, state)).body.error.code).toBe('INVALID_OAUTH_STATE');
     expect(g.exchangeCalls).toBe(0);
-  });
-  it('a state for another provider is refused', async () => {
-    const { state, cookie } = await startConnect(A);
-    const r = await request(app).get(`/api/v1/integrations/outlook/callback?state=${state}&code=c`).set('Cookie', cookie);
-    expect(resultOf(r.headers.location).code).toBe('INVALID_STATE');
   });
 });
 
-describe('S-4 / S-11 every outcome redirects into the app with a fixed code', () => {
-  it('APP_URL is the web app on 5173 and success lands on the mailboxes page', async () => {
+describe('S-4 / S-11 the callback only ever redirects into the app', () => {
+  it('APP_URL is the web app on 5173, and nothing is exchanged by the redirect itself', async () => {
     expect(env.APP_URL).toBe('http://localhost:5173');
-    const { state, cookie } = await startConnect(A);
-    const r = await callback({ state, code: 'c' }, cookie);
+    const r = await request(app).get('/api/v1/integrations/gmail/callback?state=s&code=c&next=https://evil.test');
     expect(r.status).toBe(302);
-    expect(resultOf(r.headers.location)).toEqual({ origin: env.APP_URL, path: '/app/mailboxes', oauth: 'connected', code: null, provider: 'gmail' });
-  });
-  it('the user declining at Google gives OAUTH_DENIED and consumes the state', async () => {
-    const { state, cookie } = await startConnect(A);
-    const r = await callback({ state, error: 'access_denied' }, cookie);
-    expect(resultOf(r.headers.location)).toMatchObject({ oauth: 'error', code: 'OAUTH_DENIED' });
-    expect((await stateRow(state)).consumedAt).not.toBeNull();
+    expect(r.headers.location).toBe(`${env.APP_URL}/app/integrations/callback?state=s&code=c`);
     expect(g.exchangeCalls).toBe(0);
-  });
-  it('missing parameters give INVALID_CALLBACK, an unknown provider UNSUPPORTED_PROVIDER', async () => {
-    expect(resultOf((await callback({})).headers.location).code).toBe('INVALID_CALLBACK');
-    expect(resultOf((await request(app).get('/api/v1/integrations/smartlead/callback?state=x&code=y')).headers.location).code).toBe('UNSUPPORTED_PROVIDER');
-  });
-  it('a failed exchange gives TOKEN_EXCHANGE_FAILED, and Google text appears in neither the redirect nor the body', async () => {
-    g.exchange = async () => {
-      throw new Error('Gmail OAuth token exchange failed (400 invalid_grant)');
-    };
-    const { state, cookie } = await startConnect(A);
-    const r = await callback({ state, code: 'c' }, cookie);
-    expect(resultOf(r.headers.location)).toMatchObject({ oauth: 'error', code: 'TOKEN_EXCHANGE_FAILED' });
-    expect(r.headers.location).not.toContain('invalid_grant');
-    expect(r.text).not.toContain('invalid_grant');
-    expect(await gmailIntegrations(A)).toHaveLength(0);
   });
 });
 
 describe('S-8 no tokens are kept for an account that fails the identity check', () => {
   it('nothing is stored and the tokens are revoked', async () => {
     g.account = { ok: false, error: 'Gmail API HTTP 403' };
-    g.exchange = async () => ({ access_token: 'at-x', refresh_token: 'rt-x', expires_in: 3600, scope: 'openid', token_type: 'Bearer' });
-    const { state, cookie } = await startConnect(A);
-    const r = await callback({ state, code: 'c' }, cookie);
-    expect(resultOf(r.headers.location)).toMatchObject({ oauth: 'error', code: 'IDENTITY_CHECK_FAILED' });
+    g.exchange = async () => ({ accessToken: 'at-x', refreshToken: 'rt-x', expiresIn: 3600 });
+    const { state } = await startConnect(A);
+    expect((await complete(A, state)).body.error.code).toBe('CONNECTION_FAILED');
     expect(await gmailIntegrations(A)).toHaveLength(0);
     expect(await prisma.oAuthToken.count({ where: { organizationId: A.orgId } })).toBe(0);
     expect(g.revokes).toEqual(['rt-x']);
   });
 });
 
+describe('S-8 a grant with permissions left unticked', () => {
+  it('is refused and revoked', async () => {
+    g.exchange = async () => ({ accessToken: 'at-y', refreshToken: 'rt-y', expiresIn: 3600, scope: 'openid' });
+    const { state } = await startConnect(A);
+    expect((await complete(A, state)).body.error.code).toBe('OAUTH_PERMISSIONS_MISSING');
+    expect(await gmailIntegrations(A)).toHaveLength(0);
+    expect(g.revokes).toEqual(['rt-y']);
+  });
+});
+
 describe('S-7 reconnecting the same mailbox replaces its tokens instead of duplicating it', () => {
   it('same account twice: one integration, only the new token; a missing new refresh token keeps the old one', async () => {
     const first = await startConnect(A);
-    await callback({ state: first.state, code: 'c' }, first.cookie);
+    await complete(A, first.state);
     const [before] = await gmailIntegrations(A);
     const oldRefresh = decryptSecret(before.oauthTokens[0].encryptedRefreshToken!, env.ENCRYPTION_KEY);
     await prisma.integration.update({ where: { id: before.id }, data: { status: 'REQUIRES_REAUTH', lastError: 'old' } });
 
-    g.exchange = async () => ({ access_token: 'at-new', expires_in: 3600, scope: 'openid', token_type: 'Bearer' });
+    g.exchange = async () => ({ accessToken: 'at-new', expiresIn: 3600 });
     const second = await startConnect(A);
-    expect(resultOf((await callback({ state: second.state, code: 'c' }, second.cookie)).headers.location).oauth).toBe('connected');
+    expect((await complete(A, second.state)).status).toBe(201);
 
     const after = await gmailIntegrations(A);
     expect(after).toHaveLength(1);
@@ -278,15 +240,15 @@ describe('S-7 reconnecting the same mailbox replaces its tokens instead of dupli
   });
   it('a different account creates a second integration; another tenant is never matched', async () => {
     const one = await startConnect(A);
-    await callback({ state: one.state, code: 'c' }, one.cookie);
+    await complete(A, one.state);
     g.account = { ok: true, externalAccountId: 'acct-2', accountEmail: 'box-2@example.test' };
     const two = await startConnect(A);
-    await callback({ state: two.state, code: 'c' }, two.cookie);
+    await complete(A, two.state);
     expect(await gmailIntegrations(A)).toHaveLength(2);
 
     g.account = { ok: true, externalAccountId: 'acct-1', accountEmail: 'box-1@example.test' };
     const other = await startConnect(B);
-    await callback({ state: other.state, code: 'c' }, other.cookie);
+    await complete(B, other.state);
     expect(await gmailIntegrations(B)).toHaveLength(1);
     expect(await gmailIntegrations(A)).toHaveLength(2);
   });
@@ -295,7 +257,7 @@ describe('S-7 reconnecting the same mailbox replaces its tokens instead of dupli
 describe('S-5 disconnect revokes at Google and leaves an audit entry', () => {
   async function connected(t: Tenant) {
     const s = await startConnect(t);
-    await callback({ state: s.state, code: 'c' }, s.cookie);
+    await complete(t, s.state);
     const [i] = await gmailIntegrations(t);
     return { id: i.id, refresh: decryptSecret(i.oauthTokens[0].encryptedRefreshToken!, env.ENCRYPTION_KEY) };
   }

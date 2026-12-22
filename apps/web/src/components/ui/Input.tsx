@@ -15,7 +15,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className="space-y-1.5">
         {label && (
-          <label htmlFor={inputId} className="block text-xs font-medium text-[#141414]">
+          <label htmlFor={inputId} className="block text-xs font-semibold text-[var(--cb-text,#14202a)]">
             {label}
           </label>
         )}
@@ -25,19 +25,19 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           aria-invalid={Boolean(error)}
           aria-describedby={error && inputId ? `${inputId}-error` : hint && inputId ? `${inputId}-hint` : undefined}
           className={cn(
-            'block w-full h-10 rounded-lg border bg-white px-3 text-sm text-[#141414] placeholder:text-[#9CA3AF] transition-colors focus:outline-none focus:ring-2 focus:ring-[#141414]/15 focus:border-[#141414]',
-            error ? 'border-[#EF4444]' : 'border-[#E5E5E5]',
+            'block w-full h-9 rounded-xl border bg-white/85 px-3.5 text-sm text-[var(--cb-text,#14202a)] placeholder:text-[var(--cb-faint,#64748b)] transition-all focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--cb-primary-soft,#d6e8f5)] focus:border-[var(--cb-primary,#2a6f9a)]',
+            error ? 'border-rose-500' : 'border-[var(--cb-line-2,rgba(20,32,42,0.14))]',
             className
           )}
           {...props}
         />
         {error && (
-          <p id={inputId ? `${inputId}-error` : undefined} role="alert" className="text-xs text-[#EF4444]">
+          <p id={inputId ? `${inputId}-error` : undefined} role="alert" className="text-xs text-rose-600">
             {error}
           </p>
         )}
         {!error && hint && (
-          <p id={inputId ? `${inputId}-hint` : undefined} className="text-xs text-[#666666]">
+          <p id={inputId ? `${inputId}-hint` : undefined} className="text-xs text-[var(--cb-muted,#4c5a65)]">
             {hint}
           </p>
         )}

@@ -13,6 +13,7 @@ import { WORKFLOW_TEMPLATES } from './templates.js';
 import { executeWorkflowRun } from './engine.js';
 import { enforcePlanQuota } from '../../lib/plan-limits.js';
 import { redactSensitivePayload } from './condition-evaluator.js';
+import { resolveNotifications } from '../notifications/notify.js';
 import {
   enqueueWorkflowExecutionJob,
   getWorkerTelemetry,
@@ -20,6 +21,12 @@ import {
 } from '../../workers/scheduler.js';
 import { getBullMQQueueMetrics, getTenantFailedJobs } from '../../workers/queues.js';
 import { getRedisHealth } from '../../lib/redis.js';
+import {
+  getMailboxRotationPool,
+  resumeMailboxFromBounceGuard,
+  updateMailboxDailyCap,
+} from './outbound-rotation.js';
+import { processDueSequenceSteps } from './sequence-runner.js';
 
 export const workflowsRouter = Router();
 
@@ -322,6 +329,7 @@ workflowsRouter.post(
           decidedAt: new Date(),
         },
       });
+      await resolveNotifications(`workflow-approval_${approval.id}`);
 
       await prisma.workflowNodeExecution.updateMany({
         where: { executionId: approval.executionId, nodeKey: approval.nodeKey },
@@ -370,6 +378,7 @@ workflowsRouter.post(
           decidedAt: new Date(),
         },
       });
+      await resolveNotifications(`workflow-approval_${approval.id}`);
 
       await prisma.workflowNodeExecution.updateMany({
         where: { executionId: approval.executionId, nodeKey: approval.nodeKey },
@@ -384,6 +393,64 @@ workflowsRouter.post(
       });
 
       res.json({ success: true, data: updated });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// ============================================================================
+// 2B. OUTBOUND MAILBOX ROTATION & DAILY SEND CAPS
+// ============================================================================
+
+workflowsRouter.get(
+  '/outbound/mailbox-pool',
+  requirePermission('workflows:read'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const workspaceId = await resolveWorkspaceId(req);
+      const pool = await getMailboxRotationPool(req.tenant!.organizationId, workspaceId);
+      res.json({ success: true, data: pool });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+workflowsRouter.patch(
+  '/outbound/mailbox-pool/:integrationId',
+  requirePermission('workflows:write'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const workspaceId = await resolveWorkspaceId(req);
+      const { dailySendLimit } = z
+        .object({ dailySendLimit: z.coerce.number().int().min(5).max(500) })
+        .parse(req.body);
+      const updated = await updateMailboxDailyCap(
+        req.tenant!.organizationId,
+        workspaceId,
+        String(req.params.integrationId),
+        dailySendLimit
+      );
+      res.json({ success: true, data: updated });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+workflowsRouter.post(
+  '/outbound/mailbox-pool/:integrationId/resume',
+  requirePermission('workflows:write'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const workspaceId = await resolveWorkspaceId(req);
+      const result = await resumeMailboxFromBounceGuard(
+        req.tenant!.organizationId,
+        workspaceId,
+        String(req.params.integrationId)
+      );
+      res.json({ success: true, data: result });
     } catch (err) {
       next(err);
     }
@@ -431,7 +498,7 @@ workflowsRouter.post(
             .array(
               z.object({
                 delayDays: z.coerce.number().int().min(0).max(90),
-                channel: z.enum(['email', 'whatsapp']).default('email'),
+                channel: z.enum(['email', 'linkedin', 'voice_call', 'whatsapp']).default('email'),
                 subject: z.string().optional(),
                 bodyTemplate: z.string().min(5),
               })
@@ -530,6 +597,127 @@ workflowsRouter.post(
       });
 
       res.status(201).json({ success: true, data: enrollment });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+workflowsRouter.post(
+  '/sequences/:sequenceId/bulk-enroll',
+  requirePermission('workflows:write'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const { contactIds } = z
+        .object({ contactIds: z.array(z.string().uuid()).min(1).max(200) })
+        .parse(req.body);
+
+      const sequence = await prisma.workflowSequence.findFirst({
+        where: {
+          id: String(req.params.sequenceId),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+        },
+        include: { steps: { orderBy: { stepOrder: 'asc' }, take: 1 } },
+      });
+      if (!sequence) throw new NotFoundError('WorkflowSequence');
+
+      const contacts = await prisma.contact.findMany({
+        where: {
+          id: { in: contactIds },
+          organizationId: req.tenant!.organizationId,
+          workspaceId: sequence.workspaceId,
+          deletedAt: null,
+        },
+        select: { id: true, optedOut: true },
+      });
+
+      const existing = await prisma.workflowEnrollment.findMany({
+        where: { sequenceId: sequence.id, contactId: { in: contacts.map((c) => c.id) } },
+        select: { contactId: true },
+      });
+      const existingSet = new Set(existing.map((e) => e.contactId));
+      const firstDelayDays = sequence.steps[0]?.delayDays ?? 0;
+      const nextRunAt = new Date(Date.now() + firstDelayDays * 86_400_000);
+
+      let enrolled = 0;
+      let skippedOptOut = 0;
+      let skippedExisting = 0;
+
+      for (const c of contacts) {
+        if (c.optedOut) {
+          skippedOptOut += 1;
+          continue;
+        }
+        if (existingSet.has(c.id)) {
+          skippedExisting += 1;
+          continue;
+        }
+        await prisma.workflowEnrollment.create({
+          data: {
+            organizationId: sequence.organizationId,
+            workspaceId: sequence.workspaceId,
+            sequenceId: sequence.id,
+            contactId: c.id,
+            currentStep: 0,
+            status: 'ACTIVE',
+            nextRunAt,
+          },
+        });
+        enrolled += 1;
+      }
+
+      res.status(201).json({
+        success: true,
+        data: { enrolled, skippedOptOut, skippedExisting },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+workflowsRouter.patch(
+  '/sequences/:sequenceId/status',
+  requirePermission('workflows:write'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const { status } = z.object({ status: z.enum(['ACTIVE', 'PAUSED', 'DRAFT']) }).parse(req.body);
+      const sequence = await prisma.workflowSequence.findFirst({
+        where: {
+          id: String(req.params.sequenceId),
+          organizationId: req.tenant!.organizationId,
+          ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
+        },
+      });
+      if (!sequence) throw new NotFoundError('WorkflowSequence');
+      const updated = await prisma.workflowSequence.update({
+        where: { id: sequence.id },
+        data: { status },
+      });
+      res.json({ success: true, data: updated });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+workflowsRouter.post(
+  '/sequences/run-due',
+  requirePermission('workflows:write'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const workspaceId = await resolveWorkspaceId(req);
+      const { sequenceId } = z
+        .object({ sequenceId: z.string().uuid().optional() })
+        .parse(req.body ?? {});
+      const summary = await processDueSequenceSteps({
+        organizationId: req.tenant!.organizationId,
+        workspaceId,
+        actorUserId: req.auth!.userId,
+        sequenceId,
+      });
+      res.json({ success: true, data: summary });
     } catch (err) {
       next(err);
     }

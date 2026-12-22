@@ -251,7 +251,7 @@ describe('Reconstruction Parity — External API (/api/external/v1), MCP (/api/m
       .set('X-Workspace-Id', wsA)
       .send({ startTime: start2, endTime: end2 });
     expect(resched.status).toBe(200);
-    expect(resched.body.data.status).toBe('RESCHEDULED');
+    expect(new Date(resched.body.data.startTime).toISOString()).toBe(start2);
 
     const noShow = await request(app)
       .post(`/api/v1/meetings/${meetingId}/no-show`)

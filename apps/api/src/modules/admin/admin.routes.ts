@@ -4,9 +4,11 @@ import { z } from 'zod';
 import { prisma, type AIProviderType, type Prisma } from '@neqtra/database';
 import {
   AppError,
+  ConflictError,
   NotFoundError,
   decryptSecret,
   encryptSecret,
+  hashPassword,
   slugify,
 } from '@neqtra/shared';
 import type { ProviderKind } from '@neqtra/ai-engine';
@@ -33,6 +35,7 @@ import { getWorkerTelemetry } from '../../workers/scheduler.js';
 import { adminOperationsRouter } from './admin-operations.routes.js';
 import { adminGovernanceRouter } from './admin-governance.routes.js';
 import { adminStudioRouter } from './admin-studio.routes.js';
+import { adminTelephonyRouter } from './admin-telephony.routes.js';
 import { applyLedgeredCreditChange } from '../../lib/credit-ledger.js';
 import { adminCan, subscriptionBillingOmit } from './admin-access.js';
 
@@ -268,6 +271,24 @@ adminRouter.get(
       const arrCents = mrrCents * 12;
       const totalTokens = (aiUsage._sum.inputTokens ?? 0) + (aiUsage._sum.outputTokens ?? 0);
 
+      const nowDate = new Date();
+      const inThreeDays = new Date(nowDate.getTime() + 3 * 86_400_000);
+      const [trialExpiringSoonCount, trialExpiredCount] = await Promise.all([
+        prisma.subscription.count({
+          where: {
+            status: 'TRIALING',
+            currentPeriodEnd: { gte: nowDate, lte: inThreeDays },
+          },
+        }),
+        prisma.subscription.count({
+          where: {
+            status: { in: ['TRIALING', 'PAST_DUE'] },
+            currentPeriodEnd: { lt: nowDate },
+          },
+        }),
+      ]);
+      const workerTelemetry = getWorkerTelemetry();
+
       res.json({
         success: true,
         data: {
@@ -292,6 +313,13 @@ adminRouter.get(
             cancelled: cancelledSubsCount,
             pastDue: pastDueSubsCount,
           },
+          trialFunnel: {
+            activeTrials: trialSubsCount,
+            expiringSoon: trialExpiringSoonCount,
+            expiredTrials: trialExpiredCount,
+            paidActive: activeSubs.length,
+          },
+          workerTelemetry,
           revenueActual: {
             collectedCents: paymentsPaid._sum.amountCents ?? 0,
             collectedCount: paymentsPaid._count.id,
@@ -708,6 +736,11 @@ adminRouter.post('/tenants/:id/suspend', requireAdminPermission('admin:orgs:mana
     const { reason } = z.object({ reason: z.string().trim().min(3).max(500) }).parse(req.body);
     const org = await prisma.organization.findUnique({ where: { id: String(req.params.id) } });
     if (!org) throw new NotFoundError('Organization');
+    if (org.status === 'SUSPENDED') throw new ConflictError('This customer is already suspended.');
+    const own = await prisma.organizationMember.count({
+      where: { organizationId: org.id, userId: req.auth!.userId },
+    });
+    if (own) throw new ConflictError('This is your own business, so you can’t suspend it.');
 
     const updated = await prisma.organization.update({
       where: { id: org.id },
@@ -721,7 +754,7 @@ adminRouter.post('/tenants/:id/suspend', requireAdminPermission('admin:orgs:mana
         action: 'TENANT_SUSPENDED',
         resource: 'Organization',
         resourceId: org.id,
-        details: { reason },
+        details: { reason, previousStatus: org.status },
       },
     });
 
@@ -735,10 +768,19 @@ adminRouter.post('/tenants/:id/reactivate', requireAdminPermission('admin:orgs:m
   try {
     const org = await prisma.organization.findUnique({ where: { id: String(req.params.id) } });
     if (!org) throw new NotFoundError('Organization');
+    if (org.status !== 'SUSPENDED') throw new ConflictError('This customer is not suspended.');
 
+    // Back to what it was, so a trial stays a trial
+    const suspension = await prisma.auditLog.findFirst({
+      where: { organizationId: org.id, action: 'TENANT_SUSPENDED' },
+      orderBy: { createdAt: 'desc' },
+    });
+    const { data: previous } = z
+      .object({ previousStatus: z.enum(['ACTIVE', 'TRIAL', 'CANCELLED']) })
+      .safeParse(suspension?.details);
     const updated = await prisma.organization.update({
       where: { id: org.id },
-      data: { status: 'ACTIVE' },
+      data: { status: previous?.previousStatus ?? 'ACTIVE' },
     });
 
     await prisma.auditLog.create({
@@ -756,6 +798,110 @@ adminRouter.post('/tenants/:id/reactivate', requireAdminPermission('admin:orgs:m
     next(err);
   }
 });
+
+adminRouter.delete(
+  '/organizations/:id',
+  requireAdminPermission('admin:orgs:manage'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const orgId = String(req.params.id);
+      const deleteUsersParam =
+        req.query.deleteUsers !== undefined
+          ? String(req.query.deleteUsers) === 'true'
+          : req.body?.deleteUsers !== false;
+
+      if (
+        deleteUsersParam &&
+        !hasAdminPermission(
+          Boolean(req.auth?.isPlatformAdmin),
+          req.auth?.adminPermissions,
+          'admin:users:manage'
+        )
+      ) {
+        throw new AppError(403, 'FORBIDDEN', 'Deleting organization users requires admin:users:manage permission.');
+      }
+
+      const org = await prisma.organization.findUnique({
+        where: { id: orgId },
+        include: {
+          members: {
+            include: {
+              user: {
+                select: {
+                  id: true,
+                  email: true,
+                  isPlatformAdmin: true,
+                  memberships: { select: { organizationId: true } },
+                },
+              },
+            },
+          },
+        },
+      });
+      if (!org) throw new NotFoundError('Organization');
+
+      // Guard: never delete an org the acting admin is currently a member of
+      if (org.members.some((m) => m.userId === req.auth!.userId)) {
+        throw new ConflictError('You cannot delete an organization you belong to.');
+      }
+
+      // Collect non-admin users who belong exclusively to this organization
+      const exclusiveUserTargets = deleteUsersParam
+        ? org.members
+            .map((m) => m.user)
+            .filter(
+              (u) =>
+                !u.isPlatformAdmin &&
+                u.id !== req.auth!.userId &&
+                u.memberships.every((mem) => mem.organizationId === orgId)
+            )
+        : [];
+      const exclusiveUserIds = Array.from(new Set(exclusiveUserTargets.map((u) => u.id)));
+      const deletedUserEmails = Array.from(new Set(exclusiveUserTargets.map((u) => u.email)));
+
+      await prisma.$transaction(async (tx) => {
+        // Delete leads first so PipelineStage (onDelete: Restrict) cascades cleanly with Organization
+        await tx.lead.deleteMany({ where: { organizationId: orgId } });
+        // Delete organization (cascades workspaces, memberships, subscriptions, agents, conversations, etc.)
+        await tx.organization.delete({ where: { id: orgId } });
+
+        if (exclusiveUserIds.length > 0) {
+          await tx.refreshToken.deleteMany({ where: { userId: { in: exclusiveUserIds } } });
+          await tx.user.deleteMany({ where: { id: { in: exclusiveUserIds } } });
+        }
+
+        await tx.auditLog.create({
+          data: {
+            userId: req.auth!.userId,
+            action: 'ADMIN_ORGANIZATION_DELETED',
+            resource: 'Organization',
+            resourceId: orgId,
+            details: {
+              organizationName: org.name,
+              organizationSlug: org.slug,
+              deleteUsers: deleteUsersParam,
+              deletedUsersCount: exclusiveUserIds.length,
+              deletedUserEmails,
+            },
+          },
+        });
+      });
+
+      res.json({
+        success: true,
+        data: {
+          deleted: true,
+          organizationId: orgId,
+          organizationName: org.name,
+          deletedUsersCount: exclusiveUserIds.length,
+          deletedUserEmails,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 adminRouter.patch('/tenants/:id/subscription', requireAdminPermission('admin:billing:manage'), async (req: AuthenticatedRequest, res, next) => {
   try {
@@ -924,6 +1070,85 @@ adminRouter.get('/users', requireAdminPermission('admin:users:read'), async (req
     });
 
     res.json({ success: true, data: users });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.post('/users', requireAdminPermission('admin:users:manage'), async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const input = z
+      .object({
+        fullName: z.string().trim().min(2, 'Full name is required').max(100),
+        email: z.string().trim().email('Enter a valid email address').toLowerCase(),
+        password: z
+          .string()
+          .min(8, 'Password must be at least 8 characters')
+          .max(128, 'Password is too long'),
+        isPlatformAdmin: z.boolean().default(true),
+        adminPermissions: z.array(z.string().min(1)).default([]),
+      })
+      .parse(req.body);
+
+    const existing = await prisma.user.findUnique({ where: { email: input.email } });
+    if (existing) {
+      throw new ConflictError('A user with this email already exists');
+    }
+
+    const perms = input.isPlatformAdmin ? Array.from(new Set(input.adminPermissions)) : [];
+    const actorPermissions = req.auth!.adminPermissions;
+    const unknown = perms.filter((p) => !GRANTABLE_ADMIN_PERMISSIONS.has(p));
+    if (unknown.length > 0) {
+      throw new AppError(400, 'UNKNOWN_ADMIN_PERMISSION', `Unknown admin permissions: ${unknown.join(', ')}`);
+    }
+    const notHeld = perms.filter((p) => !adminCovers(actorPermissions, p));
+    if (notHeld.length > 0) {
+      throw new AppError(
+        403,
+        'ADMIN_PERMISSION_NOT_HELD',
+        `You cannot grant permissions you do not hold: ${notHeld.join(', ')}`
+      );
+    }
+
+    const passwordHash = await hashPassword(input.password);
+
+    const created = await prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          email: input.email,
+          fullName: input.fullName,
+          passwordHash,
+          isPlatformAdmin: input.isPlatformAdmin,
+          adminPermissions: perms,
+        },
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          isPlatformAdmin: true,
+          adminPermissions: true,
+          createdAt: true,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: req.auth!.userId,
+          action: 'ADMIN_USER_CREATED',
+          resource: 'User',
+          resourceId: user.id,
+          details: {
+            email: user.email,
+            isPlatformAdmin: user.isPlatformAdmin,
+            adminPermissions: perms,
+          },
+        },
+      });
+
+      return user;
+    });
+
+    res.status(201).json({ success: true, data: created });
   } catch (err) {
     next(err);
   }
@@ -1191,6 +1416,73 @@ adminRouter.patch('/users/:id', requireAdminPermission('admin:users:manage'), as
     next(err);
   }
 });
+
+adminRouter.delete(
+  '/users/:id',
+  requireAdminPermission('admin:users:manage'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const targetId = String(req.params.id);
+      if (targetId === req.auth!.userId) {
+        throw new ConflictError('You cannot permanently delete your own admin account.');
+      }
+
+      const target = await prisma.user.findUnique({
+        where: { id: targetId },
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          isPlatformAdmin: true,
+        },
+      });
+      if (!target) throw new NotFoundError('User');
+
+      if (target.isPlatformAdmin) {
+        const otherAdmins = await prisma.user.count({
+          where: { isPlatformAdmin: true, deletedAt: null, id: { not: targetId } },
+        });
+        if (otherAdmins === 0) {
+          throw new ConflictError('Cannot delete the last active Platform Admin.');
+        }
+      }
+
+      // Check if user authored Studio experience records (non-cascading FKs)
+      const [expVersions, mediaAssets, announcements] = await Promise.all([
+        prisma.experienceConfigVersion.count({ where: { createdById: targetId } }),
+        prisma.experienceMediaAsset.count({ where: { createdById: targetId } }),
+        prisma.platformAnnouncement.count({ where: { createdById: targetId } }),
+      ]);
+      if (expVersions + mediaAssets + announcements > 0) {
+        throw new ConflictError(
+          'This admin authored Studio releases or announcements. Disable the account instead of permanently deleting it.'
+        );
+      }
+
+      await prisma.$transaction(async (tx) => {
+        await tx.refreshToken.deleteMany({ where: { userId: targetId } });
+        await tx.organizationMember.deleteMany({ where: { userId: targetId } });
+        await tx.user.delete({ where: { id: targetId } });
+        await tx.auditLog.create({
+          data: {
+            userId: req.auth!.userId,
+            action: 'ADMIN_USER_DELETED',
+            resource: 'User',
+            resourceId: targetId,
+            details: { email: target.email, fullName: target.fullName, isPlatformAdmin: target.isPlatformAdmin },
+          },
+        });
+      });
+
+      res.json({
+        success: true,
+        data: { deleted: true, userId: targetId, email: target.email },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 adminRouter.post('/users/:id/memberships', requireAdminPermission('admin:users:manage'), async (req: AuthenticatedRequest, res, next) => {
   try {
@@ -1895,3 +2187,4 @@ adminRouter.get('/audit-logs', requireAdminPermission('admin:security:read'), as
 adminRouter.use(adminOperationsRouter);
 adminRouter.use(adminGovernanceRouter);
 adminRouter.use(adminStudioRouter);
+adminRouter.use('/telephony', adminTelephonyRouter);

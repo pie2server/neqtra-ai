@@ -59,7 +59,7 @@ CREATE TABLE "VoiceAgentProfile" (
 );
 
 -- CreateTable
-CREATE TABLE "PhoneNumber" (
+CREATE TABLE "VoicePhoneNumber" (
     "id" UUID NOT NULL,
     "organizationId" UUID NOT NULL,
     "workspaceId" UUID NOT NULL,
@@ -74,7 +74,7 @@ CREATE TABLE "PhoneNumber" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
-    CONSTRAINT "PhoneNumber_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "VoicePhoneNumber_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -192,10 +192,10 @@ CREATE UNIQUE INDEX "VoiceAgentProfile_agentId_key" ON "VoiceAgentProfile"("agen
 CREATE INDEX "VoiceAgentProfile_organizationId_workspaceId_idx" ON "VoiceAgentProfile"("organizationId", "workspaceId");
 
 -- CreateIndex
-CREATE INDEX "PhoneNumber_organizationId_workspaceId_idx" ON "PhoneNumber"("organizationId", "workspaceId");
+CREATE INDEX "VoicePhoneNumber_organizationId_workspaceId_idx" ON "VoicePhoneNumber"("organizationId", "workspaceId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "PhoneNumber_provider_e164_key" ON "PhoneNumber"("provider", "e164");
+CREATE UNIQUE INDEX "VoicePhoneNumber_provider_e164_key" ON "VoicePhoneNumber"("provider", "e164");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "VoiceCall_conversationId_key" ON "VoiceCall"("conversationId");
@@ -246,7 +246,7 @@ ALTER TABLE "VoiceOrgSettings" ADD CONSTRAINT "VoiceOrgSettings_organizationId_f
 ALTER TABLE "VoiceAgentProfile" ADD CONSTRAINT "VoiceAgentProfile_agentId_fkey" FOREIGN KEY ("agentId") REFERENCES "AIAgent"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "PhoneNumber" ADD CONSTRAINT "PhoneNumber_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "VoicePhoneNumber" ADD CONSTRAINT "VoicePhoneNumber_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "VoiceCall" ADD CONSTRAINT "VoiceCall_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;

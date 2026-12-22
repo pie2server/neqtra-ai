@@ -8,12 +8,6 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     description: 'Connect Google Workspace or Gmail via OAuth 2.0 + PKCE for read-only, thread-preserving sync.',
     authMethod: 'oauth2',
     requiredEnvVars: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REDIRECT_URI'],
-    // Phase A: read-only (same list as GMAIL_SCOPES). Send scope is added later by incremental consent.
-    oauthScopes: [
-      'openid',
-      'https://www.googleapis.com/auth/userinfo.email',
-      'https://www.googleapis.com/auth/gmail.readonly',
-    ],
     capabilities: { syncMessages: true, sendMessages: true, webhooks: true },
     setupInstructions: 'Register OAuth 2.0 Web Client in Google Cloud Console and enable Gmail API.',
   },
@@ -24,7 +18,6 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     description: 'Connect Microsoft 365 & Outlook accounts via Microsoft Graph OAuth 2.0 with delta sync.',
     authMethod: 'oauth2',
     requiredEnvVars: ['MICROSOFT_CLIENT_ID', 'MICROSOFT_CLIENT_SECRET', 'MICROSOFT_REDIRECT_URI'],
-    oauthScopes: ['offline_access', 'User.Read', 'Mail.Read', 'Mail.Send'],
     capabilities: { syncMessages: true, sendMessages: true, webhooks: true },
     setupInstructions: 'Register an Azure AD / Entra ID application with Mail.Read and Mail.Send permissions.',
   },
@@ -47,6 +40,8 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     requiredEnvVars: [],
     capabilities: { syncMessages: true, webhooks: true },
     limitations: 'Direct reply sending depends on Instantly workspace API tier; webhook ingestion supported.',
+    credentialFields: [{ key: 'apiKey', label: 'API key', secret: true }],
+    keyUrl: 'https://app.instantly.ai/app/settings/integrations',
     setupInstructions: 'Generate an Instantly API key in Settings → Integrations → API.',
   },
   {
@@ -57,6 +52,8 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     authMethod: 'api_key',
     requiredEnvVars: [],
     capabilities: { syncMessages: true, sendMessages: true, webhooks: true },
+    credentialFields: [{ key: 'apiKey', label: 'API key', secret: true }],
+    keyUrl: 'https://app.smartlead.ai/app/settings/profile',
     setupInstructions: 'Create a Smartlead API key and register Neqtra webhook URL in Smartlead webhooks.',
   },
   {
@@ -68,6 +65,8 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     requiredEnvVars: [],
     capabilities: { syncMessages: true, webhooks: true },
     limitations: 'Lemlist API supports activity sync and webhook events; replies route via connected email.',
+    credentialFields: [{ key: 'apiKey', label: 'API key', secret: true }],
+    keyUrl: 'https://app.lemlist.com/settings/integrations',
     setupInstructions: 'Copy your Lemlist API key from Settings → Integrations.',
   },
   {
@@ -79,7 +78,9 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     requiredEnvVars: [],
     capabilities: { syncMessages: true, sendMessages: true, webhooks: true },
     limitations: 'Free-form messages are permitted only within the 24-hour customer-service window; outside requires approved Meta templates.',
-    setupInstructions: 'Provide Meta Phone Number ID, Permanent Access Token, and Webhook Verify Token.',
+    credentialFields: [{ key: 'accessToken', label: 'Permanent access token', secret: true }, { key: 'phoneNumberId', label: 'Phone number ID' }],
+    keyUrl: 'https://developers.facebook.com/apps',
+    setupInstructions: 'Copy the Phone number ID and a permanent access token from your Meta app.',
   },
   {
     provider: 'LINKEDIN_PARTNER',
@@ -88,7 +89,6 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     description: 'Policy-compliant LinkedIn OAuth & authorized partner adapter. Zero scraping or browser automation.',
     authMethod: 'oauth2',
     requiredEnvVars: ['LINKEDIN_CLIENT_ID', 'LINKEDIN_CLIENT_SECRET'],
-    oauthScopes: ['openid', 'profile', 'email'],
     capabilities: { syncMessages: false, sendMessages: false },
     limitations: 'Direct LinkedIn messaging APIs require official LinkedIn Partner Program approval. Without partner approval, identity sync and manual workflow handoff are used.',
     setupInstructions: 'Register app on LinkedIn Developers; apply for LinkedIn Messaging Partner access for direct messaging.',
@@ -100,9 +100,10 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     description: 'Route approval alerts, high-priority leads, meeting bookings, and escalations to Slack channels.',
     authMethod: 'oauth2',
     requiredEnvVars: ['SLACK_CLIENT_ID', 'SLACK_CLIENT_SECRET'],
-    oauthScopes: ['chat:write', 'channels:read'],
     capabilities: { notifications: true },
-    setupInstructions: 'Provide Slack Bot Token (xoxb-...) or configure Slack OAuth app.',
+    credentialFields: [{ key: 'botToken', label: 'Bot token', placeholder: 'xoxb-...', secret: true }],
+    keyUrl: 'https://api.slack.com/apps',
+    setupInstructions: 'Copy the Bot User OAuth Token (xoxb-...) from your Slack app.',
   },
   {
     provider: 'HUBSPOT',
@@ -112,6 +113,8 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     authMethod: 'api_key',
     requiredEnvVars: [],
     capabilities: { crmSync: true, webhooks: true },
+    credentialFields: [{ key: 'apiKey', label: 'Private app token', placeholder: 'pat-...', secret: true }],
+    keyUrl: 'https://app.hubspot.com/l/private-apps',
     setupInstructions: 'Create a HubSpot Private App token with crm.objects.contacts and crm.objects.deals scopes.',
   },
   {
@@ -132,7 +135,9 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     authMethod: 'api_key',
     requiredEnvVars: [],
     capabilities: { crmSync: true, webhooks: true },
-    setupInstructions: 'Provide your Pipedrive personal API token and company domain.',
+    credentialFields: [{ key: 'apiKey', label: 'API token', secret: true }],
+    keyUrl: 'https://app.pipedrive.com/settings/api',
+    setupInstructions: 'Copy your personal API token from Pipedrive settings.',
   },
   {
     provider: 'GOOGLE_CALENDAR',
@@ -141,11 +146,6 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     description: 'Real-time Free/Busy availability checking and provider-confirmed meeting bookings.',
     authMethod: 'oauth2',
     requiredEnvVars: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'],
-    oauthScopes: [
-      'https://www.googleapis.com/auth/calendar.events',
-      'https://www.googleapis.com/auth/calendar.readonly',
-      'https://www.googleapis.com/auth/userinfo.email',
-    ],
     capabilities: { calendarBooking: true },
     setupInstructions: 'Enable Google Calendar API on your Google Cloud OAuth client.',
   },
@@ -156,7 +156,6 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     description: 'Check Microsoft 365 availability and book confirmed Teams/Outlook calendar meetings.',
     authMethod: 'oauth2',
     requiredEnvVars: ['MICROSOFT_CLIENT_ID', 'MICROSOFT_CLIENT_SECRET'],
-    oauthScopes: ['offline_access', 'User.Read', 'Calendars.ReadWrite'],
     capabilities: { calendarBooking: true },
     setupInstructions: 'Add Calendars.ReadWrite permission to your Microsoft Entra ID app.',
   },
@@ -168,6 +167,8 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     authMethod: 'api_key',
     requiredEnvVars: [],
     capabilities: { calendarBooking: true, webhooks: true },
+    credentialFields: [{ key: 'apiKey', label: 'Personal access token', secret: true }],
+    keyUrl: 'https://calendly.com/integrations/api_webhooks',
     setupInstructions: 'Generate a Calendly Personal Access Token in Integrations → API & Webhooks.',
   },
   {
@@ -178,6 +179,8 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     authMethod: 'api_key',
     requiredEnvVars: [],
     capabilities: { calendarBooking: true, webhooks: true },
+    credentialFields: [{ key: 'apiKey', label: 'API key', placeholder: 'cal_...', secret: true }],
+    keyUrl: 'https://app.cal.com/settings/developer/api-keys',
     setupInstructions: 'Create a Cal.com API key in Settings → Developer → API Keys.',
   },
   {
@@ -186,8 +189,9 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     category: 'automation',
     description: 'Dispatch signed Neqtra events to n8n workflows and receive authenticated CRM/AI actions.',
     authMethod: 'api_key',
-    requiredEnvVars: ['N8N_BASE_URL', 'N8N_API_KEY'],
+    requiredEnvVars: [],
     capabilities: { webhooks: true },
+    credentialFields: [{ key: 'baseUrl', label: 'n8n address', placeholder: 'https://your-n8n.example.com' }, { key: 'apiKey', label: 'API key', secret: true }],
     setupInstructions: 'Provide your n8n instance URL and API key. Core Neqtra stays operational if n8n is offline.',
   },
   {
@@ -208,6 +212,7 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     authMethod: 'api_key',
     requiredEnvVars: [],
     capabilities: { syncMessages: true, sendMessages: true, webhooks: true },
+    credentialFields: [{ key: 'apiKey', label: 'API key', secret: true }, { key: 'baseUrl', label: 'Your Email Bison address', placeholder: 'https://app.emailbison.com' }],
     setupInstructions: 'Generate an Email Bison API token in Workspace Settings → API.',
   },
   {
@@ -218,6 +223,7 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     authMethod: 'api_key',
     requiredEnvVars: [],
     capabilities: { syncMessages: true, webhooks: true },
+    credentialFields: [{ key: 'apiKey', label: 'API key', secret: true }],
     setupInstructions: 'Add your PlusVibe API key and configure the Neqtra webhook callback URL.',
   },
   {
@@ -228,6 +234,7 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     authMethod: 'api_key',
     requiredEnvVars: [],
     capabilities: { syncMessages: true, sendMessages: true, webhooks: true },
+    credentialFields: [{ key: 'apiKey', label: 'API key', secret: true }],
     setupInstructions: 'Paste your HeyReach API key and attach webhook events for LinkedIn replies.',
   },
   {
@@ -238,6 +245,7 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     authMethod: 'api_key',
     requiredEnvVars: [],
     capabilities: { syncMessages: true, webhooks: true },
+    credentialFields: [{ key: 'apiKey', label: 'API key', secret: true }],
     setupInstructions: 'Configure an Expandi webhook and API key in Integrations.',
   },
   {
@@ -248,6 +256,7 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     authMethod: 'api_key',
     requiredEnvVars: [],
     capabilities: { syncMessages: true, webhooks: true },
+    credentialFields: [{ key: 'apiKey', label: 'API key', secret: true }],
     setupInstructions: 'Provide your Aimfox API key from Workspace Integrations.',
   },
   {
@@ -258,6 +267,7 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     authMethod: 'api_key',
     requiredEnvVars: [],
     capabilities: { syncMessages: true, webhooks: true },
+    credentialFields: [{ key: 'apiKey', label: 'API key', secret: true }],
     setupInstructions: 'Enter your GetSales.io API token to enable webhook & list sync.',
   },
   {
@@ -268,6 +278,7 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     authMethod: 'api_key',
     requiredEnvVars: [],
     capabilities: { crmSync: true, calendarBooking: true, webhooks: true },
+    credentialFields: [{ key: 'apiKey', label: 'API key', secret: true }, { key: 'baseUrl', label: 'Location ID' }],
     setupInstructions: 'Provide a GoHighLevel Private Integration token and Location ID.',
   },
   {
@@ -278,6 +289,7 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     authMethod: 'api_key',
     requiredEnvVars: [],
     capabilities: { crmSync: true, webhooks: true },
+    credentialFields: [{ key: 'apiKey', label: 'API key', secret: true }],
     setupInstructions: 'Create a Close API key under Settings → Developer → API Keys.',
   },
   {
@@ -288,6 +300,7 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     authMethod: 'api_key',
     requiredEnvVars: [],
     capabilities: { crmSync: true, webhooks: true },
+    credentialFields: [{ key: 'apiKey', label: 'API key', secret: true }],
     setupInstructions: 'Create an Attio Workspace Access Token with records & deals scopes.',
   },
   {
@@ -298,6 +311,7 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     authMethod: 'api_key',
     requiredEnvVars: [],
     capabilities: { syncMessages: false },
+    credentialFields: [{ key: 'apiKey', label: 'API key', secret: true }],
     setupInstructions: 'Enter your Firecrawl API key (fc-...) to power deep site extraction.',
   },
   {
@@ -308,6 +322,7 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     authMethod: 'api_key',
     requiredEnvVars: [],
     capabilities: { crmSync: true },
+    credentialFields: [{ key: 'apiKey', label: 'API key', secret: true }],
     setupInstructions: 'Provide your Airscale API key; enrichment credits are billed to your Airscale account.',
   },
 ];

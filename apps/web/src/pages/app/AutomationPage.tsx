@@ -19,6 +19,11 @@ import {
   SlidersHorizontal,
   GitBranch,
   GripVertical,
+  Mail,
+  Linkedin,
+  Phone,
+  MessageSquare,
+  Users,
 } from 'lucide-react';
 import { api, ApiClientError } from '../../lib/api';
 import { useAuthStore } from '../../store/auth';
@@ -103,13 +108,10 @@ const NODE_LIBRARY = [
   { group: 'Triggers', type: 'trigger', label: 'Meeting No-Show Trigger', config: { event: 'meeting.no_show' } },
   { group: 'AI Nodes', type: 'ai_classify', label: 'AI Classify Message', config: {} },
   { group: 'AI Nodes', type: 'ai_classify', label: 'Sentiment & Intent Gate', config: { intent: 'INTERESTED' } },
-  { group: 'AI Nodes', type: 'comm_notify_team', label: 'Generate AI Draft Reply', config: { action: 'generate_draft' } },
   { group: 'Logic', type: 'condition', label: 'If / Else Condition', config: { logic: 'AND', rules: [{ field: 'trigger.score', operator: 'gte', value: 75 }] } },
   { group: 'CRM Actions', type: 'crm_add_note', label: 'Add Lead Note', config: { content: 'Automated workflow note' } },
   { group: 'CRM Actions', type: 'crm_update_lead', label: 'Update Lead Status', config: { status: 'Qualified' } },
-  { group: 'Communication', type: 'comm_notify_team', label: 'Notify Sales Team (Slack)', config: { title: 'Workflow Notification' } },
-  { group: 'Communication', type: 'crm_update_lead', label: 'Propose / Book Meeting Slot', config: { action: 'propose_meeting' } },
-  { group: 'Communication', type: 'comm_notify_team', label: 'Enroll in Follow-up Sequence', config: { action: 'enroll_sequence' } },
+  { group: 'Communication', type: 'comm_notify_team', label: 'Notify Sales Team', config: { title: 'Workflow Notification' } },
   { group: 'Control', type: 'delay', label: 'Delay / Wait', config: { durationMinutes: 60 } },
   { group: 'Control', type: 'request_approval', label: 'Request Human Approval', config: { actionSummary: 'Approve automated action' } },
   { group: 'Integrations', type: 'n8n_trigger', label: 'Execute n8n / Webhook', config: {} },
@@ -122,12 +124,16 @@ export function AutomationPage() {
   const { activeOrgId, activeWorkspaceId } = useAuthStore();
   const pushToast = useToastStore((s) => s.push);
 
-  const [tab, setTab] = useState<Tab>(isFollowUpsRoute ? 'sequences' : 'workflows');
+  // Approval notifications link to ?tab=executions
+  const [tab, setTab] = useState<Tab>(() =>
+    new URLSearchParams(location.search).get('tab') === 'executions'
+      ? 'executions'
+      : isFollowUpsRoute
+        ? 'sequences'
+        : 'workflows'
+  );
   const [statusFilter, setStatusFilter] = useState<'all' | 'ACTIVE' | 'DRAFT'>('all');
   const [testDrawerOpen, setTestDrawerOpen] = useState(false);
-  const [settingsDrawerOpen, setSettingsDrawerOpen] = useState(false);
-  const [stopOnReply, setStopOnReply] = useState(true);
-  const [stopOnMeeting, setStopOnMeeting] = useState(true);
 
   useEffect(() => {
     if (isFollowUpsRoute) {
@@ -181,10 +187,39 @@ export function AutomationPage() {
     };
   }, [draggingKey]);
 
-  // Sequence creation state
+  // Sequence creation state (multi-step omnichannel)
   const [seqName, setSeqName] = useState('');
-  const [seqSubject, setSeqSubject] = useState('Quick question about your sales workflow');
-  const [seqBody, setSeqBody] = useState('Hi {{firstName}}, wanted to share how Neqtra AI automates lead replies.');
+  const [seqStopOnReply, setSeqStopOnReply] = useState(true);
+  const [seqStopOnMeeting, setSeqStopOnMeeting] = useState(true);
+  const [seqSteps, setSeqSteps] = useState<
+    Array<{
+      delayDays: number;
+      channel: 'email' | 'linkedin' | 'voice_call' | 'whatsapp';
+      subject: string;
+      bodyTemplate: string;
+    }>
+  >([
+    {
+      delayDays: 0,
+      channel: 'email',
+      subject: 'Quick question about {{company}}',
+      bodyTemplate: 'Hi {{firstName}}, wanted to share how Neqtra AI automates lead replies and meeting booking.',
+    },
+    {
+      delayDays: 2,
+      channel: 'linkedin',
+      subject: '',
+      bodyTemplate: 'Hi {{firstName}} — sent a quick note via email about {{company}}. Worth a 10-min chat?',
+    },
+    {
+      delayDays: 4,
+      channel: 'voice_call',
+      subject: '',
+      bodyTemplate: 'Call {{firstName}} at {{company}} to follow up on email + LinkedIn touchpoints.',
+    },
+  ]);
+  const [enrollSeqId, setEnrollSeqId] = useState<string | null>(null);
+  const [selectedContactIds, setSelectedContactIds] = useState<string[]>([]);
 
   const metricsQuery = useQuery({
     queryKey: ['workflow-metrics', activeOrgId, activeWorkspaceId],
@@ -230,6 +265,27 @@ export function AutomationPage() {
     queryKey: ['workflow-sequences', activeOrgId, activeWorkspaceId],
     queryFn: () => api.get<SequenceDTO[]>('/workflows/sequences'),
     enabled: tab === 'sequences',
+  });
+
+  const rotationPoolQuery = useQuery({
+    queryKey: ['outbound-mailbox-pool', activeOrgId, activeWorkspaceId],
+    queryFn: () =>
+      api.get<{
+        totalMailboxes: number;
+        totalDailyCapacity: number;
+        totalSentToday: number;
+        totalRemainingToday: number;
+      }>('/workflows/outbound/mailbox-pool'),
+    enabled: tab === 'sequences' && Boolean(activeOrgId),
+  });
+
+  const enrollContactsQuery = useQuery({
+    queryKey: ['contacts-for-sequence', activeOrgId, activeWorkspaceId],
+    queryFn: () =>
+      api.get<Array<{ id: string; firstName: string; lastName: string | null; email: string; company: string | null }>>(
+        '/contacts?limit=100'
+      ),
+    enabled: Boolean(enrollSeqId),
   });
 
   const cloneTemplateMutation = useMutation({
@@ -336,15 +392,73 @@ export function AutomationPage() {
     mutationFn: () =>
       api.post('/workflows/sequences', {
         name: seqName,
-        steps: [
-          { delayDays: 0, channel: 'email', subject: seqSubject, bodyTemplate: seqBody },
-          { delayDays: 2, channel: 'email', subject: `Re: ${seqSubject}`, bodyTemplate: 'Following up in case this got buried!' },
-        ],
+        stopOnReply: seqStopOnReply,
+        stopOnMeeting: seqStopOnMeeting,
+        steps: seqSteps.map((s) => ({
+          delayDays: s.delayDays,
+          channel: s.channel,
+          subject: s.channel === 'email' ? s.subject : undefined,
+          bodyTemplate: s.bodyTemplate,
+        })),
       }),
     onSuccess: () => {
       setSeqName('');
       queryClient.invalidateQueries({ queryKey: ['workflow-sequences'] });
-      pushToast({ title: 'Sales sequence created', variant: 'success' });
+      pushToast({ title: 'Omnichannel sequence created', variant: 'success' });
+    },
+    onError: (err) => {
+      pushToast({
+        title: 'Could not create sequence',
+        description: err instanceof ApiClientError ? err.message : 'Check all step fields.',
+        variant: 'error',
+      });
+    },
+  });
+
+  const toggleSequenceStatusMutation = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: 'ACTIVE' | 'PAUSED' }) =>
+      api.patch(`/workflows/sequences/${id}/status`, { status }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['workflow-sequences'] });
+      pushToast({ title: 'Sequence status updated', variant: 'success' });
+    },
+  });
+
+  const bulkEnrollMutation = useMutation({
+    mutationFn: ({ sequenceId, contactIds }: { sequenceId: string; contactIds: string[] }) =>
+      api.post<{ enrolled: number; skippedOptOut: number; skippedExisting: number }>(
+        `/workflows/sequences/${sequenceId}/bulk-enroll`,
+        { contactIds }
+      ),
+    onSuccess: (res) => {
+      setEnrollSeqId(null);
+      setSelectedContactIds([]);
+      queryClient.invalidateQueries({ queryKey: ['workflow-sequences'] });
+      pushToast({
+        title: `Enrolled ${res.enrolled} contact${res.enrolled === 1 ? '' : 's'}`,
+        description:
+          res.skippedOptOut || res.skippedExisting
+            ? `${res.skippedExisting} already enrolled · ${res.skippedOptOut} opted-out skipped`
+            : undefined,
+        variant: 'success',
+      });
+    },
+  });
+
+  const runDueSequencesMutation = useMutation({
+    mutationFn: (sequenceId?: string) =>
+      api.post<{ processed: number; sent: number; stopped: number; deferred: number; completed: number }>(
+        '/workflows/sequences/run-due',
+        sequenceId ? { sequenceId } : {}
+      ),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['workflow-sequences'] });
+      queryClient.invalidateQueries({ queryKey: ['outbound-mailbox-pool'] });
+      pushToast({
+        title: `Processed ${res.processed} due step${res.processed === 1 ? '' : 's'}`,
+        description: `${res.sent} sent/queued · ${res.stopped} auto-stopped · ${res.deferred} deferred by cap`,
+        variant: 'success',
+      });
     },
   });
 
@@ -444,39 +558,42 @@ export function AutomationPage() {
         </Button>
       </div>
 
-      {/* Live Metrics */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Card className="p-3.5">
-          <p className="text-[11px] text-[#6B7280]">Workflows</p>
-          <p className="text-xl font-display font-bold mt-1 tabular-nums">
-            {metricsQuery.data?.totalWorkflows ?? 0}{' '}
-            <span className="text-xs font-normal text-[#059669]">
-              ({metricsQuery.data?.activeWorkflows ?? 0} active)
-            </span>
+      {/* Live Metrics (Corbel Pastel Tiles) */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+        <div className="cb-tile cb-sky p-4">
+          <p className="text-[11px] font-semibold opacity-80">Workflows</p>
+          <p className="text-2xl font-bold mt-1 tabular-nums leading-none">
+            {metricsQuery.data?.totalWorkflows ?? 0}
           </p>
-        </Card>
-        <Card className="p-3.5">
-          <p className="text-[11px] text-[#6B7280]">Executions Today</p>
-          <p className="text-xl font-display font-bold mt-1 tabular-nums">
+          <p className="text-[11px] opacity-75 mt-1">
+            {metricsQuery.data?.activeWorkflows ?? 0} active
+          </p>
+        </div>
+        <div className="cb-tile cb-mint p-4">
+          <p className="text-[11px] font-semibold opacity-80">Executions Today</p>
+          <p className="text-2xl font-bold mt-1 tabular-nums leading-none">
             {metricsQuery.data?.executionsToday ?? 0}
           </p>
-        </Card>
-        <Card className="p-3.5">
-          <p className="text-[11px] text-[#6B7280]">Completed / Failed</p>
-          <p className="text-xl font-display font-bold mt-1 tabular-nums">
+          <p className="text-[11px] opacity-75 mt-1">Durable runs</p>
+        </div>
+        <div className="cb-tile cb-lemon p-4">
+          <p className="text-[11px] font-semibold opacity-80">Completed / Failed</p>
+          <p className="text-2xl font-bold mt-1 tabular-nums leading-none">
             {metricsQuery.data?.successfulExecutions ?? 0} / {metricsQuery.data?.failedExecutions ?? 0}
           </p>
-        </Card>
-        <Card className="p-3.5">
-          <p className="text-[11px] text-[#6B7280]">Awaiting Approvals</p>
-          <p className="text-xl font-display font-bold mt-1 tabular-nums text-[#D97706]">
+          <p className="text-[11px] opacity-75 mt-1">All-time outcomes</p>
+        </div>
+        <div className="cb-tile cb-coral p-4">
+          <p className="text-[11px] font-semibold opacity-80">Awaiting Approvals</p>
+          <p className="text-2xl font-bold mt-1 tabular-nums leading-none">
             {metricsQuery.data?.awaitingApprovals ?? 0}
           </p>
-        </Card>
+          <p className="text-[11px] opacity-75 mt-1">Human-in-the-loop gates</p>
+        </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-1.5 border-b border-[#E5E7EB] overflow-x-auto pb-2">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
         {[
           { id: 'workflows', label: 'Workflows', icon: Workflow },
           { id: 'builder', label: 'Visual Builder', icon: Sparkles },
@@ -489,10 +606,10 @@ export function AutomationPage() {
             <button
               key={t.id}
               onClick={() => setTab(t.id as Tab)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
                 tab === t.id
-                  ? 'bg-[#111827] text-white'
-                  : 'text-[#4B5563] hover:bg-[#F1F3F6] hover:text-[#111827]'
+                  ? 'bg-[var(--cb-pill,#14202a)] text-[var(--cb-on-pill,#f3f7f8)] shadow-sm'
+                  : 'bg-white/75 text-[var(--cb-muted,#4c5a65)] border border-[var(--cb-line,rgba(20,32,42,0.09))] hover:bg-white hover:text-[var(--cb-text,#14202a)]'
               }`}
             >
               <Icon className="h-3.5 w-3.5" /> {t.label}
@@ -505,7 +622,7 @@ export function AutomationPage() {
       {tab === 'workflows' && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-1 rounded-lg bg-[#F5F5F5] p-1">
+            <div className="inline-flex items-center gap-1 rounded-full bg-[var(--cb-well,rgba(20,32,42,0.06))] p-1">
               {(
                 [
                   { id: 'all', label: 'All workflows' },
@@ -519,15 +636,15 @@ export function AutomationPage() {
                   onClick={() => setStatusFilter(f.id)}
                   className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${
                     statusFilter === f.id
-                      ? 'bg-white text-[#141414] shadow-card'
-                      : 'text-[#666666] hover:text-[#141414]'
+                      ? 'bg-white text-[#111827] shadow-card'
+                      : 'text-[#6B7280] hover:text-[#111827]'
                   }`}
                 >
                   {f.label}
                 </button>
               ))}
             </div>
-            <p className="text-[11px] text-[#666666]">
+            <p className="text-[11px] text-[#6B7280]">
               {(workflowsQuery.data ?? []).filter((w) => statusFilter === 'all' || w.status === statusFilter).length} workflows
             </p>
           </div>
@@ -632,13 +749,6 @@ export function AutomationPage() {
                   <Button
                     size="sm"
                     variant="secondary"
-                    onClick={() => setSettingsDrawerOpen(true)}
-                  >
-                    <SlidersHorizontal className="h-3.5 w-3.5" /> Settings
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="secondary"
                     onClick={() => setTestDrawerOpen(true)}
                   >
                     <Play className="h-3.5 w-3.5" /> Test
@@ -676,16 +786,16 @@ export function AutomationPage() {
             </Card>
 
             {/* Center: Interactive 2D Drag-and-Drop DAG Canvas */}
-            <Card className="lg:col-span-6 p-4 bg-[#FAF8F5] flex flex-col gap-3">
+            <Card className="lg:col-span-6 p-4 bg-[#FAFAFA] flex flex-col gap-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#666666]">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
                   Drag nodes to reposition · {builderNodes.length} nodes · {builderEdges.length} branches
                 </p>
                 <Button size="sm" variant="secondary" onClick={autoArrangeNodes}>
                   Auto-arrange
                 </Button>
               </div>
-              <div className="relative w-full h-[460px] rounded-xl border border-[#E5E5E5] bg-white overflow-auto select-none">
+              <div className="relative w-full h-[460px] rounded-xl border border-[#E5E7EB] bg-white overflow-auto select-none">
                 {(() => {
                   const canvasWidth = Math.max(
                     760,
@@ -754,14 +864,14 @@ export function AutomationPage() {
                                     height="18"
                                     rx="9"
                                     fill="#FFFFFF"
-                                    stroke="#E5E5E5"
+                                    stroke="#E5E7EB"
                                   />
                                   <text
                                     textAnchor="middle"
                                     dominantBaseline="central"
                                     fontSize="9"
                                     fontWeight="600"
-                                    fill="#141414"
+                                    fill="#111827"
                                   >
                                     {edge.conditionBranch}
                                   </text>
@@ -802,8 +912,8 @@ export function AutomationPage() {
                             style={{ left: x, top: y, width: 210 }}
                             className={`absolute p-3 rounded-xl border bg-white shadow-card cursor-grab active:cursor-grabbing transition-shadow ${
                               active
-                                ? 'border-[#141414] ring-2 ring-[#141414]/20 z-10'
-                                : 'border-[#E5E5E5] hover:border-[#9CA3AF]'
+                                ? 'border-[#111827] ring-2 ring-[#111827]/20 z-10'
+                                : 'border-[#E5E7EB] hover:border-[#9CA3AF]'
                             }`}
                           >
                             <div className="flex items-center justify-between gap-1.5">
@@ -872,9 +982,9 @@ export function AutomationPage() {
                       className="w-full rounded-lg border border-[#E5E7EB] p-2 font-mono text-[11px]"
                     />
                   </div>
-                  <div className="space-y-2 pt-1 border-t border-[#E5E5E5]">
+                  <div className="space-y-2 pt-1 border-t border-[#E5E7EB]">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-semibold text-[#141414] flex items-center gap-1">
+                      <span className="text-[11px] font-semibold text-[#111827] flex items-center gap-1">
                         <GitBranch className="h-3.5 w-3.5" /> Outgoing Branches
                       </span>
                       {builderNodes.length > 1 && (
@@ -899,7 +1009,7 @@ export function AutomationPage() {
                               },
                             ]);
                           }}
-                          className="text-[11px] font-semibold text-[#17823E] hover:underline"
+                          className="text-[11px] font-semibold text-[#059669] hover:underline"
                         >
                           + Add Branch
                         </button>
@@ -911,7 +1021,7 @@ export function AutomationPage() {
                       .map(({ edge, idx }) => (
                         <div
                           key={`${edge.sourceNodeKey}-${idx}`}
-                          className="rounded-lg border border-[#E5E5E5] bg-[#FAF8F5] p-2 space-y-1.5"
+                          className="rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] p-2 space-y-1.5"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <select
@@ -925,7 +1035,7 @@ export function AutomationPage() {
                                   )
                                 );
                               }}
-                              className="h-7 rounded border border-[#E5E5E5] bg-white px-2 text-[11px]"
+                              className="h-7 rounded border border-[#E5E7EB] bg-white px-2 text-[11px]"
                             >
                               <option value="default">default</option>
                               <option value="true">true</option>
@@ -954,7 +1064,7 @@ export function AutomationPage() {
                                 )
                               );
                             }}
-                            className="w-full h-7 rounded border border-[#E5E5E5] bg-white px-2 text-[11px]"
+                            className="w-full h-7 rounded border border-[#E5E7EB] bg-white px-2 text-[11px]"
                           >
                             {builderNodes
                               .filter((n) => n.nodeKey !== selectedNode.nodeKey)
@@ -1019,56 +1129,350 @@ export function AutomationPage() {
 
       {/* TAB: SEQUENCES */}
       {tab === 'sequences' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <Card className="lg:col-span-5 p-5 space-y-3 h-fit">
-            <h2 className="text-sm font-semibold text-[#111827]">Create Sales Sequence</h2>
-            <p className="text-xs text-[#6B7280]">
-              Automatically stops on reply, meeting booked, or contact opt-out/unsubscribe.
-            </p>
-            <Input
-              label="Sequence Name"
-              placeholder="Inbound Demo Follow-up (3-Step)"
-              value={seqName}
-              onChange={(e) => setSeqName(e.target.value)}
-            />
-            <Input
-              label="Step 1 Subject"
-              value={seqSubject}
-              onChange={(e) => setSeqSubject(e.target.value)}
-            />
-            <div>
-              <label className="block text-xs font-medium text-[#374151] mb-1">Step 1 Body</label>
-              <textarea
-                aria-label="Step 1 Body"
-                rows={3}
-                value={seqBody}
-                onChange={(e) => setSeqBody(e.target.value)}
-                className="w-full rounded-lg border border-[#E5E7EB] p-2.5 text-xs"
-              />
+        <div className="space-y-4">
+          {/* Rotation Capacity & Run Due Bar */}
+          <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 text-xs">
+              <span className="font-semibold text-[#111827]">Omnichannel Outbound Engine</span>
+              {rotationPoolQuery.data && (
+                <Badge variant={rotationPoolQuery.data.totalRemainingToday > 0 ? 'success' : 'warning'}>
+                  Mailbox Pool: {rotationPoolQuery.data.totalRemainingToday} / {rotationPoolQuery.data.totalDailyCapacity} sends left today ({rotationPoolQuery.data.totalMailboxes} connected)
+                </Badge>
+              )}
+              <span className="text-[#6B7280]">
+                Supports Email (auto-rotated), LinkedIn, Smart Dialer Voice &amp; WhatsApp with auto-stop on reply/booking.
+              </span>
             </div>
             <Button
-              loading={createSequenceMutation.isPending}
-              disabled={seqName.trim().length < 2}
-              onClick={() => createSequenceMutation.mutate()}
-              className="w-full"
+              size="sm"
+              variant="secondary"
+              loading={runDueSequencesMutation.isPending}
+              onClick={() => runDueSequencesMutation.mutate(undefined)}
             >
-              Create Sequence
+              <Play className="h-3.5 w-3.5" /> Run Due Steps Now
             </Button>
           </Card>
 
-          <div className="lg:col-span-7 space-y-3">
-            {sequencesQuery.data?.map((seq) => (
-              <Card key={seq.id} className="p-4 space-y-2">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-[#111827]">{seq.name}</h3>
-                  <Badge variant="success">{seq.status}</Badge>
-                </div>
-                <p className="text-xs text-[#6B7280]">
-                  {seq.steps.length} steps · {seq._count.enrollments} enrolled contacts
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <Card className="lg:col-span-5 p-5 space-y-3.5 h-fit">
+              <div>
+                <h2 className="text-sm font-semibold text-[#111827]">Create Omnichannel Sequence</h2>
+                <p className="text-xs text-[#6B7280] mt-0.5">
+                  Use <code className="bg-gray-100 px-1 rounded">{'{{firstName}}'}</code> and{' '}
+                  <code className="bg-gray-100 px-1 rounded">{'{{company}}'}</code> merge tags.
                 </p>
-              </Card>
-            ))}
+              </div>
+              <Input
+                label="Sequence Name"
+                placeholder="Outbound B2B Multi-Touch (Email + LinkedIn + Call)"
+                value={seqName}
+                onChange={(e) => setSeqName(e.target.value)}
+              />
+
+              <div className="flex flex-wrap gap-3 text-xs text-[#374151]">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={seqStopOnReply}
+                    onChange={(e) => setSeqStopOnReply(e.target.checked)}
+                    className="rounded border-gray-300"
+                  />
+                  Stop on reply
+                </label>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={seqStopOnMeeting}
+                    onChange={(e) => setSeqStopOnMeeting(e.target.checked)}
+                    className="rounded border-gray-300"
+                  />
+                  Stop on meeting booked
+                </label>
+              </div>
+
+              <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
+                {seqSteps.map((step, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-3 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#111827]">Step {idx + 1}</span>
+                      <div className="flex items-center gap-2">
+                        <select
+                          aria-label={`Step ${idx + 1} channel`}
+                          value={step.channel}
+                          onChange={(e) =>
+                            setSeqSteps((prev) =>
+                              prev.map((s, i) =>
+                                i === idx
+                                  ? { ...s, channel: e.target.value as typeof s.channel }
+                                  : s
+                              )
+                            )
+                          }
+                          className="h-7 rounded-md border border-[#E5E7EB] bg-white px-2 text-xs"
+                        >
+                          <option value="email">Email (Rotated)</option>
+                          <option value="linkedin">LinkedIn</option>
+                          <option value="voice_call">Smart Dialer Call</option>
+                          <option value="whatsapp">WhatsApp</option>
+                        </select>
+                        <div className="flex items-center gap-1 text-xs text-[#6B7280]">
+                          <span>Day</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={90}
+                            value={step.delayDays}
+                            onChange={(e) =>
+                              setSeqSteps((prev) =>
+                                prev.map((s, i) =>
+                                  i === idx ? { ...s, delayDays: Number(e.target.value) || 0 } : s
+                                )
+                              )
+                            }
+                            className="w-14 h-7 rounded-md border border-[#E5E7EB] bg-white px-2 text-xs"
+                          />
+                        </div>
+                        {seqSteps.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setSeqSteps((prev) => prev.filter((_, i) => i !== idx))}
+                            className="text-[#9CA3AF] hover:text-rose-600"
+                            title="Remove step"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {step.channel === 'email' && (
+                      <input
+                        type="text"
+                        placeholder="Email subject"
+                        value={step.subject}
+                        onChange={(e) =>
+                          setSeqSteps((prev) =>
+                            prev.map((s, i) => (i === idx ? { ...s, subject: e.target.value } : s))
+                          )
+                        }
+                        className="w-full h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
+                      />
+                    )}
+                    <textarea
+                      rows={2}
+                      placeholder={
+                        step.channel === 'voice_call'
+                          ? 'Call script / talking points for SDR...'
+                          : 'Message template...'
+                      }
+                      value={step.bodyTemplate}
+                      onChange={(e) =>
+                        setSeqSteps((prev) =>
+                          prev.map((s, i) =>
+                            i === idx ? { ...s, bodyTemplate: e.target.value } : s
+                          )
+                        )
+                      }
+                      className="w-full rounded-lg border border-[#E5E7EB] bg-white p-2 text-xs"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() =>
+                    setSeqSteps((prev) => [
+                      ...prev,
+                      {
+                        delayDays: (prev[prev.length - 1]?.delayDays ?? 0) + 2,
+                        channel: 'email',
+                        subject: 'Following up',
+                        bodyTemplate: 'Hi {{firstName}}, checking if this is relevant for {{company}}.',
+                      },
+                    ])
+                  }
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add Step
+                </Button>
+                <Button
+                  loading={createSequenceMutation.isPending}
+                  disabled={seqName.trim().length < 2 || seqSteps.some((s) => s.bodyTemplate.trim().length < 5)}
+                  onClick={() => createSequenceMutation.mutate()}
+                  className="flex-1"
+                >
+                  Create Sequence
+                </Button>
+              </div>
+            </Card>
+
+            <div className="lg:col-span-7 space-y-3">
+              {sequencesQuery.data?.length === 0 && (
+                <EmptyState
+                  icon={<Rocket className="h-5 w-5" />}
+                  title="No omnichannel sequences yet"
+                  description="Create your first Email + LinkedIn + Smart Dialer sequence on the left."
+                />
+              )}
+              {sequencesQuery.data?.map((seq) => (
+                <Card key={seq.id} className="p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-semibold text-[#111827]">{seq.name}</h3>
+                      <p className="text-xs text-[#6B7280] mt-0.5">
+                        {seq.steps.length} step{seq.steps.length === 1 ? '' : 's'} · {seq._count.enrollments} enrolled
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge variant={seq.status === 'ACTIVE' ? 'success' : 'warning'}>{seq.status}</Badge>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setEnrollSeqId(seq.id);
+                          setSelectedContactIds([]);
+                        }}
+                      >
+                        <Users className="h-3.5 w-3.5" /> Enroll
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() =>
+                          toggleSequenceStatusMutation.mutate({
+                            id: seq.id,
+                            status: seq.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE',
+                          })
+                        }
+                      >
+                        {seq.status === 'ACTIVE' ? (
+                          <>
+                            <Pause className="h-3.5 w-3.5" /> Pause
+                          </>
+                        ) : (
+                          <>
+                            <Play className="h-3.5 w-3.5" /> Resume
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Visual Omnichannel Step Timeline */}
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    {seq.steps.map((st, idx) => {
+                      const Icon =
+                        st.channel === 'voice_call'
+                          ? Phone
+                          : st.channel === 'linkedin'
+                            ? Linkedin
+                            : st.channel === 'whatsapp'
+                              ? MessageSquare
+                              : Mail;
+                      const label =
+                        st.channel === 'voice_call'
+                          ? 'Voice Call'
+                          : st.channel === 'linkedin'
+                            ? 'LinkedIn'
+                            : st.channel === 'whatsapp'
+                              ? 'WhatsApp'
+                              : 'Email';
+                      return (
+                        <div key={st.id} className="inline-flex items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[#E5E7EB] bg-[#F9FAFB] px-2.5 py-1 text-[11px] font-medium text-[#374151]">
+                            <Icon className="h-3 w-3 text-[#4B5563]" />
+                            Day {st.delayDays} · {label}
+                          </span>
+                          {idx < seq.steps.length - 1 && (
+                            <span className="text-[11px] text-[#9CA3AF]">→</span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </Card>
+              ))}
+            </div>
           </div>
+
+          {/* Bulk Enroll Contacts Modal */}
+          {enrollSeqId && (
+            <div
+              className="fixed inset-0 z-50 bg-[#111827]/35 flex items-center justify-center p-4"
+              onClick={() => setEnrollSeqId(null)}
+            >
+              <div
+                className="w-full max-w-md bg-white border border-[#E5E7EB] rounded-2xl shadow-elevated p-5 space-y-4"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div>
+                  <h3 className="text-sm font-semibold text-[#111827]">Enroll Contacts in Sequence</h3>
+                  <p className="text-xs text-[#6B7280] mt-0.5">
+                    Opted-out and already-enrolled contacts are automatically skipped.
+                  </p>
+                </div>
+                <div className="max-h-64 overflow-y-auto divide-y divide-gray-100 border border-[#E5E7EB] rounded-xl">
+                  {enrollContactsQuery.isLoading ? (
+                    <div className="p-4 text-xs text-[#6B7280]">Loading contacts…</div>
+                  ) : (enrollContactsQuery.data ?? []).length === 0 ? (
+                    <div className="p-4 text-xs text-[#6B7280]">No contacts found in this workspace.</div>
+                  ) : (
+                    (enrollContactsQuery.data ?? []).map((c) => {
+                      const checked = selectedContactIds.includes(c.id);
+                      return (
+                        <label
+                          key={c.id}
+                          className="flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-gray-50 cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setSelectedContactIds((prev) =>
+                                checked ? prev.filter((id) => id !== c.id) : [...prev, c.id]
+                              )
+                            }
+                            className="rounded border-gray-300"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="font-medium text-[#111827] truncate">
+                              {c.firstName} {c.lastName ?? ''}
+                            </p>
+                            <p className="text-[11px] text-[#6B7280] truncate">
+                              {c.email}
+                              {c.company ? ` · ${c.company}` : ''}
+                            </p>
+                          </div>
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
+                <div className="flex justify-end gap-2">
+                  <Button size="sm" variant="secondary" onClick={() => setEnrollSeqId(null)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    loading={bulkEnrollMutation.isPending}
+                    disabled={selectedContactIds.length === 0}
+                    onClick={() =>
+                      bulkEnrollMutation.mutate({
+                        sequenceId: enrollSeqId,
+                        contactIds: selectedContactIds,
+                      })
+                    }
+                  >
+                    Enroll ({selectedContactIds.length})
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1152,8 +1556,8 @@ export function AutomationPage() {
         subtitle="Runs this workflow against the backend execution engine with your saved nodes."
       >
         <div className="space-y-4 text-xs">
-          <div className="rounded-xl border border-[#E5E5E5] bg-[#FAF8F5] p-3.5 space-y-2">
-            <p className="font-semibold text-[#141414]">Execution Summary</p>
+          <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5 space-y-2">
+            <p className="font-semibold text-[#111827]">Execution Summary</p>
             <p className="text-[#4B5563]">
               Nodes: <span className="font-mono font-semibold">{builderNodes.length}</span> · Edges:{' '}
               <span className="font-mono font-semibold">{builderEdges.length}</span>
@@ -1162,12 +1566,12 @@ export function AutomationPage() {
               {builderNodes.map((n, idx) => (
                 <div
                   key={n.nodeKey}
-                  className="flex items-center justify-between rounded-lg bg-white border border-[#E5E5E5] px-2.5 py-1.5"
+                  className="flex items-center justify-between rounded-lg bg-white border border-[#E5E7EB] px-2.5 py-1.5"
                 >
-                  <span className="font-medium text-[#141414]">
+                  <span className="font-medium text-[#111827]">
                     {idx + 1}. {n.label}
                   </span>
-                  <span className="font-mono text-[10px] text-[#666666]">{n.nodeType}</span>
+                  <span className="font-mono text-[10px] text-[#6B7280]">{n.nodeType}</span>
                 </div>
               ))}
             </div>
@@ -1185,48 +1589,6 @@ export function AutomationPage() {
               <Play className="h-3.5 w-3.5" /> Execute Workflow Test Run
             </Button>
           )}
-        </div>
-      </Drawer>
-
-      {/* Workflow Settings Drawer */}
-      <Drawer
-        open={settingsDrawerOpen}
-        onClose={() => setSettingsDrawerOpen(false)}
-        title="Workflow Stop & Retry Policy"
-        subtitle="Configure global exit conditions and approval safety rules."
-      >
-        <div className="space-y-4 text-xs">
-          <label className="flex items-start justify-between gap-3 rounded-xl border border-[#E5E5E5] p-3.5 cursor-pointer">
-            <div>
-              <p className="font-semibold text-[#141414]">Stop sequence on prospect reply</p>
-              <p className="text-[#666666] mt-0.5">
-                Immediately halts pending follow-ups when an inbound message arrives.
-              </p>
-            </div>
-            <input
-              type="checkbox"
-              checked={stopOnReply}
-              onChange={(e) => setStopOnReply(e.target.checked)}
-              className="mt-0.5 accent-[#17823E]"
-            />
-          </label>
-          <label className="flex items-start justify-between gap-3 rounded-xl border border-[#E5E5E5] p-3.5 cursor-pointer">
-            <div>
-              <p className="font-semibold text-[#141414]">Stop sequence on booked meeting</p>
-              <p className="text-[#666666] mt-0.5">
-                Cancels scheduled workflow reminders once a calendar invite is confirmed.
-              </p>
-            </div>
-            <input
-              type="checkbox"
-              checked={stopOnMeeting}
-              onChange={(e) => setStopOnMeeting(e.target.checked)}
-              className="mt-0.5 accent-[#17823E]"
-            />
-          </label>
-          <p className="text-[11px] text-[#666666]">
-            Engine-level stop-on-reply and opt-out guards are enforced automatically in backend sequence workers.
-          </p>
         </div>
       </Drawer>
     </div>

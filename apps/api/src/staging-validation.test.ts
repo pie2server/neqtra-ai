@@ -24,6 +24,9 @@ const bullPrefix = `neqtra_stg_${runId}`;
 describe('Controlled Staging Workflow & Phase 4 Resilience Validation', () => {
   beforeAll(() => {
     setAITransportForTests(new MockAIProviderTransport());
+    vi.stubEnv('OPENAI_API_KEY', 'test');
+    vi.stubEnv('GOOGLE_CLIENT_ID', 'id');
+    vi.stubEnv('GOOGLE_CLIENT_SECRET', 'secret');
     // Provider HTTP goes through the outbound boundary (node:http); route it via the mocked global fetch.
     setOutboundTransportForTests(fetchTransportForTests);
   });
@@ -182,6 +185,7 @@ describe('Controlled Staging Workflow & Phase 4 Resilience Validation', () => {
     expect(actRes.status).toBe(200);
 
     // Connect Smartlead (returns encrypted per-integration webhook secret; unverified against live vendor API)
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ ok: true }));
     const integRes = await request(app)
       .post('/api/v1/integrations/smartlead/connect')
       .set('Authorization', `Bearer ${tokenA}`)

@@ -5,7 +5,10 @@ build/
 *.tsbuildinfo
 .env
 .env.local
+.env.telephony
 .env.*.local
+.env.coolify.ready
+neqtra_backup.sql
 logs/
 *.log
 .DS_Store

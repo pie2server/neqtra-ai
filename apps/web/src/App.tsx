@@ -1,24 +1,18 @@
 import { Suspense, lazy, useEffect, useState, type ComponentType } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import type { AuthUserDTO } from '@neqtra/types';
-import { api } from './lib/api';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { useAuthStore } from './store/auth';
+import { useFreshProfile } from './hooks/useSession';
+import { useNotificationClicks } from './hooks/useNotificationClicks';
 import { ToastContainer } from './components/ui/ToastContainer';
+import { BrandLoader } from './components/ui/BrandLoader';
 import { PublicLayout } from './layouts/PublicLayout';
+import { NoAdminAccess } from './components/admin/NoAdminAccess';
 
 function lazyNamed<T extends Record<string, ComponentType<any>>, K extends keyof T>(
   loader: () => Promise<T>,
   name: K
 ) {
   return lazy(async () => ({ default: (await loader())[name] }));
-}
-
-function PageLoader() {
-  return (
-    <div className="min-h-[60vh] flex items-center justify-center bg-[#F8F9FB] text-xs font-medium text-[#6B7280]">
-      Loading workspace view...
-    </div>
-  );
 }
 
 const HomePage = lazyNamed(() => import('./pages/public/HomePage'), 'HomePage');
@@ -39,8 +33,16 @@ const InvitePage = lazyNamed(() => import('./pages/public/InvitePage'), 'InviteP
 const NotFoundPage = lazyNamed(() => import('./pages/NotFoundPage'), 'NotFoundPage');
 const ResetPasswordPage = lazyNamed(() => import('./pages/public/PasswordPages'), 'ResetPasswordPage');
 
+const GetAppPage = lazyNamed(() => import('./pages/public/GetAppPage'), 'GetAppPage');
+const BookingPage = lazyNamed(() => import('./pages/public/BookingPage'), 'BookingPage');
+const ManageBookingPage = lazyNamed(() => import('./pages/public/BookingPage'), 'ManageBookingPage');
+
 const AppShell = lazyNamed(() => import('./layouts/AppShell'), 'AppShell');
 const OverviewPage = lazyNamed(() => import('./pages/app/OverviewPage'), 'OverviewPage');
+const OpenLinkPage = lazyNamed(() => import('./pages/app/OpenLinkPage'), 'OpenLinkPage');
+const PhoneAppPage = lazyNamed(() => import('./pages/app/PhoneAppPage'), 'PhoneAppPage');
+const SmartDialerPage = lazyNamed(() => import('./pages/app/SmartDialerPage'), 'SmartDialerPage');
+const OAuthCallbackPage = lazyNamed(() => import('./pages/app/OAuthCallbackPage'), 'OAuthCallbackPage');
 const SettingsPage = lazyNamed(() => import('./pages/app/SettingsPage'), 'SettingsPage');
 const InboxPage = lazyNamed(() => import('./pages/app/InboxPage'), 'InboxPage');
 const ContactsPage = lazyNamed(() => import('./pages/app/ContactsPage'), 'ContactsPage');
@@ -89,61 +91,78 @@ const AdminReleasesPage = lazyNamed(() => import('./pages/admin/AdminReleasesPag
 const AdminTenantControlPage = lazyNamed(() => import('./pages/admin/AdminTenantControlPage'), 'AdminTenantControlPage');
 const CustomMarketingPage = lazyNamed(() => import('./pages/public/MarketingPages'), 'CustomMarketingPage');
 
+const MOBILE_MEDIA_QUERY = '(max-width: 767px)';
+const INITIAL_MOBILE_BOOT_MS = 650;
+
+function isMobileViewport(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia(MOBILE_MEDIA_QUERY).matches;
+}
+
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const accessToken = useAuthStore((s) => s.accessToken);
-  const location = useLocation();
+  const user = useAuthStore((s) => s.user);
+  const { pathname, search } = useLocation();
   if (!accessToken) {
-    const next = encodeURIComponent(location.pathname + location.search);
+    const next = encodeURIComponent(pathname + search);
     return <Navigate to={`/login?next=${next}`} replace />;
   }
+  // Pure platform admins without an organization belong in /admin, not /app
+  if (
+    pathname.startsWith('/app') &&
+    user?.isPlatformAdmin &&
+    (!user.organizations || user.organizations.length === 0)
+  ) {
+    return <Navigate to="/admin" replace />;
+  }
+  return <>{children}</>;
+}
+
+/** Agents are edited in a window on the agents page. */
+function EditAgentRedirect() {
+  const { id } = useParams();
+  return <Navigate to={`/app/agents?edit=${id}`} replace />;
+}
+
+/** Signed-in people don't need to log in or sign up. */
+function GuestRoute({ children }: { children: React.ReactNode }) {
+  // Only on arrival: after signing in, the page itself decides where to go next
+  const [redirectTo] = useState(() => {
+    const { accessToken, user } = useAuthStore.getState();
+    if (!accessToken || !user) return null;
+    // The sign-in page checks ?next= and goes there itself
+    if (new URLSearchParams(window.location.search).has('next')) return null;
+    return user.isPlatformAdmin ? '/admin' : '/app';
+  });
+  if (redirectTo) return <Navigate to={redirectTo} replace />;
   return <>{children}</>;
 }
 
 function AdminRoute({ children }: { children: React.ReactNode }) {
-  const { user, accessToken, setUser } = useAuthStore();
-  const [checking, setChecking] = useState(() => Boolean(accessToken && !user?.isPlatformAdmin));
-
-  useEffect(() => {
-    if (!accessToken || user?.isPlatformAdmin) {
-      setChecking(false);
-      return;
-    }
-    let active = true;
-    api
-      .get<{ user: AuthUserDTO }>('/auth/me')
-      .then((res) => {
-        if (active && res?.user) {
-          setUser(res.user);
-        }
-      })
-      .catch(() => {
-        // ignore
-      })
-      .finally(() => {
-        if (active) setChecking(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [accessToken, user?.isPlatformAdmin, setUser]);
-
-  if (checking) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F8F9FB] text-xs text-[#6B7280]">
-        Verifying Super Admin access...
-      </div>
-    );
-  }
-  if (!user?.isPlatformAdmin) {
-    return <Navigate to="/app" replace />;
-  }
+  const user = useAuthStore((s) => s.user);
+  const profile = useFreshProfile();
+  // Admin rights may have been given after this browser signed in
+  if (profile.isLoading) return <BrandLoader fullScreen />;
+  if (!(profile.data ?? user)?.isPlatformAdmin) return <NoAdminAccess />;
   return <>{children}</>;
 }
 
 export function App() {
+  useNotificationClicks();
+  const [booting, setBooting] = useState(() => isMobileViewport());
+
+  useEffect(() => {
+    if (!booting) return;
+    const timer = setTimeout(() => setBooting(false), INITIAL_MOBILE_BOOT_MS);
+    return () => clearTimeout(timer);
+  }, [booting]);
+
+  if (booting) {
+    return <BrandLoader fullScreen />;
+  }
+
   return (
     <>
-      <Suspense fallback={<PageLoader />}>
+      <Suspense fallback={<BrandLoader fullScreen />}>
         <Routes>
         {/* Public Marketing & Auth Routes */}
         <Route element={<PublicLayout />}>
@@ -161,13 +180,20 @@ export function App() {
           <Route path="/terms" element={<LegalPage type="terms" />} />
           <Route path="/cookies" element={<LegalPage type="cookies" />} />
           <Route path="/p/:slug" element={<CustomMarketingPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/invite" element={<InvitePage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
+
+        {/* Full-Page Split-Screen Auth Routes */}
+        <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
+        <Route path="/register" element={<GuestRoute><RegisterPage /></GuestRoute>} />
+
+        {/* Customers book here without an account */}
+        <Route path="/get-app" element={<GetAppPage />} />
+        <Route path="/book/:slug/:type?" element={<BookingPage />} />
+        <Route path="/book/manage/:token" element={<ManageBookingPage />} />
 
         {/* Full-Page Inbox Agent Setup & Edit Wizard */}
         <Route
@@ -180,11 +206,7 @@ export function App() {
         />
         <Route
           path="/app/agents/:id/edit"
-          element={
-            <ProtectedRoute>
-              <AgentSetupPage />
-            </ProtectedRoute>
-          }
+          element={<EditAgentRedirect />}
         />
 
         {/* Authenticated Multi-Tenant SaaS Application */}
@@ -199,6 +221,9 @@ export function App() {
           <Route index element={<OverviewPage />} />
           <Route path="setup" element={<SetupWizardPage />} />
           <Route path="settings" element={<SettingsPage />} />
+          <Route path="phone" element={<PhoneAppPage />} />
+          <Route path="smart-dialer" element={<SmartDialerPage />} />
+          <Route path="open" element={<OpenLinkPage />} />
           <Route path="inbox" element={<InboxPage />} />
           <Route path="contacts" element={<ContactsPage />} />
           <Route path="leads" element={<LeadsPage />} />
@@ -208,9 +233,13 @@ export function App() {
           <Route path="agents" element={<AgentsPage />} />
           <Route path="knowledge" element={<KnowledgePage />} />
           <Route path="integrations" element={<IntegrationsHubPage />} />
+          <Route path="integrations/callback" element={<OAuthCallbackPage />} />
           <Route path="mailboxes" element={<MailboxesPage />} />
           <Route path="meetings" element={<MeetingsPage />} />
-          <Route path="meeting-reminders" element={<MeetingsPage />} />
+          <Route
+            path="meeting-reminders"
+            element={<Navigate to="/app/meetings?tab=reminders" replace />}
+          />
           <Route path="automations" element={<AutomationPage />} />
           <Route path="follow-ups" element={<AutomationPage />} />
           <Route path="analytics" element={<AnalyticsPage />} />

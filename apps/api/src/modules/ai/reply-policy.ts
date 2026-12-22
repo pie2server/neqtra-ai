@@ -231,6 +231,8 @@ export async function approveAndDeliver(input: {
   idempotencyKey: string;
   /** Explicit "send anyway" for a reply queued before a human takeover. Only callers with a user identity may pass it. */
   overrideTakeover?: boolean;
+  /** Added below the reply, e.g. the link of the meeting that was just booked. */
+  appendText?: string;
 }) {
   const decisionStatus = input.editedReply ? 'EDITED_AND_APPROVED' : 'APPROVED';
   const claimed = await prisma.approvalRequest.updateMany({
@@ -245,7 +247,7 @@ export async function approveAndDeliver(input: {
   if (claimed.count === 0) throw new NotFoundError('Pending ApprovalRequest');
 
   const approval = await prisma.approvalRequest.findUniqueOrThrow({ where: { id: input.approvalId } });
-  const finalText = input.editedReply ?? approval.proposedReply;
+  const finalText = [input.editedReply ?? approval.proposedReply, input.appendText].filter(Boolean).join('\n\n');
   const releaseClaim = () =>
     prisma.approvalRequest.update({ where: { id: approval.id }, data: { status: 'PENDING' } });
 
@@ -327,5 +329,5 @@ export async function approveAndDeliver(input: {
     throw new AppError(403, OUTBOUND_DISABLED_CODE, OUTBOUND_DISABLED_MESSAGE);
   }
   // DELIVERY_FAILED: nothing was sent and the approval is PENDING again.
-  return { approval: pending, delivered: false, outcomeUnknown: false, deliveryNote: result.dispatch?.errorMessage };
+  return { approval: pending, delivered: false, outcomeUnknown: false, requiresConnection: Boolean(result.dispatch?.requiresConnection), deliveryNote: result.dispatch?.errorMessage };
 }

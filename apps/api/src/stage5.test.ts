@@ -28,6 +28,7 @@ describe('Stage 5 — Automation Engine, Branching, Approvals, Delays, Sequences
 
   beforeAll(async () => {
     setAITransportForTests(new MockAIProviderTransport());
+    process.env.OPENAI_API_KEY = 'test';
 
     const emailA = `stage5-a-${runId}@neqtra-test.com`;
     const emailB = `stage5-b-${runId}@neqtra-test.com`;
@@ -78,6 +79,7 @@ describe('Stage 5 — Automation Engine, Branching, Approvals, Delays, Sequences
   });
 
   afterAll(async () => {
+    delete process.env.OPENAI_API_KEY;
     const users = await prisma.user.findMany({
       where: { email: { in: createdEmails } },
       include: { memberships: true },

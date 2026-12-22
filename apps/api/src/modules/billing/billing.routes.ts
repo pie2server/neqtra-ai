@@ -11,6 +11,8 @@ import {
   requireTenantContext,
   type AuthenticatedRequest,
 } from '../../middleware/auth.js';
+import { notifyMembers, resolveNotifications } from '../notifications/notify.js';
+import { evaluateOrganizationTrial } from './trial-lifecycle.service.js';
 
 export const billingRouter = Router();
 
@@ -196,6 +198,7 @@ async function processVerifiedBillingEvent(input: {
             },
           });
         });
+        await resolveNotifications(`payment_${org.id}`);
       } else if (
         input.eventType === 'customer.subscription.deleted' ||
         input.eventType === 'subscription.cancelled' ||
@@ -257,6 +260,16 @@ async function processVerifiedBillingEvent(input: {
               },
             },
           });
+        });
+        await notifyMembers({
+          organizationId: org.id,
+          workspaceId: null,
+          permission: 'org:billing',
+          type: 'PROBLEM',
+          title: 'Your payment did not go through',
+          body: 'Update your payment details within 7 days to keep your plan.',
+          linkUrl: '/app/billing',
+          dedupeKey: `payment_${org.id}`,
         });
       } else if (
         input.eventType === 'charge.refunded' ||
@@ -454,10 +467,30 @@ billingRouter.get('/plans', async (_req, res, next) => {
 });
 
 billingRouter.get(
+  '/trial-status',
+  requirePermission('org:read'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const trialStatus = await evaluateOrganizationTrial(req.tenant!.organizationId);
+      res.json({
+        success: true,
+        data: {
+          ...trialStatus,
+          isOwner: req.tenant!.role === 'ORG_OWNER',
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+billingRouter.get(
   '/subscription',
   requirePermission('org:read'),
   async (req: AuthenticatedRequest, res, next) => {
     try {
+      await evaluateOrganizationTrial(req.tenant!.organizationId);
       const sub = await prisma.subscription.findUnique({
         where: { organizationId: req.tenant!.organizationId },
         include: { plan: true },
@@ -619,6 +652,7 @@ billingRouter.get(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const orgId = req.tenant!.organizationId;
+      await evaluateOrganizationTrial(orgId);
       const [sub, members, workspaces, agents, workflows] = await Promise.all([
         prisma.subscription.findUnique({ where: { organizationId: orgId }, include: { plan: true } }),
         prisma.organizationMember.count({ where: { organizationId: orgId } }),

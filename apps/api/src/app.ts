@@ -26,6 +26,7 @@ import { knowledgeRouter } from './modules/knowledge/knowledge.routes.js';
 import { integrationsRouter } from './modules/integrations/integrations.routes.js';
 import { webhooksRouter } from './modules/webhooks/webhooks.routes.js';
 import { meetingsRouter } from './modules/meetings/meetings.routes.js';
+import { publicBookingRouter } from './modules/meetings/public-booking.routes.js';
 import { workflowsRouter } from './modules/workflows/workflows.routes.js';
 import { notificationsRouter } from './modules/notifications/notifications.routes.js';
 import { usageRouter } from './modules/usage/usage.routes.js';
@@ -36,6 +37,7 @@ import { adminRouter } from './modules/admin/admin.routes.js';
 import { externalRouter } from './modules/external/external.routes.js';
 import { mcpRouter } from './modules/mcp/mcp.routes.js';
 import { publicExperienceRouter } from './modules/studio/public-experience.routes.js';
+import { dialerRouter } from './modules/dialer/dialer.routes.js';
 import { eventsRouter } from './lib/realtime.js';
 
 export function createApp() {
@@ -134,10 +136,12 @@ export function createApp() {
   app.use('/api/v1/integrations', integrationsRouter);
   app.use('/api/v1/webhooks', webhooksRouter);
   app.use('/api/v1/meetings', meetingsRouter);
+  app.use('/api/v1/public/booking', publicBookingRouter);
   app.use('/api/v1/workflows', workflowsRouter);
   app.use('/api/v1/notifications', notificationsRouter);
   app.use('/api/v1/usage', usageRouter);
   app.use('/api/v1/billing', billingRouter);
+  app.use('/api/v1/dialer', dialerRouter);
   app.use('/api/v1/reports', reportsRouter);
   app.use('/api/v1/api-keys', apiKeysRouter);
   app.use('/api/v1/admin', adminRouter);

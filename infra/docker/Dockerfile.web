@@ -1,0 +1,35 @@
+# NEQTRA AI — Production Web + Reverse Proxy Dockerfile (Coolify / Hostinger VPS)
+FROM node:20-bookworm-slim AS builder
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+COPY apps/ai-engine/package.json apps/ai-engine/package.json
+COPY apps/api/package.json apps/api/package.json
+COPY apps/web/package.json apps/web/package.json
+COPY packages/types/package.json packages/types/package.json
+COPY packages/shared/package.json packages/shared/package.json
+COPY packages/database/package.json packages/database/package.json
+COPY packages/integrations/package.json packages/integrations/package.json
+
+RUN npm ci --no-audit --no-fund
+
+COPY tsconfig.base.json ./
+COPY packages/types ./packages/types
+COPY apps/web ./apps/web
+
+ARG VITE_API_URL=/api/v1
+ENV VITE_API_URL=${VITE_API_URL}
+
+RUN npm --workspace=@neqtra/types run build \
+  && npm --workspace=@neqtra/web run build
+
+# ── Runtime stage (Nginx) ─────────────────────────────────────────────────────
+FROM nginx:1.27-alpine AS runner
+
+COPY infra/docker/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /app/apps/web/dist /usr/share/nginx/html
+
+EXPOSE 80
+
+HEALTHCHECK --interval=15s --timeout=5s --retries=3 --start-period=10s \
+  CMD wget -qO- http://127.0.0.1/nginx-health >/dev/null 2>&1 || exit 1

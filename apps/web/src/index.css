@@ -1,4 +1,5 @@
 @import './styles/tokens.css';
+@import './styles/corbel-theme.css';
 
 @tailwind base;
 @tailwind components;
@@ -6,21 +7,278 @@
 
 @layer base {
   body {
-    font-family: 'Inter', 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
-    background-color: hsl(var(--background));
-    color: hsl(var(--foreground));
-    font-feature-settings: 'rlig' 1, 'calt' 1;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background-color: #f8f9fb;
+    color: #111827;
   }
 
   h1,
   h2,
   h3,
   h4 {
-    font-family: 'DM Sans', 'Inter', system-ui, sans-serif;
-    letter-spacing: -0.025em;
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+    letter-spacing: -0.02em;
   }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@keyframes neqtra-slow-flip {
+  0%,
+  20% {
+    transform: perspective(600px) rotateY(0deg);
+  }
+  80%,
+  100% {
+    transform: perspective(600px) rotateY(360deg);
+  }
+}
+
+.animate-neqtra-flip {
+  animation: neqtra-slow-flip 7s ease-in-out infinite;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+/* Smooth leftward pill-fill sweep for the hero primary CTA */
+.hero-cta-sweep {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  bottom: 5px;
+  width: 36px;
+  border-radius: 9999px;
+  background-color: #39c95a;
+  transition:
+    width 650ms cubic-bezier(0.22, 1, 0.36, 1),
+    top 650ms cubic-bezier(0.22, 1, 0.36, 1),
+    right 650ms cubic-bezier(0.22, 1, 0.36, 1),
+    bottom 650ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.group:hover .hero-cta-sweep,
+.group:focus-visible .hero-cta-sweep {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+}
+
+@keyframes orbit-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes lm-scroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.lm-track {
+  animation: lm-scroll linear infinite;
+  will-change: transform;
+}
+
+.lm-root:hover .lm-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lm-track {
+    animation: none;
+  }
+}
+
+/* ─── Neqtra Admin Control Center Scoped Design System (Corbel-adapted) ─── */
+.admin-shell {
+  background-color: var(--cb-bg, #eef2f5);
+}
+
+.admin-shell main h1 {
+  letter-spacing: -0.025em;
+}
+
+/* Automatically elevate plain admin page headers into palette-matched Corbel banner cards */
+.admin-shell main > div > div:first-child:not([data-corbel-hero]):has(h1) {
+  background: var(--admin-banner-bg, linear-gradient(135deg, #1f4d6a 0%, #16374d 68%, #1d4a44 100%));
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 1.375rem;
+  padding: 1.25rem 1.5rem;
+  box-shadow: 0 18px 36px -22px rgba(15, 35, 50, 0.45);
+}
+
+.admin-shell main > div > div:first-child:not([data-corbel-hero]):has(h1) h1 {
+  color: #ffffff;
+}
+
+.admin-shell main > div > div:first-child:not([data-corbel-hero]):has(h1) p {
+  color: rgba(243, 247, 248, 0.78);
+}
+
+.admin-shell main > div > div:first-child:not([data-corbel-hero]):has(h1) h1 svg {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.admin-shell main > div > div:first-child:not([data-corbel-hero]):has(h1) button[class*='bg-[#111827]'] {
+  background-color: #ffffff;
+  color: #14202a;
+  font-weight: 600;
+  border-radius: 9999px;
+  border-color: transparent;
+}
+
+.admin-shell main > div > div:first-child:not([data-corbel-hero]):has(h1) button[class*='bg-[#111827]'] svg {
+  color: #14202a;
+}
+
+.admin-shell main > div > div:first-child:not([data-corbel-hero]):has(h1) button[class*='bg-[#111827]']:hover {
+  background-color: rgba(255, 255, 255, 0.9);
+}
+
+/* Uniform soft Corbel glass elevation for cards across all admin pages */
+.admin-shell main .rounded-xl.border.bg-white,
+.admin-shell main .rounded-2xl.border.bg-white {
+  border-radius: 1.375rem;
+  background-color: rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(10px);
+  border-color: var(--cb-line, rgba(20, 32, 42, 0.09));
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.75) inset, 0 18px 36px -26px rgba(28, 60, 82, 0.22);
+}
+
+.admin-shell main input[type='text'],
+.admin-shell main input[type='email'],
+.admin-shell main input[type='password'],
+.admin-shell main input[type='number'],
+.admin-shell main select,
+.admin-shell main textarea {
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.admin-shell main input[type='text']:focus,
+.admin-shell main input[type='email']:focus,
+.admin-shell main input[type='password']:focus,
+.admin-shell main input[type='number']:focus,
+.admin-shell main select:focus,
+.admin-shell main textarea:focus {
+  outline: none;
+  border-color: var(--cb-primary, #2a6f9a);
+  box-shadow: 0 0 0 3px var(--cb-primary-soft, #d6e8f5);
+}
+
+.admin-sidebar-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.admin-sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.admin-sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.2);
+  border-radius: 9999px;
+}
+
+.admin-sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.35);
+}
+
+/* ─── Neqtra Customer App Global Corbel Theme (scoped to .app-corbel-shell) ─── */
+.app-corbel-shell {
+  background-color: var(--cb-bg, #eef2f5);
+}
+
+/* Automatically elevate plain workspace page headers into palette-matched Corbel banner cards */
+.app-corbel-shell main > div > div:first-child:not([data-corbel-hero]):has(> h1, > div > h1) {
+  background: var(--app-banner-bg, linear-gradient(135deg, #1f4d6a 0%, #16374d 68%, #1d4a44 100%));
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 1.375rem;
+  padding: 1.25rem 1.5rem;
+  box-shadow: 0 18px 36px -22px rgba(15, 35, 50, 0.45);
+}
+
+.app-corbel-shell main > div > div:first-child:not([data-corbel-hero]):has(> h1, > div > h1) h1 {
+  color: #ffffff;
+  letter-spacing: -0.025em;
+}
+
+.app-corbel-shell main > div > div:first-child:not([data-corbel-hero]):has(> h1, > div > h1) p {
+  color: rgba(243, 247, 248, 0.8);
+}
+
+.app-corbel-shell main > div > div:first-child:not([data-corbel-hero]):has(> h1, > div > h1) h1 svg {
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.app-corbel-shell main > div > div:first-child:not([data-corbel-hero]):has(> h1, > div > h1) button[class*='bg-[var(--cb-pill'],
+.app-corbel-shell main > div > div:first-child:not([data-corbel-hero]):has(> h1, > div > h1) button[class*='bg-[#111827]'],
+.app-corbel-shell main > div > div:first-child:not([data-corbel-hero]):has(> h1, > div > h1) a[class*='bg-[#111827]'] {
+  background-color: #ffffff;
+  color: #14202a;
+  font-weight: 600;
+  border-radius: 9999px;
+  border-color: transparent;
+}
+
+.app-corbel-shell main > div > div:first-child:not([data-corbel-hero]):has(> h1, > div > h1) button[class*='bg-[var(--cb-pill']:hover,
+.app-corbel-shell main > div > div:first-child:not([data-corbel-hero]):has(> h1, > div > h1) button[class*='bg-[#111827]']:hover {
+  background-color: rgba(255, 255, 255, 0.9);
+}
+
+.app-corbel-shell main .rounded-xl.border.bg-white,
+.app-corbel-shell main .rounded-2xl.border.bg-white {
+  border-radius: 1.375rem;
+  background-color: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(10px);
+  border-color: var(--cb-line, rgba(20, 32, 42, 0.09));
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.78) inset, 0 18px 36px -28px rgba(28, 60, 82, 0.22);
+}
+
+/* Uniform Corbel tables across all customer workspace pages */
+.app-corbel-shell main table thead tr {
+  background-color: var(--cb-well, rgba(20, 32, 42, 0.05));
+  border-bottom-color: var(--cb-line, rgba(20, 32, 42, 0.09));
+}
+
+.app-corbel-shell main table thead th {
+  color: var(--cb-muted, #4c5a65);
+  font-weight: 600;
+}
+
+.app-corbel-shell main table tbody tr {
+  border-color: var(--cb-line, rgba(20, 32, 42, 0.07));
+  transition: background-color 140ms ease;
+}
+
+.app-corbel-shell main table tbody tr:hover {
+  background-color: rgba(255, 255, 255, 0.65);
+}
+
+/* Smooth Corbel form inputs & selects */
+.app-corbel-shell main input[type='text'],
+.app-corbel-shell main input[type='email'],
+.app-corbel-shell main input[type='password'],
+.app-corbel-shell main input[type='number'],
+.app-corbel-shell main input[type='search'],
+.app-corbel-shell main select,
+.app-corbel-shell main textarea {
+  border-color: var(--cb-line-2, rgba(20, 32, 42, 0.14));
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.app-corbel-shell main input[type='text']:focus,
+.app-corbel-shell main input[type='email']:focus,
+.app-corbel-shell main input[type='password']:focus,
+.app-corbel-shell main input[type='number']:focus,
+.app-corbel-shell main input[type='search']:focus,
+.app-corbel-shell main select:focus,
+.app-corbel-shell main textarea:focus {
+  outline: none;
+  border-color: var(--cb-primary, #2a6f9a);
+  box-shadow: 0 0 0 3px var(--cb-primary-soft, #d6e8f5);
 }

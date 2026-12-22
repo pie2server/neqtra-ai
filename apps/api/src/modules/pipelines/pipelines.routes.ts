@@ -10,6 +10,7 @@ import {
 } from '../../middleware/auth.js';
 import { recordActivityEvent } from '../../lib/activity.js';
 import { realtimeBus } from '../../lib/realtime.js';
+import { computeDealHealth } from './deal-progression.js';
 
 export const pipelinesRouter = Router();
 
@@ -54,6 +55,19 @@ pipelinesRouter.get(
                       lastName: true,
                       email: true,
                       company: true,
+                      conversations: {
+                        orderBy: { lastMessageAt: 'desc' },
+                        take: 1,
+                        select: {
+                          lastMessageAt: true,
+                          intent: true,
+                          messages: {
+                            orderBy: { sentAt: 'desc' },
+                            take: 1,
+                            select: { direction: true },
+                          },
+                        },
+                      },
                     },
                   },
                   owner: { select: { id: true, fullName: true, email: true } },
@@ -66,28 +80,53 @@ pipelinesRouter.get(
         orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
       });
 
-      const enriched = pipelines.map((p) => ({
-        ...p,
-        totalDealValueCents: p.stages.reduce(
-          (sum, s) => sum + s.leads.reduce((ls, l) => ls + l.dealValueCents, 0),
-          0
-        ),
-        expectedRevenueCents: p.stages.reduce(
-          (sum, s) =>
-            sum +
-            s.leads.reduce((ls, l) => ls + Math.round((l.dealValueCents * s.probability) / 100), 0),
-          0
-        ),
-        stages: p.stages.map((s) => ({
-          ...s,
-          leadCount: s.leads.length,
-          totalValueCents: s.leads.reduce((ls, l) => ls + l.dealValueCents, 0),
-          expectedRevenueCents: s.leads.reduce(
-            (ls, l) => ls + Math.round((l.dealValueCents * s.probability) / 100),
-            0
-          ),
-        })),
-      }));
+      const enriched = pipelines.map((p) => {
+        let atRiskCount = 0;
+        let staleCount = 0;
+        const stages = p.stages.map((s) => {
+          const leads = s.leads.map((l) => {
+            const latestConv = l.contact.conversations[0];
+            const dealHealth = computeDealHealth({
+              isWon: s.isWon,
+              isLost: s.isLost,
+              updatedAt: l.updatedAt,
+              latestConversation: latestConv
+                ? {
+                    lastMessageAt: latestConv.lastMessageAt,
+                    intent: latestConv.intent,
+                    lastDirection: latestConv.messages[0]?.direction ?? null,
+                  }
+                : null,
+            });
+            if (dealHealth.status === 'AT_RISK') atRiskCount += 1;
+            else if (dealHealth.status === 'STALE') staleCount += 1;
+            const { conversations: _convs, ...contactRest } = l.contact;
+            return {
+              ...l,
+              contact: contactRest,
+              dealHealth,
+            };
+          });
+          return {
+            ...s,
+            leads,
+            leadCount: leads.length,
+            totalValueCents: leads.reduce((ls, l) => ls + l.dealValueCents, 0),
+            expectedRevenueCents: leads.reduce(
+              (ls, l) => ls + Math.round((l.dealValueCents * s.probability) / 100),
+              0
+            ),
+          };
+        });
+        return {
+          ...p,
+          atRiskCount,
+          staleCount,
+          totalDealValueCents: stages.reduce((sum, s) => sum + s.totalValueCents, 0),
+          expectedRevenueCents: stages.reduce((sum, s) => sum + s.expectedRevenueCents, 0),
+          stages,
+        };
+      });
 
       res.json({ success: true, data: enriched });
     } catch (err) {

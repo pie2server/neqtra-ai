@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Building2, Plus, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Building2, Plus, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
 import { api, ApiClientError } from '../../lib/api';
 import { useToastStore } from '../../store/toast';
 import { useAuthStore } from '../../store/auth';
@@ -153,6 +153,9 @@ export function AdminOrganizationsPage() {
   const [noteInput, setNoteInput] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [confirmSuspend, setConfirmSuspend] = useState<OrgDetailDTO | null>(null);
+  const [confirmDeleteOrg, setConfirmDeleteOrg] = useState<OrgListRow | null>(null);
+  const [deleteOrgUsers, setDeleteOrgUsers] = useState(true);
+  const [deleteTyped, setDeleteTyped] = useState('');
 
   const [newOrg, setNewOrg] = useState({
     name: '',
@@ -200,6 +203,38 @@ export function AdminOrganizationsPage() {
     },
     onError: (e) =>
       pushToast({ title: e instanceof ApiClientError ? e.message : 'Creation failed', variant: 'error' }),
+  });
+
+  const deleteOrgMutation = useMutation({
+    mutationFn: ({ id, deleteUsers }: { id: string; deleteUsers: boolean }) =>
+      api.delete<{ deleted: boolean; organizationName: string; deletedUsersCount: number }>(
+        `/admin/organizations/${id}?deleteUsers=${deleteUsers}`
+      ),
+    onSuccess: (res) => {
+      pushToast({
+        title: `Deleted ${res.organizationName}`,
+        description:
+          res.deletedUsersCount > 0
+            ? `Organization and ${res.deletedUsersCount} user(s) permanently deleted.`
+            : 'Organization permanently deleted.',
+        variant: 'success',
+      });
+      if (selectedId === confirmDeleteOrg?.id) {
+        setSelectedId(null);
+      }
+      setConfirmDeleteOrg(null);
+      setDeleteTyped('');
+      void qc.invalidateQueries({ queryKey: ['admin-orgs'] });
+      void qc.invalidateQueries({ queryKey: ['admin-org-switcher-options'] });
+      void qc.invalidateQueries({ queryKey: ['admin-users'] });
+      void qc.invalidateQueries({ queryKey: ['admin-overview'] });
+    },
+    onError: (e) =>
+      pushToast({
+        title: 'Delete organization failed',
+        description: e instanceof ApiClientError ? e.message : 'Unable to delete organization',
+        variant: 'error',
+      }),
   });
 
   const suspendMutation = useMutation({
@@ -257,7 +292,7 @@ export function AdminOrganizationsPage() {
       sortable: true,
       render: (r) => (
         <div>
-          <p className="font-semibold text-[#141414]">{r.name}</p>
+          <p className="font-semibold text-[#111827]">{r.name}</p>
           <p className="text-[11px] font-mono text-[#6B7280]">{r.slug}</p>
         </div>
       ),
@@ -282,7 +317,7 @@ export function AdminOrganizationsPage() {
       header: 'Subscription',
       render: (r) => (
         <div>
-          <span className="font-medium text-[#141414]">{r.subscription?.plan?.name ?? 'None'}</span>
+          <span className="font-medium text-[#111827]">{r.subscription?.plan?.name ?? 'None'}</span>
           {r.subscription && (
             <p className="text-[11px] text-[#6B7280] tabular-nums">
               {r.subscription.creditsRemaining.toLocaleString()} credits · {r.subscription.status}
@@ -321,6 +356,20 @@ export function AdminOrganizationsPage() {
           >
             Tenant Control <ArrowRight className="h-3 w-3" />
           </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            title="Delete organization and its users"
+            className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+            onClick={(e) => {
+              e.stopPropagation();
+              setDeleteOrgUsers(true);
+              setDeleteTyped('');
+              setConfirmDeleteOrg(r);
+            }}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
         </div>
       ),
     },
@@ -330,15 +379,31 @@ export function AdminOrganizationsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-display font-bold text-[#141414]">Organizations &amp; Tenants</h1>
-          <p className="text-xs text-[#6B7280] mt-0.5">
-            Search, suspend, manage subscriptions, inspect workspaces, billing, AI credits, and security.
+      <div
+        data-corbel-hero=""
+        className="rounded-[22px] text-white p-5 sm:p-6 border border-white/15 shadow-[0_18px_36px_-22px_rgba(15,35,50,0.45)] flex flex-wrap items-center justify-between gap-4"
+        style={{
+          background:
+            'var(--admin-banner-bg, linear-gradient(135deg, #1f4d6a 0%, #16374d 68%, #1d4a44 100%))',
+        }}
+      >
+        <div className="min-w-0">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/12 border border-white/20 text-[10.5px] font-semibold text-white/95 mb-2">
+            <Building2 className="h-3 w-3" /> Tenant Directory &amp; Provisioning
+          </div>
+          <h1 className="text-xl sm:text-2xl font-display font-bold text-white tracking-tight">
+            Organizations &amp; Tenants
+          </h1>
+          <p className="text-xs text-white/75 mt-1">
+            Provision customer organizations, manage plans and credits, inspect workspaces, billing, and security.
           </p>
         </div>
-        <Button size="sm" onClick={() => setCreateOpen(true)}>
-          <Plus className="h-3.5 w-3.5" /> New Organization
+        <Button
+          size="sm"
+          onClick={() => setCreateOpen(true)}
+          className="bg-white hover:bg-white/90 text-[#14202a] font-semibold border-0 rounded-full px-4 h-9 shadow-sm"
+        >
+          <Plus className="h-4 w-4" /> New Organization
         </Button>
       </div>
 
@@ -350,36 +415,38 @@ export function AdminOrganizationsPage() {
         }}
         searchPlaceholder="Search organization name, slug, or billing email..."
       >
-        <select
-          value={status}
-          onChange={(e) => {
-            setStatus(e.target.value);
-            setPage(1);
-          }}
-          className="h-9 px-3 rounded-lg border border-[#E5E5E5] bg-white text-xs text-[#141414]"
-        >
-          <option value="ALL">All Statuses</option>
-          <option value="ACTIVE">Active</option>
-          <option value="TRIAL">Trial</option>
-          <option value="SUSPENDED">Suspended</option>
-          <option value="CANCELLED">Cancelled</option>
-        </select>
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <select
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setPage(1);
+            }}
+            className="h-9 flex-1 sm:flex-none px-3 rounded-lg border border-[#E5E7EB] bg-white text-xs text-[#111827]"
+          >
+            <option value="ALL">All Statuses</option>
+            <option value="ACTIVE">Active</option>
+            <option value="TRIAL">Trial</option>
+            <option value="SUSPENDED">Suspended</option>
+            <option value="CANCELLED">Cancelled</option>
+          </select>
 
-        <select
-          value={planCode}
-          onChange={(e) => {
-            setPlanCode(e.target.value);
-            setPage(1);
-          }}
-          className="h-9 px-3 rounded-lg border border-[#E5E5E5] bg-white text-xs text-[#141414]"
-        >
-          <option value="ALL">All Plans</option>
-          {(plansQuery.data ?? []).map((p) => (
-            <option key={p.id} value={p.code}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+          <select
+            value={planCode}
+            onChange={(e) => {
+              setPlanCode(e.target.value);
+              setPage(1);
+            }}
+            className="h-9 flex-1 sm:flex-none px-3 rounded-lg border border-[#E5E7EB] bg-white text-xs text-[#111827]"
+          >
+            <option value="ALL">All Plans</option>
+            {(plansQuery.data ?? []).map((p) => (
+              <option key={p.id} value={p.code}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
       </FilterBar>
 
       <AdminDataTable
@@ -435,7 +502,7 @@ export function AdminOrganizationsPage() {
           <ErrorState onRetry={() => detailQuery.refetch()} />
         ) : (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E5E5E5]">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E5E7EB]">
               <div className="flex items-center gap-2">
                 <StatusIndicator status={d.status} />
                 {d.subscription && (
@@ -463,8 +530,10 @@ export function AdminOrganizationsPage() {
                     loading={suspendMutation.isPending}
                     onClick={() => suspendMutation.mutate({ id: d.id, suspend: false })}
                   >
-                    <ShieldCheck className="h-3.5 w-3.5 text-[#17823E]" /> Reactivate
+                    <ShieldCheck className="h-3.5 w-3.5 text-[#059669]" /> Reactivate
                   </Button>
+                ) : user?.organizations.some((o) => o.id === d.id) ? (
+                  <span className="text-xs text-[#6B7280]">Your business</span>
                 ) : (
                   <Button
                     size="sm"
@@ -517,14 +586,14 @@ export function AdminOrganizationsPage() {
                 </div>
 
                 <Card className="p-4 space-y-3">
-                  <h4 className="text-xs font-semibold text-[#141414]">Internal Admin Notes</h4>
+                  <h4 className="text-xs font-semibold text-[#111827]">Internal Admin Notes</h4>
                   <div className="flex gap-2">
                     <input
                       type="text"
                       value={noteInput}
                       onChange={(e) => setNoteInput(e.target.value)}
                       placeholder="Add internal account note (audited)..."
-                      className="flex-1 h-9 px-3 rounded-lg border border-[#E5E5E5] text-xs"
+                      className="flex-1 h-9 px-3 rounded-lg border border-[#E5E7EB] text-xs"
                     />
                     <Button
                       size="sm"
@@ -541,7 +610,7 @@ export function AdminOrganizationsPage() {
                     ) : (
                       d.adminNotes.map((n) => (
                         <div key={n.id} className="py-2 text-xs">
-                          <p className="text-[#141414]">{n.content}</p>
+                          <p className="text-[#111827]">{n.content}</p>
                           <p className="text-[11px] text-[#6B7280] mt-0.5">
                             {n.author.email} · {new Date(n.createdAt).toLocaleString()}
                           </p>
@@ -554,11 +623,11 @@ export function AdminOrganizationsPage() {
             )}
 
             {detailTab === 'members' && (
-              <div className="divide-y divide-[#F0F0F0] border border-[#E5E5E5] rounded-xl bg-white">
+              <div className="divide-y divide-[#F0F0F0] border border-[#E5E7EB] rounded-xl bg-white">
                 {d.members.map((m) => (
                   <div key={m.id} className="p-3 flex items-center justify-between text-xs">
                     <div>
-                      <p className="font-semibold text-[#141414]">{m.user.fullName}</p>
+                      <p className="font-semibold text-[#111827]">{m.user.fullName}</p>
                       <p className="text-[11px] text-[#6B7280]">{m.user.email}</p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -571,11 +640,11 @@ export function AdminOrganizationsPage() {
             )}
 
             {detailTab === 'workspaces' && (
-              <div className="divide-y divide-[#F0F0F0] border border-[#E5E5E5] rounded-xl bg-white">
+              <div className="divide-y divide-[#F0F0F0] border border-[#E5E7EB] rounded-xl bg-white">
                 {d.workspaces.map((w) => (
                   <div key={w.id} className="p-3 flex items-center justify-between text-xs">
                     <div>
-                      <p className="font-semibold text-[#141414]">{w.name}</p>
+                      <p className="font-semibold text-[#111827]">{w.name}</p>
                       <p className="text-[11px] font-mono text-[#6B7280]">
                         {w.slug} · TZ: {w.timezone}
                       </p>
@@ -590,7 +659,7 @@ export function AdminOrganizationsPage() {
 
             {detailTab === 'subscription' && (
               <Card className="p-4 space-y-3">
-                <h4 className="text-xs font-semibold text-[#141414]">Override Subscription Plan</h4>
+                <h4 className="text-xs font-semibold text-[#111827]">Override Subscription Plan</h4>
                 {!canManageBilling ? (
                   <p role="note" className="text-xs text-[#6B7280]">
                     {d.subscription ? `${d.subscription.plan.name} · ${d.subscription.status} · ` : 'No subscription · '}
@@ -604,7 +673,7 @@ export function AdminOrganizationsPage() {
                     <select
                       value={subForm.planCode}
                       onChange={(e) => setSubForm((s) => ({ ...s, planCode: e.target.value }))}
-                      className="w-full h-9 mt-1 px-2.5 rounded-lg border border-[#E5E5E5] text-xs bg-white"
+                      className="w-full h-9 mt-1 px-2.5 rounded-lg border border-[#E5E7EB] text-xs bg-white"
                     >
                       {(plansQuery.data ?? []).map((p) => (
                         <option key={p.id} value={p.code}>
@@ -618,7 +687,7 @@ export function AdminOrganizationsPage() {
                     <select
                       value={subForm.status}
                       onChange={(e) => setSubForm((s) => ({ ...s, status: e.target.value }))}
-                      className="w-full h-9 mt-1 px-2.5 rounded-lg border border-[#E5E5E5] text-xs bg-white"
+                      className="w-full h-9 mt-1 px-2.5 rounded-lg border border-[#E5E7EB] text-xs bg-white"
                     >
                       {['TRIALING', 'ACTIVE', 'PAST_DUE', 'GRACE_PERIOD', 'CANCELLED', 'PAUSED'].map((st) => (
                         <option key={st} value={st}>
@@ -645,7 +714,7 @@ export function AdminOrganizationsPage() {
             {detailTab === 'billing' && (
               <div className="space-y-3">
                 <Card className="p-4">
-                  <h4 className="text-xs font-semibold text-[#141414] mb-2">Payments &amp; Invoices</h4>
+                  <h4 className="text-xs font-semibold text-[#111827] mb-2">Payments &amp; Invoices</h4>
                   {d.billing.payments.length === 0 && d.billing.invoices.length === 0 ? (
                     <EmptyState
                       icon={<Building2 className="h-4 w-4" />}
@@ -687,7 +756,7 @@ export function AdminOrganizationsPage() {
                   </Card>
                 </div>
                 <Card className="p-4">
-                  <h4 className="text-xs font-semibold text-[#141414] mb-2">Admin Credit Adjustments</h4>
+                  <h4 className="text-xs font-semibold text-[#111827] mb-2">Admin Credit Adjustments</h4>
                   {d.aiUsage.creditAdjustments.length === 0 ? (
                     <p className="text-xs text-[#6B7280]">No manual credit adjustments recorded.</p>
                   ) : (
@@ -710,14 +779,14 @@ export function AdminOrganizationsPage() {
             )}
 
             {detailTab === 'integrations' && (
-              <div className="divide-y divide-[#F0F0F0] border border-[#E5E5E5] rounded-xl bg-white">
+              <div className="divide-y divide-[#F0F0F0] border border-[#E5E7EB] rounded-xl bg-white">
                 {d.integrations.length === 0 ? (
                   <p className="p-4 text-xs text-[#6B7280]">No integrations configured.</p>
                 ) : (
                   d.integrations.map((i) => (
                     <div key={i.id} className="p-3 flex items-center justify-between text-xs gap-2">
                       <div className="min-w-0">
-                        <p className="font-semibold text-[#141414]">
+                        <p className="font-semibold text-[#111827]">
                           {i.displayName} ({i.provider})
                         </p>
                         <p className="text-[11px] text-[#6B7280] truncate">
@@ -740,7 +809,7 @@ export function AdminOrganizationsPage() {
             {detailTab === 'security' && (
               <div className="space-y-3">
                 <Card className="p-4">
-                  <h4 className="text-xs font-semibold text-[#141414] mb-2">API Keys (Prefixes Only)</h4>
+                  <h4 className="text-xs font-semibold text-[#111827] mb-2">API Keys (Prefixes Only)</h4>
                   {d.security.apiKeys.length === 0 ? (
                     <p className="text-xs text-[#6B7280]">No API keys provisioned.</p>
                   ) : (
@@ -758,7 +827,7 @@ export function AdminOrganizationsPage() {
                   )}
                 </Card>
                 <Card className="p-4">
-                  <h4 className="text-xs font-semibold text-[#141414] mb-2">Security Events</h4>
+                  <h4 className="text-xs font-semibold text-[#111827] mb-2">Security Events</h4>
                   <AuditTimeline events={d.security.securityEvents} />
                 </Card>
               </div>
@@ -827,6 +896,91 @@ export function AdminOrganizationsPage() {
           if (confirmSuspend) suspendMutation.mutate({ id: confirmSuspend.id, suspend: true });
         }}
       />
+
+      <Modal
+        open={Boolean(confirmDeleteOrg)}
+        onClose={() => {
+          setConfirmDeleteOrg(null);
+          setDeleteTyped('');
+        }}
+        title={`Delete ${confirmDeleteOrg?.name ?? 'Organization'} Permanently`}
+        description="This permanently removes the organization, all workspaces, leads, conversations, agents, subscriptions, and billing records. This action cannot be undone."
+        maxWidthClass="max-w-md"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setConfirmDeleteOrg(null);
+                setDeleteTyped('');
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              loading={deleteOrgMutation.isPending}
+              disabled={!confirmDeleteOrg || deleteTyped.trim() !== confirmDeleteOrg.name}
+              onClick={() => {
+                if (confirmDeleteOrg) {
+                  deleteOrgMutation.mutate({
+                    id: confirmDeleteOrg.id,
+                    deleteUsers: deleteOrgUsers,
+                  });
+                }
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Delete Permanently
+            </Button>
+          </>
+        }
+      >
+        {confirmDeleteOrg && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3 text-xs text-rose-900 space-y-1">
+              <p className="font-semibold">
+                {confirmDeleteOrg.name}{' '}
+                <span className="font-mono font-normal text-rose-700">({confirmDeleteOrg.slug})</span>
+              </p>
+              <p className="text-rose-800">
+                {confirmDeleteOrg._count.members} member(s) · {confirmDeleteOrg._count.workspaces} workspace(s)
+              </p>
+            </div>
+
+            <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={deleteOrgUsers}
+                onChange={(e) => setDeleteOrgUsers(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+              />
+              <div className="text-xs">
+                <p className="font-semibold text-slate-900">
+                  Also permanently delete this organization&apos;s users
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Deletes non-admin users who belong exclusively to this organization. Platform Admins and users who belong to other organizations are preserved.
+                </p>
+              </div>
+            </label>
+
+            <div className="space-y-1.5">
+              <p className="text-xs text-slate-600">
+                Type <span className="font-mono font-semibold text-slate-900">{confirmDeleteOrg.name}</span> to confirm:
+              </p>
+              <input
+                type="text"
+                value={deleteTyped}
+                onChange={(e) => setDeleteTyped(e.target.value)}
+                placeholder={confirmDeleteOrg.name}
+                className="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs font-mono"
+              />
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

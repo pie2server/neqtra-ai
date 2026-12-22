@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   LayoutGrid,
   UserCog,
@@ -8,13 +8,14 @@ import {
   Workflow,
   Target,
   CalendarClock,
-  BellRing,
+  CalendarCheck,
   Plug,
   AppWindow,
   Mail,
   KeyRound,
   Wallet,
   Settings,
+  Smartphone,
   HelpCircle,
   Shield,
   ChevronLeft,
@@ -27,7 +28,6 @@ import {
   Check,
   Plus,
   Search,
-  Bell,
   LogOut,
   Menu,
   X,
@@ -35,19 +35,28 @@ import {
   Kanban,
   Users,
   BookOpen,
+  PhoneCall,
 } from 'lucide-react';
-import type { AuthUserDTO, EffectiveAppExperienceDTO } from '@neqtra/types';
-import { useAuthStore } from '../store/auth';
+import { useMutation } from '@tanstack/react-query';
+import type { AuthUserDTO } from '@neqtra/types';
 import { api } from '../lib/api';
+import { useAuthStore } from '../store/auth';
+import { useToastStore } from '../store/toast';
+import { PhoneTabBar } from './PhoneTabBar';
+import { useFreshProfile, useLogout } from '../hooks/useSession';
+import { useAppRuntime } from '../hooks/useAppRuntime';
 import { useRealtimeEvents } from '../hooks/useRealtimeEvents';
+import { NotificationBell } from '../components/ui/NotificationBell';
+import { GlobalThemeControl } from '../components/ui/GlobalThemeControl';
 import { CommandPalette } from '../components/ui/CommandPalette';
+import { CORBEL_SHELL_THEMES } from '../styles/corbel-shell-theme';
 import { SetupChecklistWidget } from '../components/onboarding/SetupChecklistWidget';
 import { Badge } from '../components/ui/Primitives';
 import { Modal } from '../components/ui/Modal';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
-import { useToastStore } from '../store/toast';
 import { ImpersonationBanner } from '../components/admin/ImpersonationBanner';
+import { TrialStatusModal } from '../components/billing/TrialStatusModal';
 import { ThemeTokenScope } from '../components/experience/ThemeTokenProvider';
 
 const PAGE_TITLES: Record<string, string> = {
@@ -73,6 +82,96 @@ const PAGE_TITLES: Record<string, string> = {
   settings: 'Settings',
 };
 
+const SIDEBAR_THEME: Record<
+  string,
+  {
+    bg: string;
+    border: string;
+    divider: string;
+    activeBg: string;
+    activeText: string;
+    activeIcon: string;
+    hoverBg: string;
+    accentSoft: string;
+    accentText: string;
+    text: string;
+    muted: string;
+    tooltipBg: string;
+    tooltipDot: string;
+  }
+> = {
+  pastel: {
+    bg: 'linear-gradient(180deg, rgba(244,248,252,0.96) 0%, rgba(241,248,245,0.96) 55%, rgba(249,243,242,0.96) 100%)',
+    border: 'rgba(20,32,42,0.09)',
+    divider: 'rgba(20,32,42,0.07)',
+    activeBg: '#14202a',
+    activeText: '#f3f7f8',
+    activeIcon: '#a7e1ca',
+    hoverBg: 'rgba(20,32,42,0.055)',
+    accentSoft: '#d6e8f5',
+    accentText: '#1d5578',
+    text: '#14202a',
+    muted: '#4c5a65',
+    tooltipBg: '#14202a',
+    tooltipDot: '#a7e1ca',
+  },
+  sage: {
+    bg: 'linear-gradient(180deg, rgba(241,246,241,0.97) 0%, rgba(246,245,235,0.96) 55%, rgba(235,244,239,0.97) 100%)',
+    border: 'rgba(35,74,58,0.12)',
+    divider: 'rgba(35,74,58,0.08)',
+    activeBg: '#234a3a',
+    activeText: '#f3f7f5',
+    activeIcon: '#bfe0c4',
+    hoverBg: 'rgba(35,74,58,0.065)',
+    accentSoft: '#dcede3',
+    accentText: '#245640',
+    text: '#162b22',
+    muted: '#445e53',
+    tooltipBg: '#234a3a',
+    tooltipDot: '#bfe0c4',
+  },
+  ocean: {
+    bg: 'linear-gradient(180deg, rgba(236,244,250,0.97) 0%, rgba(235,246,247,0.96) 100%)',
+    border: 'rgba(23,63,95,0.12)',
+    divider: 'rgba(23,63,95,0.08)',
+    activeBg: '#173f5f',
+    activeText: '#f2f7fb',
+    activeIcon: '#9fcbef',
+    hoverBg: 'rgba(23,63,95,0.065)',
+    accentSoft: '#d6e9f8',
+    accentText: '#173f5f',
+    text: '#122a3d',
+    muted: '#455e72',
+    tooltipBg: '#173f5f',
+    tooltipDot: '#9fcbef',
+  },
+  mono: {
+    bg: 'linear-gradient(180deg, #f7f7f5 0%, #f3f3f1 100%)',
+    border: 'rgba(18,18,18,0.1)',
+    divider: 'rgba(18,18,18,0.075)',
+    activeBg: '#121212',
+    activeText: '#f6f6f4',
+    activeIcon: '#e2e2de',
+    hoverBg: 'rgba(18,18,18,0.06)',
+    accentSoft: '#e4e4e1',
+    accentText: '#121212',
+    text: '#121212',
+    muted: '#4f4f4c',
+    tooltipBg: '#121212',
+    tooltipDot: '#e2e2de',
+  },
+};
+
+function readCorbelPalette(): string {
+  try {
+    const raw = localStorage.getItem('neqtra_corbel_palette');
+    if (raw && raw in SIDEBAR_THEME) return raw;
+  } catch {
+    // ignore storage errors
+  }
+  return 'pastel';
+}
+
 export function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -85,7 +184,6 @@ export function AppShell() {
   useEffect(() => () => void (document.title = 'Neqtra AI — Your AI Sales Team. Always On.'), []);
   const {
     user,
-    refreshToken,
     activeOrgId,
     activeWorkspaceId,
     overrideOrg,
@@ -93,7 +191,6 @@ export function AppShell() {
     setActiveOrg,
     setActiveWorkspace,
     setOverrideOrg,
-    clearSession,
   } = useAuthStore();
 
   const isLeadsSectionActive = [
@@ -101,7 +198,6 @@ export function AppShell() {
     '/app/pipeline',
     '/app/contacts',
     '/app/meetings',
-    '/app/meeting-reminders',
     '/app/follow-ups',
   ].some((p) => location.pathname.startsWith(p));
   const isIntegrationsSectionActive = [
@@ -112,19 +208,72 @@ export function AppShell() {
   ].some((p) => location.pathname.startsWith(p));
 
   const [collapsed, setCollapsed] = useState(false);
+  const [sidebarTip, setSidebarTip] = useState<{ label: string; top: number; left: number } | null>(
+    null
+  );
+  const [tipPalette, setTipPalette] = useState<string>(readCorbelPalette);
+
+  useEffect(() => {
+    const syncPalette = (ev?: Event) => {
+      const custom = ev as CustomEvent<string> | undefined;
+      if (custom?.detail && custom.detail in SIDEBAR_THEME) {
+        setTipPalette(custom.detail);
+      } else {
+        setTipPalette(readCorbelPalette());
+      }
+    };
+    window.addEventListener('neqtra-palette-change', syncPalette);
+    window.addEventListener('storage', syncPalette);
+    return () => {
+      window.removeEventListener('neqtra-palette-change', syncPalette);
+      window.removeEventListener('storage', syncPalette);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!collapsed) setSidebarTip(null);
+  }, [collapsed]);
+
+  const showSidebarTip = (target: EventTarget | null) => {
+    if (!collapsed || !(target instanceof HTMLElement)) {
+      setSidebarTip(null);
+      return;
+    }
+    const item = target.closest<HTMLElement>(
+      'a[data-tip], button[data-tip], a[title], button[title], a[aria-label], button[aria-label]'
+    );
+    if (!item) {
+      setSidebarTip(null);
+      return;
+    }
+    const label =
+      item.getAttribute('data-tip') || item.getAttribute('title') || item.getAttribute('aria-label');
+    if (!label) {
+      setSidebarTip(null);
+      return;
+    }
+    // Prevent duplicate native browser tooltip while keeping label stored for future hovers
+    if (item.hasAttribute('title')) {
+      item.setAttribute('data-tip', label);
+      item.removeAttribute('title');
+    }
+    const rect = item.getBoundingClientRect();
+    setSidebarTip({ label, top: rect.top + rect.height / 2, left: rect.right + 12 });
+  };
+
+  const hideSidebarTip = () => setSidebarTip(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
-  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [wsMenuOpen, setWsMenuOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [createWsOpen, setCreateWsOpen] = useState(false);
   const [newWsName, setNewWsName] = useState('');
   const [newWsTz, setNewWsTz] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+  const [dismissedAnnouncementIds, setDismissedAnnouncementIds] = useState<string[]>([]);
   const pushToast = useToastStore((s) => s.push);
   const [helpOpen, setHelpOpen] = useState(false);
   const [leadsOpen, setLeadsOpen] = useState(isLeadsSectionActive);
   const [integrationsOpen, setIntegrationsOpen] = useState(isIntegrationsSectionActive);
-  const [dismissedAnnouncementIds, setDismissedAnnouncementIds] = useState<string[]>([]);
 
   useEffect(() => {
     if (isLeadsSectionActive) setLeadsOpen(true);
@@ -134,26 +283,9 @@ export function AppShell() {
   const wsMenuRef = useRef<HTMLDivElement>(null);
   const helpRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
-  const notifRef = useRef<HTMLDivElement>(null);
 
   useRealtimeEvents();
-
-  useEffect(() => {
-    let active = true;
-    api
-      .get<{ user: AuthUserDTO }>('/auth/me')
-      .then((res) => {
-        if (active && res?.user) {
-          setUser(res.user);
-        }
-      })
-      .catch(() => {
-        // ignore transient refresh failure
-      });
-    return () => {
-      active = false;
-    };
-  }, [setUser]);
+  useFreshProfile();
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -164,7 +296,6 @@ export function AppShell() {
       if (e.key === 'Escape') {
         setWsMenuOpen(false);
         setHelpOpen(false);
-        setNotifOpen(false);
         setUserMenuOpen(false);
       }
     };
@@ -183,9 +314,6 @@ export function AppShell() {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
         setUserMenuOpen(false);
       }
-      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
-        setNotifOpen(false);
-      }
     };
     document.addEventListener('mousedown', onMouseDown);
     return () => document.removeEventListener('mousedown', onMouseDown);
@@ -197,29 +325,7 @@ export function AppShell() {
     user?.organizations[0];
   const activeWorkspace = activeOrg?.workspaces.find((w) => w.id === activeWorkspaceId) ?? null;
 
-  const runtimeQuery = useQuery({
-    queryKey: ['auth-runtime', activeOrg?.id],
-    queryFn: () =>
-      api.get<{
-        flags: Record<
-          string,
-          { enabled: boolean; description: string | null; scope: 'global' | 'organization' }
-        >;
-        effectiveExperience?: EffectiveAppExperienceDTO;
-        organization: {
-          id: string;
-          name: string;
-          slug: string;
-          status: string;
-          planName: string | null;
-          planCode: string | null;
-          subscriptionStatus: string | null;
-          creditsRemaining: number | null;
-        } | null;
-      }>('/auth/runtime'),
-    refetchInterval: 15_000,
-    enabled: Boolean(user),
-  });
+  const runtimeQuery = useAppRuntime();
 
   const runtimeFlags = runtimeQuery.data?.flags ?? {};
   const runtimeOrg = runtimeQuery.data?.organization;
@@ -234,17 +340,6 @@ export function AppShell() {
   const visibleAnnouncements = (effectiveExperience?.announcements ?? []).filter(
     (a) => !dismissedAnnouncementIds.includes(a.id)
   );
-
-  const notificationsQuery = useQuery({
-    queryKey: ['header-notifications', activeOrg?.id],
-    queryFn: () =>
-      api.get<Array<{ id: string; title: string; body: string; readAt: string | null; createdAt: string }>>(
-        '/notifications'
-      ),
-    enabled: Boolean(user && activeOrg?.id),
-    refetchInterval: 30_000,
-  });
-  const unreadNotifs = (notificationsQuery.data ?? []).filter((n) => !n.readAt);
 
   const createWorkspaceMutation = useMutation({
     mutationFn: () =>
@@ -278,56 +373,72 @@ export function AppShell() {
     (!aiAgentsEnabled &&
       (location.pathname.startsWith('/app/agents') ||
         location.pathname.startsWith('/app/knowledge'))) ||
-    (!workflowsEnabled && location.pathname.startsWith('/app/automations')) ||
+    (!workflowsEnabled &&
+      (location.pathname.startsWith('/app/automations') ||
+        location.pathname.startsWith('/app/follow-ups'))) ||
     (!billingEnabled && location.pathname.startsWith('/app/billing')) ||
     (!apiKeysEnabled && location.pathname.startsWith('/app/api-keys'));
 
-  const handleLogout = async () => {
-    try {
-      await api.post('/auth/logout', { refreshToken });
-    } catch {
-      // ignore network error on logout
-    }
-    clearSession();
-    navigate('/login');
-  };
+  const handleLogout = useLogout();
+  const sb = SIDEBAR_THEME[tipPalette] ?? SIDEBAR_THEME.pastel;
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `group/nav flex items-center ${
-      collapsed ? 'justify-center px-0 h-8 w-8 mx-auto' : 'justify-between gap-2.5 px-3 h-8'
-    } rounded-full text-[13px] transition-colors duration-150 ${
+    `group flex items-center ${
+      collapsed ? 'justify-center px-0 h-10 w-10 mx-auto' : 'justify-between gap-2.5 px-3 py-2'
+    } rounded-full text-[13px] transition-all duration-150 ${
       isActive
-        ? 'bg-zinc-200/70 text-[#141414] font-semibold'
-        : 'text-[#141414] font-medium hover:bg-zinc-200/45'
+        ? 'bg-[var(--sb-active-bg)] text-[var(--sb-active-text)] font-semibold shadow-[0_8px_18px_-10px_rgba(20,32,42,0.55)] [&_svg]:text-[var(--sb-active-icon)]'
+        : 'text-[var(--sb-text)] font-medium hover:bg-[var(--sb-hover-bg)] [&_svg]:text-[var(--sb-muted)] group-hover:[&_svg]:text-[var(--sb-text)]'
     }`;
 
   const subLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `group/nav flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] transition-colors duration-150 ${
+    `flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-xl text-[12.5px] transition-all duration-150 ${
       isActive
-        ? 'bg-zinc-200/70 text-[#141414] font-semibold'
-        : 'text-[#4B5563] font-medium hover:bg-zinc-200/45 hover:text-[#141414]'
+        ? 'bg-[var(--sb-accent-soft)] text-[var(--sb-accent-text)] font-semibold [&_svg]:text-[var(--sb-accent-text)]'
+        : 'text-[var(--sb-muted)] font-medium hover:bg-[var(--sb-hover-bg)] hover:text-[var(--sb-text)]'
     }`;
 
+  const sidebarStyle = {
+    background: sb.bg,
+    '--sb-active-bg': sb.activeBg,
+    '--sb-active-text': sb.activeText,
+    '--sb-active-icon': sb.activeIcon,
+    '--sb-hover-bg': sb.hoverBg,
+    '--sb-accent-soft': sb.accentSoft,
+    '--sb-accent-text': sb.accentText,
+    '--sb-text': sb.text,
+    '--sb-muted': sb.muted,
+    '--sb-divider': sb.divider,
+  } as React.CSSProperties;
+
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-[#FAF8F5]">
+    <div className="flex flex-col h-full backdrop-blur-md" style={sidebarStyle}>
       {/* Top Workspace Switcher Header */}
       <div
         ref={wsMenuRef}
-        className={`relative h-[53px] border-b border-[#E6E6E6] flex items-center shrink-0 ${
-          collapsed ? 'justify-center px-1.5 gap-0.5' : 'justify-between px-3 gap-1'
+        style={{ borderBottomColor: sb.divider }}
+        className={`relative h-14 border-b flex items-center shrink-0 ${
+          collapsed ? 'justify-center px-2' : 'justify-between px-3 gap-1.5'
         }`}
       >
         <button
           type="button"
           onClick={() => (collapsed ? setCollapsed(false) : setWsMenuOpen((v) => !v))}
-          className={`flex items-center gap-2.5 min-w-0 px-1.5 py-1.5 rounded-lg transition-colors ${
-            collapsed ? 'justify-center' : 'flex-1 hover:bg-[#F1F3F6]'
+          className={`flex items-center gap-2.5 min-w-0 rounded-lg transition-colors ${
+            collapsed ? 'justify-center h-9 w-9 p-0 hover:bg-[#F1F3F6]' : 'flex-1 px-1.5 py-1.5 hover:bg-[#F1F3F6]'
           }`}
-          title={activeWorkspace?.name ?? activeOrg?.name ?? 'Neqtra AI'}
+          title={collapsed ? 'Expand sidebar' : (activeWorkspace?.name ?? activeOrg?.name ?? 'Neqtra AI')}
         >
-          <div className="h-7 w-7 rounded-lg bg-[#111827] flex items-center justify-center text-white font-display font-bold text-xs shrink-0">
-            N
-          </div>
+          <img
+            src="/icons/icon-green-192.png"
+            alt="Neqtra AI"
+            style={{
+              filter:
+                CORBEL_SHELL_THEMES[tipPalette as keyof typeof CORBEL_SHELL_THEMES]?.logoFilter ??
+                CORBEL_SHELL_THEMES.pastel.logoFilter,
+            }}
+            className="h-8 w-8 rounded-lg object-contain shrink-0 transition-[filter] duration-300"
+          />
           {!collapsed && (
             <>
               <span className="font-display font-semibold text-sm tracking-tight text-[#111827] truncate flex-1 text-left">
@@ -340,14 +451,20 @@ export function AppShell() {
 
         <button
           type="button"
-          onClick={() => {
+          onClick={(e) => {
+            e.stopPropagation();
             setWsMenuOpen(false);
             setCollapsed((c) => !c);
           }}
-          className="hidden lg:flex h-7 w-7 items-center justify-center text-[#6B7280] hover:text-[#111827] hover:bg-[#F1F3F6] rounded-md shrink-0 transition-colors"
-          aria-label="Toggle sidebar"
+          className={
+            collapsed
+              ? 'hidden lg:flex absolute -right-3 top-1/2 -translate-y-1/2 z-50 h-6 w-6 items-center justify-center rounded-full bg-white border border-[var(--sb-divider)] shadow-[0_6px_14px_-6px_rgba(20,32,42,0.35)] text-[var(--sb-text)] hover:bg-[var(--sb-active-bg)] hover:text-[var(--sb-active-text)] hover:border-transparent cursor-pointer transition-all'
+              : 'hidden lg:flex h-7 w-7 items-center justify-center text-[var(--sb-muted)] hover:text-[var(--sb-text)] hover:bg-[var(--sb-hover-bg)] rounded-full shrink-0 cursor-pointer transition-colors'
+          }
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
-          {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+          {collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-4 w-4" />}
         </button>
 
         {/* Workspace Dropdown Popover */}
@@ -495,6 +612,20 @@ export function AppShell() {
           </NavLink>
         )}
 
+        {navVisible('/app/smart-dialer') && (
+          <NavLink
+            to="/app/smart-dialer"
+            onClick={() => setMobileMenuOpen(false)}
+            className={navLinkClass}
+            title={collapsed ? navLabel('/app/smart-dialer', 'Smart Dialer') : undefined}
+          >
+            <span className="flex items-center gap-2.5 min-w-0">
+              <PhoneCall className="h-4 w-4 text-[#374151] shrink-0" />
+              {!collapsed && <span className="truncate">{navLabel('/app/smart-dialer', 'Smart Dialer')}</span>}
+            </span>
+          </NavLink>
+        )}
+
         {/* Leads Expandable Group */}
         <div className="pt-0.5">
           <button
@@ -570,13 +701,13 @@ export function AppShell() {
                 </span>
               </NavLink>
               <NavLink
-                to="/app/meeting-reminders"
+                to="/app/meetings"
                 onClick={() => setMobileMenuOpen(false)}
                 className={subLinkClass}
               >
                 <span className="flex items-center gap-2.5 truncate">
-                  <BellRing className="h-3.5 w-3.5 text-[#4B5563] shrink-0" />
-                  Meeting reminders
+                  <CalendarCheck className="h-3.5 w-3.5 text-[#4B5563] shrink-0" />
+                  Bookings
                 </span>
               </NavLink>
             </div>
@@ -710,7 +841,10 @@ export function AppShell() {
       </nav>
 
       {/* Bottom Footer Section */}
-      <div className="border-t border-[#EFEFF2] px-3 py-2.5 space-y-0.5 shrink-0">
+      <div
+        style={{ borderTopColor: sb.divider }}
+        className="border-t px-3 py-2.5 space-y-1 shrink-0"
+      >
         {billingEnabled && (
           <NavLink
             to="/app/billing"
@@ -737,6 +871,18 @@ export function AppShell() {
           </span>
         </NavLink>
 
+        <NavLink
+          to="/app/phone"
+          onClick={() => setMobileMenuOpen(false)}
+          className={navLinkClass}
+          title={collapsed ? 'Phone app' : undefined}
+        >
+          <span className="flex items-center gap-2.5 min-w-0">
+            <Smartphone className="h-4 w-4 text-[#374151] shrink-0" />
+            {!collapsed && <span className="truncate">Phone app</span>}
+          </span>
+        </NavLink>
+
         {/* Help Item with Popover */}
         <div ref={helpRef} className="relative">
           <button
@@ -755,7 +901,7 @@ export function AppShell() {
           </button>
 
           {helpOpen && (
-            <div className="absolute left-full bottom-0 ml-2 w-56 rounded-xl border border-[#E5E7EB] bg-white shadow-[0_12px_32px_rgba(16,24,40,0.12)] py-1.5 z-50">
+            <div className="absolute left-0 bottom-full mb-2 lg:left-full lg:bottom-0 lg:mb-0 lg:ml-2 w-56 rounded-xl border border-[#E5E7EB] bg-white shadow-[0_12px_32px_rgba(16,24,40,0.12)] py-1.5 z-50">
               <button
                 type="button"
                 onClick={() => {
@@ -789,45 +935,34 @@ export function AppShell() {
         </div>
       </div>
 
-      {/* Brand Footer + Sign Out */}
-      <div className="border-t border-[#EFEFF2] px-3.5 py-3 flex items-center justify-between gap-2 shrink-0">
-        <Link to="/app" className="flex items-center gap-2 min-w-0">
-          {effectiveExperience?.brandTokens.lightLogoUrl ? (
-            <img
-              src={effectiveExperience.brandTokens.lightLogoUrl}
-              alt={effectiveExperience.brandTokens.brandName}
-              className="h-6 w-auto object-contain"
-            />
-          ) : (
-            <div className="h-6 w-6 rounded-md bg-[#111827] flex items-center justify-center text-white font-display font-bold text-[11px] shrink-0">
-              {(effectiveExperience?.brandTokens.brandName ?? 'N').slice(0, 1).toUpperCase()}
-            </div>
-          )}
-          {!collapsed && (
-            <span className="font-display font-bold text-sm tracking-tight text-[#111827] truncate">
-              {effectiveExperience?.brandTokens.brandName ?? 'Neqtra AI'}
-            </span>
-          )}
-        </Link>
-        {!collapsed && (
-          <button
-            type="button"
-            onClick={handleLogout}
-            title="Sign out"
-            aria-label="Sign out"
-            className="p-1.5 rounded-lg text-[#6B7280] hover:bg-[#FEF2F2] hover:text-[#B91C1C] transition-colors"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-          </button>
-        )}
+      {/* Sign Out Footer */}
+      <div style={{ borderTopColor: sb.divider }} className="border-t px-3 py-2.5 shrink-0">
+        <button
+          type="button"
+          onClick={handleLogout}
+          title="Sign out"
+          aria-label="Sign out"
+          className={`flex items-center ${
+            collapsed
+              ? 'justify-center h-10 w-10 mx-auto px-0'
+              : 'w-full justify-start gap-2.5 px-3 py-2'
+          } rounded-full text-[13px] font-medium text-[var(--sb-muted)] hover:bg-[#FEE2E2]/80 hover:text-[#B91C1C] transition-colors`}
+        >
+          <LogOut className="h-4 w-4 shrink-0" />
+          {!collapsed && <span className="truncate">Sign out</span>}
+        </button>
       </div>
     </div>
   );
 
+  const isInboxRoute = location.pathname.startsWith('/app/inbox');
+
   return (
     <ThemeTokenScope
       tokens={effectiveExperience?.brandTokens}
-      className="min-h-screen flex bg-white text-[#141414]"
+      className={`${
+        isInboxRoute ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'
+      } flex bg-[#F8F9FB]`}
     >
       <a
         href="#main-content"
@@ -837,50 +972,124 @@ export function AppShell() {
       </a>
       {/* Desktop Sidebar */}
       <aside
-        className={`hidden lg:flex flex-col sticky top-0 h-screen bg-[#FAF8F5] border-r border-[#E6E6E6] shrink-0 transition-all duration-200 z-30 ${
-          collapsed ? 'w-[64px]' : 'w-64'
+        onMouseOver={(e) => showSidebarTip(e.target)}
+        onMouseLeave={hideSidebarTip}
+        onFocus={(e) => showSidebarTip(e.target)}
+        onBlur={hideSidebarTip}
+        onClick={hideSidebarTip}
+        style={{ borderRightColor: sb.border }}
+        className={`hidden lg:flex flex-col sticky top-0 h-screen border-r shrink-0 transition-all duration-200 z-40 shadow-[8px_0_32px_-24px_rgba(20,32,42,0.22)] ${
+          collapsed ? 'w-[68px]' : 'w-60'
         }`}
       >
         {sidebarContent}
       </aside>
 
+      {collapsed &&
+        sidebarTip &&
+        createPortal(
+          <div
+            role="tooltip"
+            style={{
+              top: sidebarTip.top,
+              left: sidebarTip.left,
+              backgroundColor: sb.tooltipBg,
+            }}
+            className="fixed -translate-y-1/2 z-[90] pointer-events-none px-3 py-1.5 rounded-xl text-white text-xs font-semibold whitespace-nowrap shadow-[0_14px_32px_-12px_rgba(16,24,40,0.45)] flex items-center gap-2 animate-fade-in"
+          >
+            <span
+              className="h-1.5 w-1.5 rounded-full shrink-0"
+              style={{ backgroundColor: sb.tooltipDot }}
+              aria-hidden="true"
+            />
+            {sidebarTip.label}
+            <span
+              aria-hidden="true"
+              style={{ backgroundColor: sb.tooltipBg }}
+              className="absolute -left-1 top-1/2 -translate-y-1/2 h-2.5 w-2.5 rotate-45 rounded-[2px]"
+            />
+          </div>,
+          document.body
+        )}
+
       {/* Mobile Sidebar Overlay */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-64 bg-[#FAF8F5] border-r border-[#E6E6E6] h-full shadow-elevated relative">
+          <div className="w-64 bg-[#FAFAFA] border-r border-[#E5E7EB] h-full shadow-elevated relative">
             <button
               onClick={() => setMobileMenuOpen(false)}
-              className="absolute top-3.5 right-3 p-1 text-[#666666] z-10"
+              className="absolute top-3.5 right-3 p-1 text-[#6B7280] z-10"
               aria-label="Close menu"
             >
               <X className="h-4 w-4" />
             </button>
             {sidebarContent}
           </div>
-          <div className="flex-1 bg-black/30" onClick={() => setMobileMenuOpen(false)} />
+          <div className="flex-1 bg-[#111827]/30" onClick={() => setMobileMenuOpen(false)} />
         </div>
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Utility Bar (53px sticky) */}
-        <header className="h-[53px] bg-white/95 backdrop-blur border-b border-[#E6E6E6] px-4 lg:px-6 flex items-center justify-between gap-3 sticky top-0 z-30">
-          <div className="flex items-center gap-3 min-w-0">
+      <div
+        data-palette={tipPalette}
+        style={
+          {
+            '--app-banner-bg':
+              CORBEL_SHELL_THEMES[tipPalette as keyof typeof CORBEL_SHELL_THEMES]?.bannerBg ??
+              CORBEL_SHELL_THEMES.pastel.bannerBg,
+          } as React.CSSProperties
+        }
+        className="flex-1 flex flex-col min-w-0 min-h-0 app-corbel-shell cb-scope cb-mesh-backdrop"
+      >
+        {/* Top Utility Bar */}
+        <header
+          style={{
+            background: sb.bg,
+            borderBottomColor: sb.border,
+            '--sb-active-bg': sb.activeBg,
+            '--sb-active-text': sb.activeText,
+            '--sb-hover-bg': sb.hoverBg,
+            '--sb-text': sb.text,
+            '--sb-muted': sb.muted,
+          } as React.CSSProperties}
+          className={`h-14 shrink-0 backdrop-blur-md border-b px-3 ${
+            collapsed ? 'lg:pl-7 lg:pr-6' : 'lg:px-6'
+          } flex items-center justify-between gap-2 sticky top-0 z-30 transition-all duration-200`}
+        >
+          {/* Centered mobile logo */}
+          <Link
+            to="/app"
+            className="lg:hidden absolute left-1/2 -translate-x-1/2 inline-flex items-center pointer-events-auto z-10"
+          >
+            <img
+              src="/neqtra-logo.png"
+              alt="Neqtra AI"
+              className="h-5 w-auto object-contain"
+            />
+          </Link>
+
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             <button
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-1.5 rounded-md text-[#4B5563] hover:bg-[#F5F5F5]"
+              className="lg:hidden h-8 w-8 rounded-full flex items-center justify-center text-[var(--sb-muted)] hover:bg-[var(--sb-hover-bg)] shrink-0"
               aria-label="Open menu"
             >
               <Menu className="h-4 w-4" />
             </button>
 
-            <div className="flex items-center gap-2 min-w-0">
+            {/* Compact mobile theme control on left to keep centered logo completely clear */}
+            <div className="lg:hidden">
+              <GlobalThemeControl align="left" compact />
+            </div>
+
+            <div className="hidden lg:flex items-center gap-2 min-w-0">
               {user && user.organizations.length > 1 && (
                 <select
                   aria-label="Select organization"
                   value={activeOrgId ?? ''}
                   onChange={(e) => setActiveOrg(e.target.value)}
-                  className="text-xs font-semibold text-[#141414] bg-[#F5F5F5] border border-[#E5E5E5] rounded-md px-2 py-1 focus:outline-none focus:border-[#141414] max-w-[160px] truncate"
+                  style={{ borderColor: sb.border, color: sb.text }}
+                  className="text-xs font-semibold bg-white/80 border rounded-full px-3 py-1.5 focus:outline-none max-w-[160px] truncate"
                 >
                   {user.organizations.map((org) => (
                     <option key={org.id} value={org.id}>
@@ -891,23 +1100,27 @@ export function AppShell() {
               )}
 
               {activeOrg && (
-                <Badge variant="neutral" className="hidden md:inline-flex">
+                <span
+                  style={{ backgroundColor: sb.accentSoft, color: sb.accentText }}
+                  className="inline-flex items-center rounded-full px-3 py-1 text-[10.5px] font-bold uppercase tracking-wider"
+                >
                   {activeOrg.role.replace('_', ' ')}
-                </Badge>
+                </span>
               )}
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {billingEnabled && runtimeOrg && (
               <Link
                 to="/app/billing"
-                className="hidden sm:inline-flex items-center gap-2 h-8 px-3 rounded-full border border-[#E5E5E5] bg-[#FCFCFC] hover:bg-[#F5F5F5] text-xs font-medium text-[#141414] transition-colors"
+                style={{ borderColor: sb.border, color: sb.text }}
+                className="hidden lg:inline-flex items-center gap-2 h-8 px-3.5 rounded-full border bg-white/80 hover:bg-white text-xs font-medium shadow-[0_2px_8px_-4px_rgba(20,32,42,0.18)] transition-colors"
                 title="View plan & credits"
               >
                 <span className="font-semibold">{runtimeOrg.planName ?? 'Trial Plan'}</span>
-                <span className="text-[#D4D4D4]">|</span>
-                <span className="tabular-nums text-[#17823E] font-semibold">
+                <span style={{ backgroundColor: sb.divider }} className="h-3.5 w-px" />
+                <span style={{ color: sb.accentText }} className="tabular-nums font-bold">
                   {runtimeOrg.creditsRemaining ?? 0} credits
                 </span>
               </Link>
@@ -916,100 +1129,73 @@ export function AppShell() {
             {user?.isPlatformAdmin && (
               <Link
                 to="/admin"
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-[#111111] text-white text-xs font-medium hover:bg-[#1F1F1F] transition-colors"
+                style={{ backgroundColor: sb.activeBg, color: sb.activeText }}
+                className="hidden lg:inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full text-xs font-semibold shadow-sm hover:opacity-90 transition-opacity"
               >
-                <Shield className="h-3.5 w-3.5 text-[#26D968]" />
-                <span className="hidden sm:inline">Admin</span>
+                <Shield className="h-3.5 w-3.5" style={{ color: sb.activeIcon }} />
+                <span>Admin</span>
               </Link>
             )}
 
             <button
               onClick={() => setCmdOpen(true)}
-              className="hidden sm:flex items-center gap-2 h-8 px-3 rounded-full bg-[#F5F5F5] border border-[#E5E5E5] text-xs text-[#666666] hover:border-[#D4D4D4] transition-colors"
+              style={{ borderColor: sb.border, color: sb.muted }}
+              className="hidden lg:flex items-center gap-2 h-8 px-3.5 rounded-full bg-white/75 hover:bg-white border text-xs shadow-[0_2px_8px_-4px_rgba(20,32,42,0.14)] transition-colors"
             >
               <Search className="h-3.5 w-3.5" />
               <span>Search...</span>
-              <kbd className="ml-1 font-mono text-[10px] bg-white px-1.5 py-0.5 rounded border border-[#E5E5E5]">
+              <kbd
+                style={{ borderColor: sb.divider, color: sb.muted }}
+                className="ml-1 font-mono text-[10px] bg-white/90 px-1.5 py-0.5 rounded-md border"
+              >
                 ⌘K
               </kbd>
             </button>
 
-            <div ref={notifRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setNotifOpen((v) => !v)}
-                className="relative h-8 w-8 rounded-full border border-[#E5E5E5] bg-white flex items-center justify-center text-[#4B5563] hover:bg-[#F5F5F5]"
-                aria-label="Notifications"
-              >
-                <Bell className="h-4 w-4" />
-                {unreadNotifs.length > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[#17823E] ring-2 ring-white" />
-                )}
-              </button>
-              {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-white border border-[#E5E5E5] rounded-2xl shadow-elevated p-4 z-40 animate-scale-in">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-semibold text-[#141414]">
-                      Notifications ({unreadNotifs.length} unread)
-                    </span>
-                    <Link
-                      to="/app/notifications"
-                      onClick={() => setNotifOpen(false)}
-                      className="text-[11px] font-medium text-[#17823E] hover:underline"
-                    >
-                      View all
-                    </Link>
-                  </div>
-                  {(notificationsQuery.data ?? []).length === 0 ? (
-                    <p className="text-xs text-[#666666] py-4 text-center">
-                      No notifications in this workspace yet.
-                    </p>
-                  ) : (
-                    <div className="divide-y divide-[#F5F5F5] max-h-64 overflow-y-auto">
-                      {(notificationsQuery.data ?? []).slice(0, 5).map((n) => (
-                        <Link
-                          key={n.id}
-                          to="/app/notifications"
-                          onClick={() => setNotifOpen(false)}
-                          className="block py-2.5 hover:bg-[#FCFCFC] rounded px-1"
-                        >
-                          <p className="text-xs font-medium text-[#141414] truncate">{n.title}</p>
-                          <p className="text-[11px] text-[#666666] truncate mt-0.5">{n.body}</p>
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+            <div className="hidden lg:block">
+              <GlobalThemeControl />
             </div>
 
+            <NotificationBell />
+
             {/* User Profile Dropdown */}
-            <div ref={userMenuRef} className="relative pl-2 border-l border-[#E5E5E5]">
+            <div
+              ref={userMenuRef}
+              style={{ borderLeftColor: sb.divider }}
+              className="relative lg:pl-2 lg:ml-0.5 lg:border-l"
+            >
               <button
                 type="button"
                 onClick={() => setUserMenuOpen((v) => !v)}
-                className="flex items-center gap-2 rounded-full py-1 px-1.5 hover:bg-[#F5F5F5] transition-colors"
+                className="flex items-center justify-center lg:gap-2 h-8 w-8 lg:h-auto lg:w-auto rounded-full p-0 lg:py-1 lg:pl-1 lg:pr-2.5 bg-white/80 hover:bg-white border shadow-[0_2px_8px_-4px_rgba(20,32,42,0.14)] transition-colors"
+                style={{ borderColor: sb.border }}
                 aria-label="User menu"
               >
-                <div className="h-7 w-7 rounded-full bg-[#111111] text-white text-xs font-semibold flex items-center justify-center">
+                <div
+                  style={{ backgroundColor: sb.activeBg, color: sb.activeText }}
+                  className="h-7 w-7 rounded-full text-xs font-bold flex items-center justify-center shrink-0"
+                >
                   {user?.fullName?.charAt(0).toUpperCase() ?? 'U'}
                 </div>
-                <span className="hidden md:inline text-xs font-medium text-[#141414] max-w-[120px] truncate">
+                <span
+                  style={{ color: sb.text }}
+                  className="hidden lg:inline text-xs font-semibold max-w-[120px] truncate"
+                >
                   {user?.fullName}
                 </span>
-                <ChevronDown className="h-3.5 w-3.5 text-[#666666] hidden md:inline" />
+                <ChevronDown style={{ color: sb.muted }} className="h-3.5 w-3.5 hidden lg:inline" />
               </button>
 
               {userMenuOpen && (
-                <div className="absolute right-0 mt-2 w-56 bg-white border border-[#E5E5E5] rounded-2xl shadow-elevated py-1.5 z-50 animate-scale-in">
-                  <div className="px-3.5 py-2 border-b border-[#F5F5F5]">
-                    <p className="text-xs font-semibold text-[#141414] truncate">{user?.fullName}</p>
-                    <p className="text-[11px] text-[#666666] truncate">{user?.email}</p>
+                <div className="absolute right-0 mt-2 w-56 bg-white/95 backdrop-blur-md border border-[var(--cb-line,rgba(20,32,42,0.1))] rounded-2xl shadow-[0_20px_48px_-18px_rgba(20,40,56,0.34)] py-1.5 z-50 animate-scale-in">
+                  <div className="px-3.5 py-2 border-b border-[#F1F3F6]">
+                    <p className="text-xs font-semibold text-[#111827] truncate">{user?.fullName}</p>
+                    <p className="text-[11px] text-[#6B7280] truncate">{user?.email}</p>
                   </div>
                   <Link
                     to="/app/settings"
                     onClick={() => setUserMenuOpen(false)}
-                    className="block px-3.5 py-2 text-xs text-[#141414] hover:bg-[#F5F5F5]"
+                    className="block px-3.5 py-2 text-xs text-[#111827] hover:bg-[#F1F3F6]"
                   >
                     Settings
                   </Link>
@@ -1017,7 +1203,7 @@ export function AppShell() {
                     <Link
                       to="/app/billing"
                       onClick={() => setUserMenuOpen(false)}
-                      className="block px-3.5 py-2 text-xs text-[#141414] hover:bg-[#F5F5F5]"
+                      className="block px-3.5 py-2 text-xs text-[#111827] hover:bg-[#F1F3F6]"
                     >
                       Billing &amp; Credits
                     </Link>
@@ -1026,12 +1212,12 @@ export function AppShell() {
                     <Link
                       to="/admin"
                       onClick={() => setUserMenuOpen(false)}
-                      className="block px-3.5 py-2 text-xs text-[#17823E] font-medium hover:bg-[#F5F5F5]"
+                      className="block px-3.5 py-2 text-xs text-[#059669] font-medium hover:bg-[#F1F3F6]"
                     >
                       Super Admin Console
                     </Link>
                   )}
-                  <div className="my-1 border-t border-[#F5F5F5]" />
+                  <div className="my-1 border-t border-[#F1F3F6]" />
                   <button
                     type="button"
                     onClick={() => {
@@ -1064,7 +1250,7 @@ export function AppShell() {
                 Reset to my org
               </button>
               <Link
-                to="/admin/tenants"
+                to="/admin/organizations"
                 onClick={() => setOverrideOrg(null)}
                 className="px-2.5 py-1 rounded bg-white text-[#111827] font-semibold"
               >
@@ -1157,17 +1343,19 @@ export function AppShell() {
             id="main-content"
             tabIndex={-1}
             className={
-              location.pathname.startsWith('/app/inbox')
-                ? 'flex-1 w-full overflow-hidden'
+              isInboxRoute
+                ? 'flex-1 min-h-0 w-full overflow-hidden'
                 : 'flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto'
             }
           >
             <Outlet />
           </main>
         )}
+        <PhoneTabBar onMenu={() => setMobileMenuOpen(true)} />
       </div>
 
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
+      <TrialStatusModal />
 
       <Modal
         open={createWsOpen}

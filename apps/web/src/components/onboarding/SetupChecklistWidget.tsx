@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
 import { Check, ChevronRight, Sparkles } from 'lucide-react';
-import type { DashboardMetricsDTO } from '@neqtra/types';
-import { api } from '../../lib/api';
+import { useSetupProgress } from '../../hooks/useDashboard';
 import { useAuthStore } from '../../store/auth';
 
 interface SetupChecklistWidgetProps {
@@ -52,72 +50,11 @@ export function SetupChecklistWidget({ onNavigate }: SetupChecklistWidgetProps) 
     };
   }, [open]);
 
-  const agentsQuery = useQuery({
-    queryKey: ['ai-agents', activeOrgId, activeWorkspaceId],
-    queryFn: () => api.get<Array<{ id: string }>>('/ai/agents'),
-    enabled: Boolean(activeOrgId) && !dismissed,
-    staleTime: 30_000,
-  });
+  const { ready, steps, completed: completedCount, next: nextItem } = useSetupProgress();
+  if (dismissed || !ready) return null;
 
-  const integrationsQuery = useQuery({
-    queryKey: ['integrations-list', activeOrgId, activeWorkspaceId],
-    queryFn: () => api.get<Array<{ id: string; status: string }>>('/integrations'),
-    enabled: Boolean(activeOrgId) && !dismissed,
-    staleTime: 30_000,
-  });
-
-  const dashboardQuery = useQuery({
-    queryKey: ['dashboard', activeOrgId, activeWorkspaceId, 30],
-    queryFn: () => api.get<DashboardMetricsDTO>('/analytics/dashboard?days=30'),
-    enabled: Boolean(activeOrgId) && !dismissed,
-    staleTime: 30_000,
-  });
-
-  if (dismissed) return null;
-
-  const hasAgent = (agentsQuery.data?.length ?? 0) > 0;
-  const hasConnectedTool =
-    (integrationsQuery.data?.some((c) => c.status === 'CONNECTED') ?? false);
-  const hasDraftedReply =
-    ((dashboardQuery.data?.repliesAwaitingApproval ?? 0) +
-      (dashboardQuery.data?.aiRepliesSent ?? 0)) >
-    0;
-  const hasSentReply = (dashboardQuery.data?.aiRepliesSent ?? 0) > 0;
-
-  const items = [
-    {
-      step: 1,
-      title: 'Create your first agent',
-      description: 'Pick a starting point and answer a few questions.',
-      done: hasAgent,
-      to: '/app/setup',
-    },
-    {
-      step: 2,
-      title: 'Connect an outbound tool',
-      description: 'Smartlead, Instantly, Gmail, Outlook and more. We verify the connection.',
-      done: hasConnectedTool,
-      to: '/app/integrations',
-    },
-    {
-      step: 3,
-      title: 'Get your first reply drafted',
-      description: 'Once a lead replies, the draft shows up in Unified Inbox.',
-      done: hasDraftedReply,
-      to: '/app/inbox',
-    },
-    {
-      step: 4,
-      title: 'Send your first reply',
-      description: 'Approve a draft (or let auto-send do it) and you are live.',
-      done: hasSentReply,
-      to: '/app/agents',
-    },
-  ];
-
-  const completedCount = items.filter((i) => i.done).length;
+  const items = steps.map((s, i) => ({ ...s, step: i + 1 }));
   const progressPct = (completedCount / items.length) * 100;
-  const nextItem = items.find((i) => !i.done);
 
   const ringRadius = 9;
   const ringCircumference = 2 * Math.PI * ringRadius;
@@ -212,7 +149,7 @@ export function SetupChecklistWidget({ onNavigate }: SetupChecklistWidgetProps) 
           {/* Checklist Items */}
           <div className="p-2 space-y-1">
             {items.map((item) => {
-              const isCurrent = nextItem?.step === item.step;
+              const isCurrent = nextItem?.id === item.id;
               return (
                 <button
                   key={item.step}

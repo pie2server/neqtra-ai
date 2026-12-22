@@ -105,23 +105,25 @@ async function main() {
       name: 'OpenAI',
       isDefault: true,
       models: [
-        { modelKey: 'gpt-4o-mini', displayName: 'GPT-4o Mini', contextWindow: 128000, inputCostPer1MTokens: 0.15, outputCostPer1MTokens: 0.6 },
-        { modelKey: 'gpt-4o', displayName: 'GPT-4o', contextWindow: 128000, inputCostPer1MTokens: 2.5, outputCostPer1MTokens: 10.0 },
+        { modelKey: 'gpt-6-luna', displayName: 'GPT-6 Luna', contextWindow: 128000, inputCostPer1MTokens: 0.1, outputCostPer1MTokens: 0.5 },
+        { modelKey: 'gpt-6.1-sol', displayName: 'GPT-6.1 Sol', contextWindow: 128000, inputCostPer1MTokens: 2.0, outputCostPer1MTokens: 10.0 },
       ],
     },
     {
       type: AIProviderType.GEMINI,
       name: 'Google Gemini',
       models: [
-        { modelKey: 'gemini-2.0-flash', displayName: 'Gemini 2.0 Flash', contextWindow: 1000000, inputCostPer1MTokens: 0.1, outputCostPer1MTokens: 0.4 },
-        { modelKey: 'gemini-2.5-pro', displayName: 'Gemini 2.5 Pro', contextWindow: 1000000, inputCostPer1MTokens: 1.25, outputCostPer1MTokens: 10.0 },
+        { modelKey: 'gemini-3.8-flash', displayName: 'Gemini 3.8 Flash', contextWindow: 1000000, inputCostPer1MTokens: 1.5, outputCostPer1MTokens: 7.5 },
+        { modelKey: 'gemini-3.5-flash-lite', displayName: 'Gemini 3.5 Flash-Lite', contextWindow: 1000000, inputCostPer1MTokens: 0.3, outputCostPer1MTokens: 2.5 },
       ],
     },
     {
       type: AIProviderType.ANTHROPIC,
       name: 'Anthropic',
       models: [
-        { modelKey: 'claude-3-5-sonnet-latest', displayName: 'Claude 3.5 Sonnet', contextWindow: 200000, inputCostPer1MTokens: 3.0, outputCostPer1MTokens: 15.0 },
+        { modelKey: 'claude-opus-5-5', displayName: 'Claude Opus 5.5', contextWindow: 1000000, inputCostPer1MTokens: 4.0, outputCostPer1MTokens: 20.0 },
+        { modelKey: 'claude-sonnet-5-5', displayName: 'Claude Sonnet 5.5', contextWindow: 1000000, inputCostPer1MTokens: 2.0, outputCostPer1MTokens: 10.0 },
+        { modelKey: 'claude-haiku-5-5', displayName: 'Claude Haiku 5.5', contextWindow: 1000000, inputCostPer1MTokens: 0.1, outputCostPer1MTokens: 0.5 },
       ],
     },
     {
@@ -148,6 +150,11 @@ async function main() {
       });
     }
 
+    // Models that the provider has retired or is about to
+    await prisma.aIModel.updateMany({
+      where: { providerId: provider.id, modelKey: { notIn: p.models.map((m) => m.modelKey) } },
+      data: { isEnabled: false },
+    });
     for (const m of p.models) {
       await prisma.aIModel.upsert({
         where: { providerId_modelKey: { providerId: provider.id, modelKey: m.modelKey } },

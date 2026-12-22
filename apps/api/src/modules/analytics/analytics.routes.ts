@@ -1,20 +1,46 @@
 import { Router } from 'express';
-import { prisma } from '@neqtra/database';
+import { prisma, type Prisma } from '@neqtra/database';
+import type { DashboardMetricsDTO } from '@neqtra/types';
 import {
   requireAuth,
   requirePermission,
   requireTenantContext,
   type AuthenticatedRequest,
 } from '../../middleware/auth.js';
+import { folderWhere } from '../inbox/folders.js';
 
 export const analyticsRouter = Router();
 
 analyticsRouter.use(requireAuth, requireTenantContext);
 
+/** Formats instants as calendar days (YYYY-MM-DD) where the user lives. */
+function dayFormatter(timeZone: unknown): (date: Date) => string {
+  const create = (tz: string) =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
+  let format = create('UTC');
+  if (typeof timeZone === 'string' && timeZone) {
+    try {
+      format = create(timeZone);
+    } catch {
+      // Unknown time zone: keep UTC
+    }
+  }
+  return (date) => format.format(date);
+}
+
+const DELIVERED: Prisma.MessageWhereInput = { deliveryStatus: { in: ['SENT', 'DELIVERED'] } };
+
+/** Leads that got as far as a meeting, by stage or by an actual booking. */
+const REACHED_MEETING: Prisma.LeadWhereInput[] = [
+  { status: { in: ['Meeting Booked', 'Proposal Sent', 'Proposal', 'Negotiation', 'Won'] } },
+  { stage: { isWon: true } },
+  { meetings: { some: { status: { notIn: ['CANCELLED', 'NO_SHOW'] } } } },
+];
+
 /**
- * GET /api/v1/analytics/dashboard
- * All metrics are calculated exclusively from real PostgreSQL database records
- * scoped strictly to the authenticated tenant (organizationId + optional workspaceId).
+ * GET /api/v1/analytics/dashboard?days=14&tz=Asia/Kolkata
+ * Totals are all-time; `days` and `tz` shape the daily chart and "today".
+ * Every number is scoped to the tenant and matches the page it links to.
  */
 analyticsRouter.get(
   '/dashboard',
@@ -22,68 +48,68 @@ analyticsRouter.get(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const { organizationId, workspaceId } = req.tenant!;
-      const daysParam = Number(req.query.days ?? 14);
-      const days = Number.isFinite(daysParam) && daysParam > 0 && daysParam <= 90 ? daysParam : 14;
-      const agentId = typeof req.query.agentId === 'string' && req.query.agentId.trim() ? req.query.agentId.trim() : undefined;
+      const agentId =
+        typeof req.query.agentId === 'string' ? req.query.agentId.trim() || undefined : undefined;
+      const daysParam = Math.floor(Number(req.query.days ?? 14));
+      const days = daysParam >= 1 && daysParam <= 90 ? daysParam : 14;
 
-      const startOfToday = new Date();
-      startOfToday.setUTCHours(0, 0, 0, 0);
+      const dayOf = dayFormatter(req.query.tz);
+      const today = dayOf(new Date());
+      const dayKeys = Array.from({ length: days }, (_, i) => {
+        const day = new Date(`${today}T00:00:00Z`);
+        day.setUTCDate(day.getUTCDate() - (days - 1 - i));
+        return day.toISOString().slice(0, 10);
+      });
+      // One spare day covers every time zone; rows outside the range are dropped when bucketing
+      const rangeStart = new Date(`${dayKeys[0]}T00:00:00Z`);
+      rangeStart.setUTCDate(rangeStart.getUTCDate() - 1);
 
-      const rangeStart = new Date();
-      rangeStart.setUTCDate(rangeStart.getUTCDate() - (days - 1));
-      rangeStart.setUTCHours(0, 0, 0, 0);
-
-      const tenantWhere = {
+      const scope = { organizationId, ...(workspaceId ? { workspaceId } : {}) };
+      const leads = { ...scope, deletedAt: null, mergedIntoId: null };
+      const conversations: Prisma.ConversationWhereInput = { AND: [scope, folderWhere('all')] };
+      const aiReplies: Prisma.MessageWhereInput = {
         organizationId,
-        ...(workspaceId ? { workspaceId } : {}),
+        ...(workspaceId ? { conversation: { workspaceId } } : {}),
+        senderType: 'AI_AGENT',
+        direction: 'OUTBOUND',
+        ...DELIVERED,
+      };
+      const meetings: Prisma.MeetingWhereInput = {
+        ...scope,
+        status: { notIn: ['CANCELLED', 'NO_SHOW'] },
       };
 
       const [
         totalLeads,
-        newLeadsToday,
         totalConversations,
         unreadConversations,
         aiRepliesSent,
+        repliesDrafted,
         repliesAwaitingApproval,
         failedAiReplies,
-        inboundHumanReplies,
-        inboundAutoReplies,
+        inboundMessages,
+        agentsList,
         qualifiedLeads,
+        convertedLeads,
         meetingsBooked,
         activeAgents,
-        agentsList,
         recentConversations,
-        conversationsForChannels,
+        channelRows,
         leadsInRange,
-        aiMessagesInRange,
+        aiRepliesInRange,
         meetingsInRange,
       ] = await Promise.all([
-        prisma.lead.count({ where: { ...tenantWhere, deletedAt: null } }),
-        prisma.lead.count({
-          where: { ...tenantWhere, deletedAt: null, createdAt: { gte: startOfToday } },
+        prisma.lead.count({ where: leads }),
+        prisma.conversation.count({ where: conversations }),
+        prisma.conversation.count({
+          where: { AND: [scope, folderWhere('inbox'), { unreadCount: { gt: 0 } }] },
         }),
-        prisma.conversation.count({ where: tenantWhere }),
-        prisma.conversation.count({ where: { ...tenantWhere, unreadCount: { gt: 0 } } }),
-        prisma.message.count({
-          where: {
-            organizationId,
-            ...(workspaceId ? { conversation: { workspaceId } } : {}),
-            senderType: 'AI_AGENT',
-            direction: 'OUTBOUND',
-          },
-        }),
+        prisma.message.count({ where: aiReplies }),
+        prisma.aIReplyDraft.count({ where: scope }),
         prisma.approvalRequest.count({
-          where: { ...tenantWhere, ...(agentId ? { agentId } : {}), status: 'PENDING' },
+          where: { ...scope, ...(agentId ? { agentId } : {}), status: 'PENDING' },
         }),
-        prisma.message.count({
-          where: {
-            organizationId,
-            ...(workspaceId ? { conversation: { workspaceId } } : {}),
-            senderType: 'AI_AGENT',
-            direction: 'OUTBOUND',
-            deliveryStatus: 'FAILED',
-          },
-        }),
+        prisma.message.count({ where: { ...aiReplies, deliveryStatus: 'FAILED' } }),
         prisma.message.count({
           where: {
             organizationId,
@@ -92,30 +118,8 @@ analyticsRouter.get(
             senderType: 'CONTACT',
           },
         }),
-        prisma.conversation.count({
-          where: {
-            ...tenantWhere,
-            intent: 'OUT_OF_OFFICE',
-          },
-        }),
-        prisma.lead.count({
-          where: {
-            ...tenantWhere,
-            deletedAt: null,
-            status: { in: ['Qualified', 'Meeting Booked', 'Proposal', 'Won'] },
-          },
-        }),
-        prisma.meeting.count({
-          where: {
-            ...tenantWhere,
-            status: { in: ['CONFIRMED', 'COMPLETED'] },
-          },
-        }),
-        prisma.aIAgent.count({
-          where: { ...tenantWhere, status: 'ACTIVE', deletedAt: null },
-        }),
         prisma.aIAgent.findMany({
-          where: { ...tenantWhere, deletedAt: null },
+          where: { ...scope, deletedAt: null },
           orderBy: { createdAt: 'desc' },
           take: 10,
           select: {
@@ -127,186 +131,134 @@ analyticsRouter.get(
             _count: { select: { executions: true, approvals: true } },
           },
         }),
+        prisma.lead.count({
+          where: { ...leads, OR: [{ status: 'Qualified' }, ...REACHED_MEETING] },
+        }),
+        prisma.lead.count({ where: { ...leads, OR: REACHED_MEETING } }),
+        prisma.meeting.count({ where: meetings }),
+        prisma.aIAgent.count({ where: { ...scope, status: 'ACTIVE', deletedAt: null } }),
         prisma.conversation.findMany({
-          where: tenantWhere,
-          orderBy: [{ lastMessageAt: 'desc' }, { createdAt: 'desc' }],
+          where: conversations,
+          orderBy: [{ lastMessageAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
           take: 6,
           include: {
-            contact: {
-              select: { firstName: true, lastName: true, email: true, company: true },
-            },
+            contact: { select: { firstName: true, lastName: true, email: true, company: true } },
           },
         }),
-        prisma.conversation.findMany({
-          where: tenantWhere,
-          select: { channel: true, intent: true },
+        prisma.conversation.groupBy({
+          by: ['channel', 'intent'],
+          where: conversations,
+          _count: { id: true },
         }),
         prisma.lead.findMany({
-          where: { ...tenantWhere, deletedAt: null, createdAt: { gte: rangeStart } },
+          where: { ...leads, createdAt: { gte: rangeStart } },
           select: { createdAt: true },
         }),
         prisma.message.findMany({
-          where: {
-            organizationId,
-            ...(workspaceId ? { conversation: { workspaceId } } : {}),
-            senderType: 'AI_AGENT',
-            createdAt: { gte: rangeStart },
-          },
-          select: { createdAt: true },
+          where: { ...aiReplies, sentAt: { gte: rangeStart } },
+          select: { sentAt: true },
         }),
         prisma.meeting.findMany({
-          where: { ...tenantWhere, createdAt: { gte: rangeStart } },
+          where: { ...meetings, createdAt: { gte: rangeStart } },
           select: { createdAt: true },
         }),
       ]);
 
-      // Channel breakdown + Underfive-style Intent Funnel breakdown
-      const channelMap = new Map<string, { total: number; positive: number }>();
-      const intentBreakdown = {
-        positive: { meetingRequest: 0, interested: 0, infoRequest: 0, referral: 0 },
-        other: { followUp: 0, uncategorized: 0 },
-        negative: { notInterested: 0, unsubscribe: 0, doNotContact: 0 },
+      const channels = new Map<string, { total: number; positive: number }>();
+      const intents = new Map<string | null, number>();
+      for (const row of channelRows) {
+        intents.set(row.intent, (intents.get(row.intent) ?? 0) + row._count.id);
+        const entry = channels.get(row.channel) ?? { total: 0, positive: 0 };
+        entry.total += row._count.id;
+        if (row.intent === 'INTERESTED' || row.intent === 'MEETING_REQUEST') {
+          entry.positive += row._count.id;
+        }
+        channels.set(row.channel, entry);
+      }
+
+      const withIntent = (...names: string[]) =>
+        names.reduce((sum, name) => sum + (intents.get(name) ?? 0), 0);
+      const positive = {
+        meetingRequest: withIntent('MEETING_REQUEST'),
+        interested: withIntent('INTERESTED'),
+        infoRequest: withIntent('REQUESTING_PRICING', 'REQUESTING_INFO', 'TECHNICAL_QUESTION'),
+        referral: withIntent('PARTNERSHIP_INQUIRY', 'EXISTING_CUSTOMER'),
       };
+      const negative = {
+        notInterested: withIntent('NOT_INTERESTED'),
+        unsubscribe: withIntent('UNSUBSCRIBE'),
+        doNotContact: withIntent('COMPLAINT'),
+      };
+      const followUp = withIntent('FOLLOW_UP_LATER', 'OUT_OF_OFFICE');
+      const sum = (group: Record<string, number>) =>
+        Object.values(group).reduce((total, n) => total + n, 0);
+      const classified = sum(positive) + sum(negative) + followUp;
+      const inChannels = channelRows.reduce((total, row) => total + row._count.id, 0);
 
-      for (const conv of conversationsForChannels) {
-        const entry = channelMap.get(conv.channel) ?? { total: 0, positive: 0 };
-        entry.total += 1;
-        if (conv.intent === 'INTERESTED' || conv.intent === 'MEETING_REQUEST') {
-          entry.positive += 1;
+      const daily = new Map(dayKeys.map((day) => [day, { leads: 0, aiReplies: 0, meetings: 0 }]));
+      const tally = (dates: Date[], key: 'leads' | 'aiReplies' | 'meetings') => {
+        for (const date of dates) {
+          const bucket = daily.get(dayOf(date));
+          if (bucket) bucket[key] += 1;
         }
-        channelMap.set(conv.channel, entry);
+      };
+      tally(leadsInRange.map((l) => l.createdAt), 'leads');
+      tally(aiRepliesInRange.map((m) => m.sentAt), 'aiReplies');
+      tally(meetingsInRange.map((m) => m.createdAt), 'meetings');
 
-        switch (conv.intent) {
-          case 'MEETING_REQUEST':
-            intentBreakdown.positive.meetingRequest += 1;
-            break;
-          case 'INTERESTED':
-            intentBreakdown.positive.interested += 1;
-            break;
-          case 'REQUESTING_PRICING':
-          case 'REQUESTING_INFO':
-          case 'TECHNICAL_QUESTION':
-            intentBreakdown.positive.infoRequest += 1;
-            break;
-          case 'PARTNERSHIP_INQUIRY':
-          case 'EXISTING_CUSTOMER':
-            intentBreakdown.positive.referral += 1;
-            break;
-          case 'NOT_INTERESTED':
-            intentBreakdown.negative.notInterested += 1;
-            break;
-          case 'UNSUBSCRIBE':
-            intentBreakdown.negative.unsubscribe += 1;
-            break;
-          case 'COMPLAINT':
-            intentBreakdown.negative.doNotContact += 1;
-            break;
-          case 'FOLLOW_UP_LATER':
-          case 'OUT_OF_OFFICE':
-            intentBreakdown.other.followUp += 1;
-            break;
-          default:
-            intentBreakdown.other.uncategorized += 1;
-            break;
-        }
-      }
-
-      const positiveTotal =
-        intentBreakdown.positive.meetingRequest +
-        intentBreakdown.positive.interested +
-        intentBreakdown.positive.infoRequest +
-        intentBreakdown.positive.referral;
-      const positiveRate =
-        conversationsForChannels.length > 0
-          ? Number(((positiveTotal / conversationsForChannels.length) * 100).toFixed(1))
-          : 0;
-
-      const channelBreakdown = Array.from(channelMap.entries()).map(([channel, stats]) => ({
-        channel,
-        conversations: stats.total,
-        positiveRate: stats.total > 0 ? Math.round((stats.positive / stats.total) * 100) : 0,
-      }));
-
-      // Daily time series
-      const dailyMap = new Map<string, { leads: number; aiReplies: number; meetings: number }>();
-      for (let i = 0; i < days; i++) {
-        const d = new Date(rangeStart);
-        d.setUTCDate(rangeStart.getUTCDate() + i);
-        const key = d.toISOString().slice(0, 10);
-        dailyMap.set(key, { leads: 0, aiReplies: 0, meetings: 0 });
-      }
-      for (const l of leadsInRange) {
-        const key = l.createdAt.toISOString().slice(0, 10);
-        const bucket = dailyMap.get(key);
-        if (bucket) bucket.leads += 1;
-      }
-      for (const m of aiMessagesInRange) {
-        const key = m.createdAt.toISOString().slice(0, 10);
-        const bucket = dailyMap.get(key);
-        if (bucket) bucket.aiReplies += 1;
-      }
-      for (const mt of meetingsInRange) {
-        const key = mt.createdAt.toISOString().slice(0, 10);
-        const bucket = dailyMap.get(key);
-        if (bucket) bucket.meetings += 1;
-      }
-
-      const dailyActivity = Array.from(dailyMap.entries()).map(([date, stats]) => ({
-        date,
-        ...stats,
-      }));
-
-      const conversionRate =
-        totalLeads > 0 ? Number(((meetingsBooked / totalLeads) * 100).toFixed(1)) : 0;
-
-      res.json({
-        success: true,
-        data: {
-          totalLeads,
-          newLeadsToday,
-          totalConversations,
-          unreadConversations,
-          aiRepliesSent,
-          repliesAwaitingApproval,
-          qualifiedLeads,
-          meetingsBooked,
-          conversionRate,
-          activeAgents,
-          positiveRate,
-          intentBreakdown,
-          receivedBreakdown: {
-            humanReplies: inboundHumanReplies,
-            automatedReplies: inboundAutoReplies,
-          },
-          sentBreakdown: {
-            sent: aiRepliesSent,
-            pending: repliesAwaitingApproval,
-            failed: failedAiReplies,
-          },
-          agentsSummary: agentsList.map((a) => ({
-            id: a.id,
-            name: a.name,
-            status: a.status,
-            type: a.type,
-            executionMode: a.executionMode,
-            executionsCount: a._count.executions,
-            approvalsCount: a._count.approvals,
-          })),
-          channelBreakdown,
-          dailyActivity,
-          recentConversations: recentConversations.map((c) => ({
-            id: c.id,
-            contactName: `${c.contact.firstName} ${c.contact.lastName ?? ''}`.trim(),
-            contactEmail: c.contact.email,
-            company: c.contact.company,
-            channel: c.channel,
-            status: c.status,
-            intent: c.intent,
-            lastMessageAt: c.lastMessageAt?.toISOString() ?? null,
-            unreadCount: c.unreadCount,
-          })),
+      const data: DashboardMetricsDTO = {
+        totalLeads,
+        newLeadsToday: daily.get(today)?.leads ?? 0,
+        totalConversations,
+        unreadConversations,
+        aiRepliesSent,
+        repliesDrafted,
+        repliesAwaitingApproval,
+        qualifiedLeads,
+        meetingsBooked,
+        conversionRate:
+          totalLeads > 0 ? Number(((convertedLeads / totalLeads) * 100).toFixed(1)) : 0,
+        activeAgents,
+        positiveRate: inChannels ? Number(((sum(positive) / inChannels) * 100).toFixed(1)) : 0,
+        intentBreakdown: {
+          positive,
+          negative,
+          other: { followUp, uncategorized: inChannels - classified },
         },
-      });
+        receivedBreakdown: {
+          humanReplies: inboundMessages,
+          automatedReplies: withIntent('OUT_OF_OFFICE'),
+        },
+        sentBreakdown: {
+          sent: aiRepliesSent,
+          pending: repliesAwaitingApproval,
+          failed: failedAiReplies,
+        },
+        agentsSummary: agentsList.map(({ _count, ...agent }) => ({
+          ...agent,
+          executionsCount: _count.executions,
+          approvalsCount: _count.approvals,
+        })),
+        channelBreakdown: Array.from(channels, ([channel, stats]) => ({
+          channel,
+          conversations: stats.total,
+          positiveRate: Math.round((stats.positive / stats.total) * 100),
+        })),
+        dailyActivity: Array.from(daily, ([date, stats]) => ({ date, ...stats })),
+        recentConversations: recentConversations.map((c) => ({
+          id: c.id,
+          workspaceId: c.workspaceId,
+          contactName: `${c.contact.firstName} ${c.contact.lastName ?? ''}`.trim(),
+          contactEmail: c.contact.email,
+          company: c.contact.company,
+          channel: c.channel,
+          status: c.status,
+          intent: c.intent,
+          lastMessageAt: c.lastMessageAt?.toISOString() ?? null,
+          unreadCount: c.unreadCount,
+        })),
+      };
+      res.json({ success: true, data });
     } catch (err) {
       next(err);
     }
@@ -599,6 +551,303 @@ analyticsRouter.get(
       );
 
       res.json({ success: true, data: reps });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * GET /api/v1/analytics/roi-attribution
+ * End-to-end AI Revenue Attribution & ROI:
+ * cost per booked meeting, AI-influenced pipeline & won revenue, channel ROI, and agent leaderboard.
+ */
+analyticsRouter.get(
+  '/roi-attribution',
+  requirePermission('analytics:read'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const { organizationId, workspaceId } = req.tenant!;
+      const scope = { organizationId, ...(workspaceId ? { workspaceId } : {}) };
+
+      const [
+        aiSpendAgg,
+        telephonySpendAgg,
+        meetingsBooked,
+        aiTouchedConversations,
+        leads,
+        agents,
+        channelCounts,
+        callCount,
+      ] = await Promise.all([
+        prisma.aIUsageRecord.aggregate({
+          where: scope,
+          _sum: { estimatedCostUsd: true },
+          _count: { id: true },
+        }),
+        prisma.telephonyCostRecord.aggregate({
+          where: scope,
+          _sum: { customerChargeMicros: true },
+        }),
+        prisma.meeting.count({
+          where: { ...scope, status: { notIn: ['CANCELLED', 'NO_SHOW'] } },
+        }),
+        prisma.agentExecution.findMany({
+          where: scope,
+          select: { conversationId: true, agentId: true, costUsdMicros: true, latencyMs: true },
+          take: 5000,
+        }),
+        prisma.lead.findMany({
+          where: { ...scope, deletedAt: null, mergedIntoId: null },
+          select: {
+            id: true,
+            dealValueCents: true,
+            contactId: true,
+            stage: { select: { isWon: true } },
+            contact: {
+              select: {
+                conversations: {
+                  select: { id: true, channel: true },
+                },
+              },
+            },
+          },
+        }),
+        prisma.aIAgent.findMany({
+          where: { ...scope, deletedAt: null },
+          select: { id: true, name: true, type: true, executionMode: true, status: true },
+        }),
+        prisma.conversation.groupBy({
+          by: ['channel'],
+          where: scope,
+          _count: { id: true },
+        }),
+        prisma.callSession.count({ where: scope }),
+      ]);
+
+      const aiConvIds = new Set(
+        aiTouchedConversations.map((e) => e.conversationId).filter((id): id is string => Boolean(id))
+      );
+
+      let totalPipelineCents = 0;
+      let aiInfluencedPipelineCents = 0;
+      let aiInfluencedWonCents = 0;
+      let aiInfluencedLeadsCount = 0;
+
+      const channelPipeline = new Map<string, { conversations: number; pipelineCents: number; wonCents: number }>();
+      for (const row of channelCounts) {
+        channelPipeline.set(row.channel, { conversations: row._count.id, pipelineCents: 0, wonCents: 0 });
+      }
+      if (callCount > 0 && !channelPipeline.has('phone')) {
+        channelPipeline.set('phone', { conversations: callCount, pipelineCents: 0, wonCents: 0 });
+      } else if (callCount > 0 && channelPipeline.has('phone')) {
+        channelPipeline.get('phone')!.conversations += callCount;
+      }
+
+      for (const lead of leads) {
+        totalPipelineCents += lead.dealValueCents;
+        const convs = lead.contact.conversations;
+        const touchedByAi = convs.some((c) => aiConvIds.has(c.id));
+        if (touchedByAi) {
+          aiInfluencedLeadsCount += 1;
+          aiInfluencedPipelineCents += lead.dealValueCents;
+          if (lead.stage?.isWon) {
+            aiInfluencedWonCents += lead.dealValueCents;
+          }
+        }
+        const primaryChannel = convs[0]?.channel ?? 'email';
+        const bucket = channelPipeline.get(primaryChannel) ?? { conversations: 0, pipelineCents: 0, wonCents: 0 };
+        bucket.pipelineCents += lead.dealValueCents;
+        if (lead.stage?.isWon) bucket.wonCents += lead.dealValueCents;
+        channelPipeline.set(primaryChannel, bucket);
+      }
+
+      const totalAiSpendUsd = Number((aiSpendAgg._sum.estimatedCostUsd ?? 0).toFixed(4));
+      const totalTelephonySpendUsd = Number(
+        ((telephonySpendAgg._sum.customerChargeMicros ?? 0) / 1_000_000).toFixed(4)
+      );
+      const totalSpendUsd = Number((totalAiSpendUsd + totalTelephonySpendUsd).toFixed(4));
+      const costPerBookedMeetingUsd =
+        meetingsBooked > 0 ? Number((totalSpendUsd / meetingsBooked).toFixed(2)) : null;
+      const roiMultiple =
+        totalSpendUsd > 0 && aiInfluencedWonCents > 0
+          ? Number(((aiInfluencedWonCents / 100) / totalSpendUsd).toFixed(1))
+          : null;
+
+      // Agent leaderboard
+      const execByAgent = new Map<string, { runs: number; costMicros: number; latencySum: number }>();
+      for (const e of aiTouchedConversations) {
+        const cur = execByAgent.get(e.agentId) ?? { runs: 0, costMicros: 0, latencySum: 0 };
+        cur.runs += 1;
+        cur.costMicros += e.costUsdMicros;
+        cur.latencySum += e.latencyMs;
+        execByAgent.set(e.agentId, cur);
+      }
+
+      const agentLeaderboard = agents
+        .map((a) => {
+          const stat = execByAgent.get(a.id) ?? { runs: 0, costMicros: 0, latencySum: 0 };
+          return {
+            agentId: a.id,
+            name: a.name,
+            role: a.type,
+            status: a.status,
+            executionMode: a.executionMode,
+            executions: stat.runs,
+            spendUsd: Number((stat.costMicros / 1_000_000).toFixed(4)),
+            avgLatencyMs: stat.runs > 0 ? Math.round(stat.latencySum / stat.runs) : 0,
+          };
+        })
+        .sort((a, b) => b.executions - a.executions);
+
+      res.json({
+        success: true,
+        data: {
+          totalAiSpendUsd,
+          totalTelephonySpendUsd,
+          totalSpendUsd,
+          totalAiRequests: aiSpendAgg._count.id,
+          meetingsBooked,
+          costPerBookedMeetingUsd,
+          totalPipelineCents,
+          aiInfluencedPipelineCents,
+          aiInfluencedWonCents,
+          aiInfluencedLeadsCount,
+          roiMultiple,
+          channelBreakdown: Array.from(channelPipeline.entries()).map(([channel, stats]) => ({
+            channel,
+            ...stats,
+          })),
+          agentLeaderboard,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * GET /api/v1/analytics/agency-rollup
+ * Cross-workspace Agency Command Center rollup for all active workspaces in the organization.
+ */
+analyticsRouter.get(
+  '/agency-rollup',
+  requirePermission('analytics:read'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const { organizationId } = req.tenant!;
+      const since30d = new Date(Date.now() - 30 * 86_400_000);
+
+      const workspaces = await prisma.workspace.findMany({
+        where: { organizationId, deletedAt: null },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true, name: true, timezone: true, createdAt: true },
+      });
+
+      const rows = await Promise.all(
+        workspaces.map(async (ws) => {
+          const [
+            leadsCount,
+            openThreads,
+            aiReplies30d,
+            meetings30d,
+            pipelineAgg,
+            wonAgg,
+            aiSpendAgg,
+            connectedMailboxes,
+          ] = await Promise.all([
+            prisma.lead.count({ where: { organizationId, workspaceId: ws.id, deletedAt: null } }),
+            prisma.conversation.count({
+              where: {
+                organizationId,
+                workspaceId: ws.id,
+                folder: 'INBOX',
+                status: { notIn: ['ARCHIVED', 'CLOSED', 'RESOLVED'] },
+              },
+            }),
+            prisma.message.count({
+              where: {
+                organizationId,
+                conversation: { workspaceId: ws.id },
+                senderType: 'AI_AGENT',
+                direction: 'OUTBOUND',
+                sentAt: { gte: since30d },
+              },
+            }),
+            prisma.meeting.count({
+              where: {
+                organizationId,
+                workspaceId: ws.id,
+                status: { notIn: ['CANCELLED', 'NO_SHOW'] },
+                createdAt: { gte: since30d },
+              },
+            }),
+            prisma.lead.aggregate({
+              where: { organizationId, workspaceId: ws.id, deletedAt: null },
+              _sum: { dealValueCents: true },
+            }),
+            prisma.lead.aggregate({
+              where: {
+                organizationId,
+                workspaceId: ws.id,
+                deletedAt: null,
+                stage: { isWon: true },
+              },
+              _sum: { dealValueCents: true },
+            }),
+            prisma.aIUsageRecord.aggregate({
+              where: { organizationId, workspaceId: ws.id, createdAt: { gte: since30d } },
+              _sum: { estimatedCostUsd: true },
+            }),
+            prisma.integration.count({
+              where: {
+                organizationId,
+                workspaceId: ws.id,
+                provider: { in: ['GMAIL', 'OUTLOOK', 'SMTP_IMAP'] },
+                status: 'CONNECTED',
+              },
+            }),
+          ]);
+
+          return {
+            workspaceId: ws.id,
+            workspaceName: ws.name,
+            timezone: ws.timezone,
+            leadsCount,
+            openThreads,
+            aiReplies30d,
+            meetings30d,
+            pipelineValueCents: pipelineAgg._sum.dealValueCents ?? 0,
+            wonValueCents: wonAgg._sum.dealValueCents ?? 0,
+            aiSpend30dUsd: Number((aiSpendAgg._sum.estimatedCostUsd ?? 0).toFixed(4)),
+            connectedMailboxes,
+          };
+        })
+      );
+
+      const totals = rows.reduce(
+        (acc, r) => ({
+          leadsCount: acc.leadsCount + r.leadsCount,
+          openThreads: acc.openThreads + r.openThreads,
+          aiReplies30d: acc.aiReplies30d + r.aiReplies30d,
+          meetings30d: acc.meetings30d + r.meetings30d,
+          pipelineValueCents: acc.pipelineValueCents + r.pipelineValueCents,
+          wonValueCents: acc.wonValueCents + r.wonValueCents,
+          aiSpend30dUsd: Number((acc.aiSpend30dUsd + r.aiSpend30dUsd).toFixed(4)),
+        }),
+        {
+          leadsCount: 0,
+          openThreads: 0,
+          aiReplies30d: 0,
+          meetings30d: 0,
+          pipelineValueCents: 0,
+          wonValueCents: 0,
+          aiSpend30dUsd: 0,
+        }
+      );
+
+      res.json({ success: true, data: { workspaces: rows, totals } });
     } catch (err) {
       next(err);
     }

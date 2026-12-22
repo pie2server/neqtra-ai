@@ -314,7 +314,7 @@ export function AdminPlansPage() {
                   return (
                     <label
                       key={ent.key}
-                      className="flex items-start gap-2 p-2 rounded-lg border border-[#E5E5E5] bg-[#FAFAFA] text-xs cursor-pointer"
+                      className="flex items-start gap-2 p-2 rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] text-xs cursor-pointer"
                     >
                       <input
                         type="checkbox"
@@ -328,7 +328,7 @@ export function AdminPlansPage() {
                         }
                       />
                       <span>
-                        <span className="font-medium text-[#141414] block">{ent.label}</span>
+                        <span className="font-medium text-[#111827] block">{ent.label}</span>
                         <span className="text-[10px] text-[#6B7280] block">{ent.description}</span>
                       </span>
                     </label>

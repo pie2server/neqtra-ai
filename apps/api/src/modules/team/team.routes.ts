@@ -12,6 +12,7 @@ import {
   type AuthenticatedRequest,
 } from '../../middleware/auth.js';
 import { realtimeBus } from '../../lib/realtime.js';
+import { notifyMembers } from '../notifications/notify.js';
 import {
   assertOwnerWouldRemain,
   revokeIneligibleMemberApiKeys,
@@ -62,6 +63,16 @@ teamRouter.post(
       realtimeBus.emit(invitation.organizationId, 'team.updated', {
         action: 'member_joined',
         userId: req.auth!.userId,
+      });
+      await notifyMembers({
+        organizationId: invitation.organizationId,
+        workspaceId: null,
+        permission: 'org:members:manage',
+        exceptUserId: req.auth!.userId,
+        type: 'TEAM',
+        title: 'Someone joined your team',
+        body: `${req.auth!.email} accepted the invitation.`,
+        linkUrl: '/app/team',
       });
 
       res.json({

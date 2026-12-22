@@ -161,6 +161,24 @@ export async function requireAuth(
 }
 
 /**
+ * The one check for getting into a business: you belong to it and it isn't suspended. Platform
+ * admins get no exception, so customers' data stays private from them too.
+ */
+export async function findActiveMembership(userId: string, organizationId: string) {
+  const membership = await prisma.organizationMember.findUnique({
+    where: { organizationId_userId: { organizationId, userId } },
+    include: { organization: { select: { status: true, deletedAt: true } } },
+  });
+  if (!membership || membership.organization.deletedAt) {
+    throw new ForbiddenError('You do not have access to this organization');
+  }
+  if (membership.organization.status === 'SUSPENDED') {
+    throw new ForbiddenError('Organization is suspended');
+  }
+  return membership;
+}
+
+/**
  * Attributes every write (and every blocked request) made under impersonation to the real
  * admin. Uses 'close', which also fires when the client aborts mid-request.
  */
