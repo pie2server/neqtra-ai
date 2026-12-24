@@ -8,6 +8,7 @@ import { prisma } from '@neqtra/database';
 import { env } from './config/env.js';
 import { openApiSpec } from './lib/openapi.js';
 import { getRedisHealth } from './lib/redis.js';
+import { apiRateLimit } from './lib/api-rate-limit.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { organizationsRouter } from './modules/organizations/organizations.routes.js';
@@ -59,6 +60,8 @@ export function createApp() {
       credentials: true,
     })
   );
+
+  if (env.NODE_ENV !== 'test') app.use('/api', apiRateLimit());
 
   app.use(
     express.json({

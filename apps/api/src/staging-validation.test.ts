@@ -400,7 +400,7 @@ describe('Controlled Staging Workflow & Phase 4 Resilience Validation', () => {
     });
 
     const apiRoot = path.resolve(process.cwd());
-    const child = spawn('npx', ['tsx', 'src/worker.ts'], {
+    const child = spawn(process.execPath, ['--import', 'tsx', 'src/worker.ts'], {
       cwd: apiRoot,
       env: {
         ...process.env,

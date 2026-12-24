@@ -478,11 +478,11 @@ describe('Distributed Infrastructure, Multi-Worker BullMQ, Per-Integration Webho
       BULLMQ_PREFIX: testBullPrefix,
     };
 
-    const w1 = spawn('npx', ['tsx', 'src/worker.ts'], {
+    const w1 = spawn(process.execPath, ['--import', 'tsx', 'src/worker.ts'], {
       cwd: apiRoot,
       env: { ...workerEnv, WORKER_ID: `proc-worker-1-${runId}` },
     });
-    const w2 = spawn('npx', ['tsx', 'src/worker.ts'], {
+    const w2 = spawn(process.execPath, ['--import', 'tsx', 'src/worker.ts'], {
       cwd: apiRoot,
       env: { ...workerEnv, WORKER_ID: `proc-worker-2-${runId}` },
     });
