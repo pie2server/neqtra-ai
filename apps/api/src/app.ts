@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import { ForbiddenError } from '@neqtra/shared';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
@@ -11,7 +12,9 @@ import { getRedisHealth } from './lib/redis.js';
 import { apiRateLimit } from './lib/api-rate-limit.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { authRouter } from './modules/auth/auth.routes.js';
+import { authSecurityRouter } from './modules/auth/security.routes.js';
 import { organizationsRouter } from './modules/organizations/organizations.routes.js';
+import { organizationAccountRouter } from './modules/organizations/account.routes.js';
 import { workspacesRouter } from './modules/workspaces/workspaces.routes.js';
 import { analyticsRouter } from './modules/analytics/analytics.routes.js';
 import { contactsRouter } from './modules/contacts/contacts.routes.js';
@@ -39,6 +42,8 @@ import { externalRouter } from './modules/external/external.routes.js';
 import { mcpRouter } from './modules/mcp/mcp.routes.js';
 import { publicExperienceRouter } from './modules/studio/public-experience.routes.js';
 import { dialerRouter } from './modules/dialer/dialer.routes.js';
+import { receptionistHooksRouter, receptionistRouter } from './modules/receptionist/receptionist.routes.js';
+import { supportRouter } from './modules/support/support.routes.js';
 import { eventsRouter } from './lib/realtime.js';
 
 export function createApp() {
@@ -55,7 +60,7 @@ export function createApp() {
           callback(null, true);
           return;
         }
-        callback(new Error('Origin not allowed by CORS'));
+        callback(new ForbiddenError('Origin not allowed by CORS'));
       },
       credentials: true,
     })
@@ -125,7 +130,9 @@ export function createApp() {
 
   // Versioned API routes
   app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1/auth', authSecurityRouter);
   app.use('/api/v1/organizations', organizationsRouter);
+  app.use('/api/v1/organizations', organizationAccountRouter);
   app.use('/api/v1/workspaces', workspacesRouter);
   app.use('/api/v1/analytics', analyticsRouter);
   app.use('/api/v1/contacts', contactsRouter);
@@ -143,8 +150,11 @@ export function createApp() {
   app.use('/api/v1/workflows', workflowsRouter);
   app.use('/api/v1/notifications', notificationsRouter);
   app.use('/api/v1/usage', usageRouter);
+  app.use('/api/v1/support', supportRouter);
   app.use('/api/v1/billing', billingRouter);
   app.use('/api/v1/dialer', dialerRouter);
+  app.use('/api/v1/receptionists', receptionistRouter);
+  app.use('/api/v1/receptionist-hooks', receptionistHooksRouter);
   app.use('/api/v1/reports', reportsRouter);
   app.use('/api/v1/api-keys', apiKeysRouter);
   app.use('/api/v1/admin', adminRouter);

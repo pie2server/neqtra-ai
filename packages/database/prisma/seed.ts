@@ -15,6 +15,9 @@ async function main() {
       yearlyPriceCents: 47000,
       maxWorkspaces: 1,
       maxAgents: 2,
+      maxUsers: 5,
+      maxActiveWorkflows: 5,
+      monthlyExecutions: 1000,
       monthlyAiCredits: 1000,
       features: {
         unifiedInbox: true,
@@ -31,6 +34,9 @@ async function main() {
       yearlyPriceCents: 143000,
       maxWorkspaces: 5,
       maxAgents: 10,
+      maxUsers: 15,
+      maxActiveWorkflows: 25,
+      monthlyExecutions: 10000,
       monthlyAiCredits: 10000,
       features: {
         unifiedInbox: true,
@@ -48,6 +54,9 @@ async function main() {
       yearlyPriceCents: 383000,
       maxWorkspaces: 25,
       maxAgents: 50,
+      maxUsers: 50,
+      maxActiveWorkflows: 100,
+      monthlyExecutions: 50000,
       monthlyAiCredits: 50000,
       features: {
         unifiedInbox: true,
@@ -66,6 +75,9 @@ async function main() {
       yearlyPriceCents: 999000,
       maxWorkspaces: 100,
       maxAgents: 250,
+      maxUsers: 250,
+      maxActiveWorkflows: 500,
+      monthlyExecutions: 250000,
       monthlyAiCredits: 250000,
       features: {
         unifiedInbox: true,
@@ -82,7 +94,8 @@ async function main() {
   for (const plan of plans) {
     await prisma.plan.upsert({
       where: { code: plan.code },
-      update: plan,
+      // Prices and limits are edited in the admin dashboard: seeding again must not undo that
+      update: {},
       create: plan,
     });
   }

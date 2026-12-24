@@ -1,14 +1,20 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
+import { toE164 } from '../../lib/phone.js';
+import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import { z } from 'zod';
 import {
   prisma,
   type CallDirection,
-  type CallDispositionType,
-  type CallLifecycleStatus,
-  type DialerQueueItemStatus,
+  CallDispositionType,
+  CallLifecycleStatus,
+  DialerQueueItemStatus,
 } from '@neqtra/database';
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from '@neqtra/shared';
+import { sanitizeCsvCell, sendCsv } from '../../lib/csv.js';
+import { env } from '../../config/env.js';
+import { enumFilter } from '../../lib/enum-filter.js';
+import { assertOwnerIsMember } from '../../lib/members.js';
 import { realtimeBus } from '../../lib/realtime.js';
 import {
   requireAuth,
@@ -18,12 +24,19 @@ import {
 } from '../../middleware/auth.js';
 import { asteriskAri, generateTurnCredentials } from './asterisk-ari.adapter.js';
 import { ariEventSubscriber } from './asterisk-ari.events.js';
+import { syncNumber, syncReceptionist } from '../receptionist/receptionist.service.js';
 import { dograhAdapter } from './dograh.adapter.js';
 import {
   normalizeE164,
   recordCallDisposition,
   transitionCallSession,
 } from './call-state-machine.js';
+import {
+  assertMayCall,
+  assertMayUseVoiceWorkflow,
+  assertOwnsCallRecords,
+  findVerifiedCallerId,
+} from './call-rules.js';
 import { byoSipTrunkAdapter } from './telephony-provider.adapter.js';
 import { commitLeadImport, previewLeadImport } from './lead-import.service.js';
 import {
@@ -61,6 +74,7 @@ import {
   syncCallToUnifiedInbox,
 } from './integrations-sync.service.js';
 import {
+  hangUpCall,
   getSmartDialerAnalytics,
   reconcileCallBilling,
 } from './analytics-billing.service.js';
@@ -102,12 +116,9 @@ async function assertTenantOwnsChannel(
   }
 }
 
-function csvSafeCell(value: unknown): string {
-  const raw = String(value ?? '');
-  // Neutralize spreadsheet formula injection while preserving valid E.164 +phone numbers
-  const isE164 = /^\+[1-9]\d{6,14}$/.test(raw);
-  const safe = !isE164 && /^[=@\t\r]/.test(raw) ? `'${raw}` : raw;
-  return `"${safe.replace(/"/g, '""')}"`;
+function csvSafeCell(value: string | number | null): string {
+  // A phone number's + is kept; everything else a spreadsheet could run as a formula is not
+  return /^\+[1-9]\d{6,14}$/.test(String(value)) ? `"${value}"` : sanitizeCsvCell(value);
 }
 
 async function getOrCreateCallingPolicy(organizationId: string, workspaceId: string) {
@@ -168,9 +179,11 @@ dialerRouter.get(
       const requestedExt = String(req.query.extension || '1001');
       const extension = requestedExt === '1002' ? '1002' : '1001';
       const password =
-        extension === '1002'
-          ? process.env.SIP_TEST_1002_PASSWORD || 'neqtra_local_1002'
-          : process.env.SIP_TEST_1001_PASSWORD || 'neqtra_local_1001';
+        process.env[`SIP_TEST_${extension}_PASSWORD`] ||
+        (env.NODE_ENV === 'production' ? null : `neqtra_local_${extension}`);
+      if (!password) {
+        throw new AppError(422, 'BROWSER_PHONE_NOT_CONFIGURED', 'The browser phone is not set up on this server.');
+      }
 
       const sipDomain = process.env.SIP_DOMAIN || 'neqtra.local';
       const wsServer = process.env.SIP_WS_PUBLIC_URL || 'ws://127.0.0.1:8088/ws';
@@ -224,9 +237,9 @@ dialerRouter.get(
 
       const search = String(req.query.search || '').trim();
       const tab = String(req.query.tab || 'dialer'); // dialer | sequence
-      const queueStatus = String(req.query.queueStatus || 'ALL');
-      const page = Math.max(1, Number(req.query.page || 1));
-      const limit = Math.min(100, Math.max(1, Number(req.query.limit || 25)));
+      const queueStatus = enumFilter('queueStatus', DialerQueueItemStatus, req.query.queueStatus);
+      const page = Math.max(1, Math.floor(Number(req.query.page)) || 1);
+      const limit = Math.min(100, Math.max(1, Math.floor(Number(req.query.limit)) || 25));
       const sortBy = String(req.query.sortBy || 'createdAt');
       const sortDir = String(req.query.sortDir || 'desc') === 'asc' ? 'asc' : 'desc';
 
@@ -234,7 +247,7 @@ dialerRouter.get(
         organizationId,
         workspaceId,
         ...(tab === 'sequence' ? { sequenceId: { not: null } } : { sequenceId: null }),
-        ...(queueStatus !== 'ALL' ? { queueStatus: queueStatus as DialerQueueItemStatus } : { queueStatus: { not: 'REMOVED' as DialerQueueItemStatus } }),
+        queueStatus: queueStatus ?? { not: DialerQueueItemStatus.REMOVED },
         ...(search
           ? {
               OR: [
@@ -300,6 +313,7 @@ dialerRouter.post(
         .parse(req.body);
 
       const phoneE164 = normalizeE164(body.phone);
+      await assertOwnsCallRecords({ organizationId, workspaceId }, body);
 
       const dnc = await prisma.doNotCallEntry.findUnique({
         where: { organizationId_phoneE164: { organizationId, phoneE164 } },
@@ -376,44 +390,30 @@ dialerRouter.post(
       const { organizationId, workspaceId } = req.tenant!;
       if (!workspaceId) throw new AppError(400, 'WORKSPACE_REQUIRED', 'X-Workspace-Id header is required.');
 
-      const contacts = await prisma.contact.findMany({
-        where: { organizationId, workspaceId, phone: { not: null } },
-        take: 100,
-      });
+      const [contacts, dnc] = await Promise.all([
+        prisma.contact.findMany({
+          where: { organizationId, workspaceId, phone: { not: null }, deletedAt: null },
+          select: { id: true, phone: true, firstName: true, lastName: true, email: true, company: true },
+        }),
+        prisma.doNotCallEntry.findMany({ where: { organizationId }, select: { phoneE164: true } }),
+      ]);
+      const dncSet = new Set(dnc.map((d) => d.phoneE164));
 
-      const dncSet = new Set(
-        (
-          await prisma.doNotCallEntry.findMany({
-            where: { organizationId },
-            select: { phoneE164: true },
-          })
-        ).map((d) => d.phoneE164)
-      );
-
-      let imported = 0;
-      let skipped = 0;
       const errors: Array<{ contactId: string; reason: string }> = [];
-
-      for (const c of contacts) {
-        if (!c.phone) continue;
+      const callable = contacts.flatMap((c) => {
         let phoneE164: string;
         try {
-          phoneE164 = normalizeE164(c.phone);
+          phoneE164 = normalizeE164(c.phone!);
         } catch {
-          skipped += 1;
           errors.push({ contactId: c.id, reason: `Invalid phone: ${c.phone}` });
-          continue;
+          return [];
         }
         if (dncSet.has(phoneE164)) {
-          skipped += 1;
           errors.push({ contactId: c.id, reason: `Blocked by DNC: ${phoneE164}` });
-          continue;
+          return [];
         }
-
-        await prisma.dialerLead.upsert({
-          where: { workspaceId_phoneE164: { workspaceId, phoneE164 } },
-          update: { queueStatus: 'QUEUED' },
-          create: {
+        return [
+          {
             organizationId,
             workspaceId,
             contactId: c.id,
@@ -424,13 +424,15 @@ dialerRouter.post(
             company: c.company,
             assignedSdrUserId: req.auth!.userId,
             source: 'CRM',
-            queueStatus: 'QUEUED',
+            queueStatus: 'QUEUED' as const,
           },
-        });
-        imported += 1;
-      }
+        ];
+      });
+      // Numbers already in the dialer keep their place: called and removed ones must not come back
+      const { count: imported } = await prisma.dialerLead.createMany({ data: callable, skipDuplicates: true });
+      const skipped = contacts.length - imported;
 
-      res.json({ success: true, data: { imported, skipped, errors } });
+      res.json({ success: true, data: { imported, skipped, errors: errors.slice(0, 100) } });
     } catch (err) {
       next(err);
     }
@@ -641,6 +643,7 @@ dialerRouter.post(
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
           userId: req.auth!.userId,
+          status: { in: ['ACTIVE', 'PAUSED'] },
         },
       });
       if (!existing) throw new NotFoundError('DialerSession');
@@ -665,6 +668,7 @@ dialerRouter.post(
           id: String(req.params.id),
           organizationId: req.tenant!.organizationId,
           userId: req.auth!.userId,
+          status: { in: ['ACTIVE', 'PAUSED'] },
         },
       });
       if (!existing) throw new NotFoundError('DialerSession');
@@ -718,6 +722,7 @@ dialerRouter.patch(
         })
         .parse(req.body);
 
+      await assertOwnerIsMember(organizationId, input.assignedSdrUserId);
       const updated = await prisma.dialerLead.updateMany({
         where: { id: { in: input.leadIds }, organizationId, workspaceId },
         data: { assignedSdrUserId: input.assignedSdrUserId },
@@ -834,7 +839,7 @@ dialerRouter.post(
 
       const toNumber = normalizeE164(input.toNumber);
 
-      // 1. Check workspace calling policy, kill switches, concurrency & daily caps
+      // Check workspace calling policy, kill switches, concurrency & daily caps
       const policy = await getOrCreateCallingPolicy(organizationId, workspaceId);
       if (policy.outboundCallingDisabled) {
         throw new ForbiddenError('Outbound calling is currently disabled for this workspace.');
@@ -869,31 +874,16 @@ dialerRouter.post(
         );
       }
 
-      // 2. Enforce Do-Not-Call suppression
-      const dnc = await prisma.doNotCallEntry.findUnique({
-        where: { organizationId_phoneE164: { organizationId, phoneE164: toNumber } },
+      await assertOwnsCallRecords({ organizationId, workspaceId }, input);
+      await assertMayCall({
+        organizationId,
+        workspaceId,
+        phoneE164: toNumber,
+        allowedCountries: policy.allowedCountries,
       });
-      if (dnc) {
-        throw new ForbiddenError(`Destination ${toNumber} is on the Do-Not-Call suppression list.`);
-      }
+      const callerNumber = await findVerifiedCallerId(organizationId, input.callerIdNumberId);
 
-      // 3. Enforce verified caller ID ownership within tenant (prevents spoofing & cross-tenant misuse)
-      const callerNumber = await prisma.phoneNumber.findFirst({
-        where: {
-          id: input.callerIdNumberId,
-          organizationId,
-          status: 'ACTIVE',
-          outboundEnabled: true,
-        },
-        include: { sipTrunk: true },
-      });
-      if (!callerNumber) {
-        throw new ForbiddenError(
-          'Selected caller ID is not an active, authorized outbound number for your organization.'
-        );
-      }
-
-      // 4. Prevent duplicate concurrent call to same number in this workspace
+      // Prevent duplicate concurrent call to same number in this workspace
       const activeDup = await prisma.callSession.findFirst({
         where: {
           organizationId,
@@ -906,7 +896,7 @@ dialerRouter.post(
         throw new ConflictError(`An active call to ${toNumber} is already in progress.`);
       }
 
-      // 5. Create persisted CallSession in VALIDATING -> INITIATING
+      // Create persisted CallSession in VALIDATING -> INITIATING
       const idemKey = input.idempotencyKey ?? `call_${crypto.randomUUID()}`;
       const callSession = await prisma.callSession.create({
         data: {
@@ -936,7 +926,7 @@ dialerRouter.post(
         },
       });
 
-      // 6. Originate real call via Asterisk ARI (never fake success when Asterisk is offline!)
+      // Originate real call via Asterisk ARI (never fake success when Asterisk is offline!)
       try {
         const originated = await byoSipTrunkAdapter.initiateCall({
           fromNumber: callerNumber.e164Number,
@@ -979,17 +969,17 @@ dialerRouter.get(
 
       await syncActiveDograhCallsForWorkspace(organizationId, workspaceId).catch(() => {});
 
-      const status = String(req.query.status || 'ALL');
-      const disposition = String(req.query.disposition || 'ALL');
+      const status = enumFilter('status', CallLifecycleStatus, req.query.status);
+      const disposition = enumFilter('disposition', CallDispositionType, req.query.disposition);
       const direction = String(req.query.direction || 'ALL');
-      const page = Math.max(1, Number(req.query.page || 1));
-      const limit = Math.min(100, Math.max(1, Number(req.query.limit || 25)));
+      const page = Math.max(1, Math.floor(Number(req.query.page)) || 1);
+      const limit = Math.min(100, Math.max(1, Math.floor(Number(req.query.limit)) || 25));
 
       const where = {
         organizationId,
         workspaceId,
-        ...(status !== 'ALL' ? { status: status as CallLifecycleStatus } : {}),
-        ...(disposition !== 'ALL' ? { disposition: disposition as CallDispositionType } : {}),
+        status,
+        disposition,
         ...(direction === 'INBOUND' || direction === 'OUTBOUND'
           ? { direction: direction as CallDirection }
           : {}),
@@ -1033,6 +1023,8 @@ dialerRouter.post(
         where: { id: String(req.params.id), organizationId, workspaceId },
       });
       if (!existing) throw new NotFoundError('CallSession');
+      if (existing.endedAt) throw new ConflictError('This call has already ended.');
+      await hangUpCall(existing);
 
       const now = new Date();
       const durationSec =
@@ -1078,15 +1070,19 @@ dialerRouter.get(
       const { organizationId, workspaceId } = req.tenant!;
       if (!workspaceId) throw new AppError(400, 'WORKSPACE_REQUIRED', 'X-Workspace-Id header is required.');
 
-      const calls = await prisma.callSession.findMany({
-        where: { organizationId, workspaceId },
-        orderBy: { createdAt: 'desc' },
-        take: 1000,
-      });
-
       const header = 'id,direction,mode,from,to,status,disposition,duration_sec,billable_sec,provider,started_at,ended_at';
-      const lines = calls.map((c) =>
-        [
+      await sendCsv(
+        res,
+        'neqtra-call-logs.csv',
+        header,
+        (page) =>
+          prisma.callSession.findMany({
+            where: { organizationId, workspaceId },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            ...page,
+          }),
+        (c) =>
+          [
           c.id,
           c.direction,
           c.mode,
@@ -1099,14 +1095,8 @@ dialerRouter.get(
           c.providerName,
           c.startedAt.toISOString(),
           c.endedAt?.toISOString() ?? '',
-        ]
-          .map(csvSafeCell)
-          .join(',')
+        ].map(csvSafeCell)
       );
-
-      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', 'attachment; filename="neqtra-call-logs.csv"');
-      res.send([header, ...lines].join('\n'));
     } catch (err) {
       next(err);
     }
@@ -1225,11 +1215,8 @@ dialerRouter.post(
       await assertTenantOwnsChannel(req, channelId);
       const { targetEndpoint } = z
         .object({
-          targetEndpoint: z
-            .string()
-            .min(1)
-            .max(80)
-            .regex(/^[A-Za-z0-9_./:@+-]+$/, 'Invalid transfer endpoint characters'),
+          // Extensions only: an outside number would skip the caller ID, country and Do-Not-Call rules
+          targetEndpoint: z.string().regex(/^PJSIP\/\d{3,6}$/, 'Calls can only be transferred to an extension'),
         })
         .parse(req.body);
       await asteriskAri.transferCall(channelId, targetEndpoint);
@@ -1276,14 +1263,16 @@ dialerRouter.post(
         .object({
           e164Number: z.string().min(6),
           friendlyName: z.string().min(2).max(120),
-          countryCode: z.string().min(2).max(2).default('US'),
+          countryCode: z.string().length(2).optional(),
           inboundEnabled: z.boolean().default(true),
           outboundEnabled: z.boolean().default(true),
-          verifiedCallerId: z.boolean().default(false),
         })
         .parse(req.body);
 
-      const e164Number = normalizeE164(input.e164Number);
+      const e164Number = toE164(input.e164Number);
+      if (!e164Number || !parsePhoneNumberFromString(e164Number)?.isPossible()) {
+        throw new AppError(422, 'INVALID_PHONE_NUMBER', 'Enter the full number with its country code, like +91 80 4000 1234.');
+      }
 
       const created = await prisma.phoneNumber.create({
         data: {
@@ -1291,10 +1280,9 @@ dialerRouter.post(
           workspaceId: workspaceId ?? null,
           e164Number,
           friendlyName: input.friendlyName.trim(),
-          countryCode: input.countryCode.toUpperCase(),
+          countryCode: (input.countryCode ?? parsePhoneNumberFromString(e164Number)?.country ?? 'US').toUpperCase(),
           inboundEnabled: input.inboundEnabled,
           outboundEnabled: input.outboundEnabled,
-          verifiedCallerId: input.verifiedCallerId,
           status: 'ACTIVE',
         },
       });
@@ -1321,8 +1309,7 @@ dialerRouter.patch(
           friendlyName: z.string().min(2).max(120).optional(),
           inboundEnabled: z.boolean().optional(),
           outboundEnabled: z.boolean().optional(),
-          verifiedCallerId: z.boolean().optional(),
-          status: z.enum(['PENDING_VERIFICATION', 'ACTIVE', 'DISABLED']).optional(),
+          status: z.enum(['ACTIVE', 'DISABLED']).optional(),
         })
         .parse(req.body);
 
@@ -1330,6 +1317,7 @@ dialerRouter.patch(
         where: { id: existing.id },
         data: input,
       });
+      await syncNumber(existing.id);
       res.json({ success: true, data: updated });
     } catch (err) {
       next(err);
@@ -1347,7 +1335,12 @@ dialerRouter.delete(
       });
       if (!existing) throw new NotFoundError('PhoneNumber');
 
+      const answering = await prisma.receptionist.findMany({
+        where: { phoneNumberId: existing.id },
+        select: { id: true },
+      });
       await prisma.phoneNumber.delete({ where: { id: existing.id } });
+      for (const { id } of answering) await syncReceptionist(id);
       res.json({ success: true, data: { deleted: true } });
     } catch (err) {
       next(err);
@@ -1397,6 +1390,12 @@ dialerRouter.patch(
         })
         .parse(req.body);
 
+      if (input.defaultCallerIdNumberId) {
+        const own = await prisma.phoneNumber.count({
+          where: { id: input.defaultCallerIdNumberId, organizationId },
+        });
+        if (!own) throw new NotFoundError('PhoneNumber');
+      }
       const existing = await getOrCreateCallingPolicy(organizationId, workspaceId);
       const updated = await prisma.callingPolicy.update({
         where: { id: existing.id },
@@ -1505,10 +1504,22 @@ dialerRouter.get(
 dialerRouter.get(
   '/dograh/workflows',
   requirePermission('agents:read'),
-  async (_req: AuthenticatedRequest, res, next) => {
+  async (req: AuthenticatedRequest, res, next) => {
     try {
-      const workflows = await dograhAdapter.listWorkflows();
-      res.json({ success: true, data: workflows });
+      const [workflows, agents] = await Promise.all([
+        dograhAdapter.listWorkflows(),
+        prisma.voiceAgent.findMany({
+          where: { organizationId: req.tenant!.organizationId, dograhWorkflowId: { not: null } },
+          select: { dograhWorkflowId: true },
+        }),
+      ]);
+      const own = new Set(agents.map((a) => a.dograhWorkflowId));
+      res.json({
+        success: true,
+        data: req.auth!.isPlatformAdmin
+          ? workflows
+          : workflows.filter((w) => own.has((w as { id?: number }).id ?? null)),
+      });
     } catch (err) {
       next(err);
     }
@@ -1561,6 +1572,7 @@ dialerRouter.post(
         .parse(req.body);
 
       assertCommercialSafeVoiceId(input.voiceId);
+      await assertMayUseVoiceWorkflow(req, input.dograhWorkflowId);
 
       const org = await prisma.organization.findUnique({
         where: { id: organizationId },
@@ -1631,6 +1643,7 @@ dialerRouter.patch(
         .parse(req.body);
 
       if (input.voiceId) assertCommercialSafeVoiceId(input.voiceId);
+      await assertMayUseVoiceWorkflow(req, input.dograhWorkflowId);
       const nextVersion = (existing.versions[0]?.version ?? 0) + 1;
       const mergedName = input.name ?? existing.name;
       const mergedLang = input.language ?? existing.language;
@@ -1742,6 +1755,12 @@ dialerRouter.post(
         })
         .parse(req.body);
 
+      // These pick a line on the shared voice server, which could belong to another customer
+      if ((input.telephonyConfigurationId || input.fromPhoneNumberId) && !req.auth!.isPlatformAdmin) {
+        throw new ForbiddenError('The phone line for AI calls is chosen by our team.');
+      }
+      await assertOwnsCallRecords({ organizationId, workspaceId }, input);
+
       const result = await initiateAiVoiceCall({
         organizationId,
         workspaceId,
@@ -1836,8 +1855,8 @@ dialerRouter.get(
 
       const result = await checkVoiceCalendarAvailability({
         workspaceId,
-        daysAhead: Number(req.query.daysAhead || 5),
-        durationMin: Number(req.query.durationMin || 30),
+        daysAhead: Math.min(60, Math.max(1, Math.floor(Number(req.query.daysAhead)) || 5)),
+        durationMin: Math.min(480, Math.max(5, Math.floor(Number(req.query.durationMin)) || 30)),
       });
       res.json({ success: true, data: result });
     } catch (err) {
@@ -1874,22 +1893,6 @@ dialerRouter.post(
         ...input,
         actorId: req.auth!.userId,
       });
-
-      void dispatchDialerWebhookEvent({
-        organizationId,
-        workspaceId,
-        event: 'meeting.booked',
-        entityId: input.callSessionId ?? `${input.guestEmail}:${input.startIso}`,
-        data: {
-          title: input.title,
-          startIso: input.startIso,
-          endIso: input.endIso,
-          timezone: input.timezone,
-          guestName: input.guestName,
-          guestEmail: input.guestEmail,
-          callSessionId: input.callSessionId ?? null,
-        },
-      }).catch(() => {});
 
       res.status(201).json({ success: true, data: result });
     } catch (err) {
@@ -2195,7 +2198,13 @@ dialerRouter.patch(
         .parse(req.body ?? {});
 
       const existing = await prisma.callSession.findFirst({
-        where: { id: String(req.params.id), organizationId, workspaceId },
+        // Browser test calls only: a real call must not be closed here with nothing to bill
+        where: {
+          id: String(req.params.id),
+          organizationId,
+          workspaceId,
+          metadataJson: { path: ['source'], equals: 'webrtc_local' },
+        },
       });
       if (!existing) throw new NotFoundError('CallSession');
 
@@ -2355,7 +2364,7 @@ dialerRouter.get(
       const { organizationId, workspaceId } = req.tenant!;
       if (!workspaceId) throw new AppError(400, 'WORKSPACE_REQUIRED', 'X-Workspace-Id header is required.');
 
-      const days = Number(req.query.days || 30);
+      const days = Math.min(365, Math.max(1, Math.floor(Number(req.query.days)) || 30));
       const data = await getSmartDialerAnalytics({
         organizationId,
         workspaceId,

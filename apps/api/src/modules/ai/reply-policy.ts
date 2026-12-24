@@ -166,6 +166,7 @@ const BLOCKED_TO_OUTCOME: Record<BlockedCode, GuardedDeliveryOutcome> = {
   BLOCKED_ENROLLMENT_INACTIVE: 'BLOCKED_CLOSED',
   BLOCKED_SEQUENCE_CONVERSATION_CLOSED: 'BLOCKED_CLOSED',
   BLOCKED_NO_EMAIL: 'BLOCKED_NO_EMAIL',
+  BLOCKED_ORG_STOPPED: 'BLOCKED_CLOSED',
 };
 
 /** Outbox delivery for AI replies; keys are scoped to the conversation's workspace. */

@@ -130,32 +130,51 @@ export function AdminDataTable<T>({
         </table>
       </div>
 
-      {page !== undefined && totalPages !== undefined && totalPages > 1 && onPageChange && (
-        <div className="px-4 py-3 border-t border-[var(--cb-line,rgba(20,32,42,0.09))] bg-[var(--cb-well,rgba(20,32,42,0.035))] flex items-center justify-between text-xs text-[var(--cb-muted,#4c5a65)]">
-          <span className="font-medium">
-            Page <strong className="text-[var(--cb-text,#14202a)]">{page}</strong> of {totalPages}
-            {typeof total === 'number' ? ` · ${total} total` : ''}
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => onPageChange(page - 1)}
-              className="p-1.5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/90 disabled:opacity-40 hover:bg-white transition-colors"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={page >= totalPages}
-              onClick={() => onPageChange(page + 1)}
-              className="p-1.5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/90 disabled:opacity-40 hover:bg-white transition-colors"
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
+      {page !== undefined && totalPages !== undefined && onPageChange && (
+        <TablePager page={page} totalPages={totalPages} total={total} onPageChange={onPageChange} />
       )}
     </Card>
+  );
+}
+
+export function TablePager({
+  page,
+  totalPages,
+  total,
+  onPageChange,
+}: {
+  page: number;
+  totalPages: number;
+  total?: number;
+  onPageChange: (nextPage: number) => void;
+}) {
+  if (totalPages <= 1) return null;
+  return (
+    <div className="px-4 py-3 border-t border-[var(--cb-line,rgba(20,32,42,0.09))] bg-[var(--cb-well,rgba(20,32,42,0.035))] flex items-center justify-between text-xs text-[var(--cb-muted,#4c5a65)]">
+      <span className="font-medium">
+        Page <strong className="text-[var(--cb-text,#14202a)]">{page}</strong> of {totalPages}
+        {typeof total === 'number' ? ` · ${total} total` : ''}
+      </span>
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          aria-label="Previous page"
+          disabled={page <= 1}
+          onClick={() => onPageChange(page - 1)}
+          className="p-1.5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/90 disabled:opacity-40 hover:bg-white transition-colors"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          aria-label="Next page"
+          disabled={page >= totalPages}
+          onClick={() => onPageChange(page + 1)}
+          className="p-1.5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/90 disabled:opacity-40 hover:bg-white transition-colors"
+        >
+          <ChevronRight className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
   );
 }

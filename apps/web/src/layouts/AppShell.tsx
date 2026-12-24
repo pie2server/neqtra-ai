@@ -36,6 +36,7 @@ import {
   Users,
   BookOpen,
   PhoneCall,
+  PhoneIncoming,
 } from 'lucide-react';
 import { useMutation } from '@tanstack/react-query';
 import type { AuthUserDTO } from '@neqtra/types';
@@ -55,6 +56,8 @@ import { Badge } from '../components/ui/Primitives';
 import { Modal } from '../components/ui/Modal';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
+import { VerifyEmailBanner } from '../components/VerifyEmailBanner';
+import { TwoFactorCard } from '../components/settings/SecurityCards';
 import { ImpersonationBanner } from '../components/admin/ImpersonationBanner';
 import { TrialStatusModal } from '../components/billing/TrialStatusModal';
 import { ThemeTokenScope } from '../components/experience/ThemeTokenProvider';
@@ -612,6 +615,18 @@ export function AppShell() {
           </NavLink>
         )}
 
+        <NavLink
+          to="/app/receptionist"
+          onClick={() => setMobileMenuOpen(false)}
+          className={navLinkClass}
+          title={collapsed ? 'AI Receptionist' : undefined}
+        >
+          <span className="flex items-center gap-2.5 min-w-0">
+            <PhoneIncoming className="h-4 w-4 text-[#374151] shrink-0" />
+            {!collapsed && <span className="truncate">AI Receptionist</span>}
+          </span>
+        </NavLink>
+
         {navVisible('/app/smart-dialer') && (
           <NavLink
             to="/app/smart-dialer"
@@ -924,7 +939,7 @@ export function AppShell() {
                 <kbd className="font-mono text-[10px] text-[#6B7280]">⌘K</kbd>
               </button>
               <Link
-                to="/contact"
+                to="/app/support"
                 onClick={() => setHelpOpen(false)}
                 className="block px-3.5 py-2 text-xs font-medium text-[#111827] hover:bg-[#F8F9FB]"
               >
@@ -1235,6 +1250,7 @@ export function AppShell() {
         </header>
 
         <ImpersonationBanner />
+        <VerifyEmailBanner />
         {overrideOrg && (
           <div className="bg-[#111827] text-white px-4 lg:px-6 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
             <span>
@@ -1348,7 +1364,11 @@ export function AppShell() {
                 : 'flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto'
             }
           >
-            <Outlet />
+            {activeOrg?.requireTwoFactor && !user?.twoFactorEnabled && !user?.impersonation ? (
+              <TwoFactorCard why={`${activeOrg.name} asks everyone to use two-step sign-in. Turn it on to continue.`} />
+            ) : (
+              <Outlet />
+            )}
           </main>
         )}
         <PhoneTabBar onMenu={() => setMobileMenuOpen(true)} />

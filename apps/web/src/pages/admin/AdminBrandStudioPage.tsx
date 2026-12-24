@@ -54,7 +54,7 @@ export function AdminBrandStudioPage() {
 
   const orgsQuery = useQuery({
     queryKey: ['admin-tenants-options'],
-    queryFn: () => api.get<Array<{ id: string; name: string }>>('/admin/tenants'),
+    queryFn: () => api.get<Array<{ id: string; name: string }>>('/admin/tenants?limit=500'),
   });
 
   const configsQuery = useQuery({

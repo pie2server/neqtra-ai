@@ -1,3 +1,4 @@
+import { prisma } from '@neqtra/database';
 import { AppError } from '@neqtra/shared';
 
 export const VOICE_OUTBOUND_DISABLED_CODE = 'VOICE_OUTBOUND_DISABLED';
@@ -16,4 +17,22 @@ export function voiceOutboundBlockReason(env: NodeJS.ProcessEnv = process.env): 
 export function assertVoiceOutboundEnabled(): void {
   const reason = voiceOutboundBlockReason();
   if (reason) throw new AppError(403, VOICE_OUTBOUND_DISABLED_CODE, reason);
+}
+
+const STOP_KEY = 'outbound_calls_stopped';
+
+/** The admin's emergency stop. It also covers workspaces that are created after it was pressed. */
+export async function setOutboundCallsStopped(stopped: boolean, updatedById: string): Promise<void> {
+  await prisma.platformSetting.upsert({
+    where: { key: STOP_KEY },
+    update: { value: stopped, updatedById },
+    create: { key: STOP_KEY, value: stopped, updatedById, description: 'Emergency stop for all outbound calls' },
+  });
+}
+
+export async function assertOutboundCallsNotStopped(): Promise<void> {
+  const stop = await prisma.platformSetting.findUnique({ where: { key: STOP_KEY } });
+  if (stop?.value === true) {
+    throw new AppError(403, VOICE_OUTBOUND_DISABLED_CODE, 'Outbound calls are stopped for everyone right now.');
+  }
 }

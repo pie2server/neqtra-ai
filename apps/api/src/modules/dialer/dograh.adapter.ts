@@ -1,4 +1,4 @@
-import { assertVoiceOutboundEnabled } from '../../lib/voice-guard.js';
+import { assertOutboundCallsNotStopped, assertVoiceOutboundEnabled } from '../../lib/voice-guard.js';
 import { AppError } from '@neqtra/shared';
 
 export interface DograhConfig {
@@ -67,9 +67,19 @@ export class DograhAdapter {
   private readonly config: DograhConfig;
   private readonly fetchImpl: typeof fetch;
 
-  constructor(config?: Partial<DograhConfig>, fetchImpl: typeof fetch = fetch) {
+  constructor(config?: Partial<DograhConfig>, fetchImpl: typeof fetch = (...args) => fetch(...args)) {
     this.config = { ...getDograhConfig(), ...config };
-    this.fetchImpl = fetchImpl;
+    this.fetchImpl = async (...args) => {
+      try {
+        return await fetchImpl(...args);
+      } catch (err) {
+        throw new AppError(
+          503,
+          'DOGRAH_UNREACHABLE',
+          `The voice server is unreachable: ${err instanceof Error ? err.message : 'connection failed'}`
+        );
+      }
+    };
   }
 
   private headers(withJson = false): Record<string, string> {
@@ -295,8 +305,28 @@ export class DograhAdapter {
     return (await res.json()) as DograhWorkflowRunDTO;
   }
 
+  /** Any other call to the voice server's API. */
+  async send<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+    const res = await this.fetchImpl(`${this.config.baseUrl}/api/v1${path}`, {
+      method,
+      headers: this.headers(body !== undefined),
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      throw new AppError(
+        502,
+        res.status === 404 ? 'DOGRAH_NOT_FOUND' : 'DOGRAH_API_ERROR',
+        `The voice server answered ${res.status}: ${text.slice(0, 300) || res.statusText}`
+      );
+    }
+    return (await res.json()) as T;
+  }
+
   async initiateCall(input: DograhInitiateCallInput): Promise<Record<string, unknown>> {
     assertVoiceOutboundEnabled();
+    await assertOutboundCallsNotStopped();
     const res = await this.fetchImpl(`${this.config.baseUrl}/api/v1/telephony/initiate-call`, {
       method: 'POST',
       headers: this.headers(true),

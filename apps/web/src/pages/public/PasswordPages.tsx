@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import type { AuthUserDTO } from '@neqtra/types';
 import { api, apiFieldError, ApiClientError } from '../../lib/api';
+import { useAuthStore } from '../../store/auth';
 import { useToastStore } from '../../store/toast';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -129,6 +131,42 @@ export function ResetPasswordPage() {
           Set new password
         </Button>
       </form>
+    </AuthFrame>
+  );
+}
+
+/** Opened from the "confirm your email" message, signed in or not. */
+export function VerifyEmailPage() {
+  const [params] = useSearchParams();
+  const token = params.get('token') ?? '';
+  const [state, setState] = useState('checking');
+
+  useEffect(() => {
+    api
+      .post('/auth/email/verify', { token })
+      .then(async () => {
+        setState('done');
+        // Takes the reminder away if this browser is signed in
+        const { accessToken, impersonation, setUser } = useAuthStore.getState();
+        if (accessToken && !impersonation) setUser((await api.get<{ user: AuthUserDTO }>('/auth/me')).user);
+      })
+      .catch((err) => setState((s) => (s === 'done' ? s : err instanceof ApiClientError ? err.message : 'Try again in a moment.')));
+  }, [token]);
+
+  return (
+    <AuthFrame title="Confirm your email" subtitle={state === 'done' ? 'All set' : 'One moment'}>
+      {state === 'checking' ? (
+        <p role="status" className="text-sm text-[#374151]">Checking your link…</p>
+      ) : state === 'done' ? (
+        <p role="status" className="text-sm text-[#374151]">
+          Your email address is confirmed.{' '}
+          <Link to="/app" className="font-semibold underline">
+            Open Neqtra
+          </Link>
+        </p>
+      ) : (
+        <FormError message={state} />
+      )}
     </AuthFrame>
   );
 }

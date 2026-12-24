@@ -31,7 +31,7 @@ const updateWorkspaceSchema = z.object({
   name: z.string().trim().min(2).max(100).optional(),
   timezone: timezoneSchema.optional(),
   defaultLanguage: z.string().trim().min(2).max(10).optional(),
-  companyProfile: z.record(z.any()).optional(),
+  companyProfile: z.record(z.string(), z.any()).optional(),
 });
 
 workspacesRouter.use(requireAuth, requireTenantContext);

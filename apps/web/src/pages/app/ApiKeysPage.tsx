@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { KeyRound, Plus, Trash2, Copy, Check } from 'lucide-react';
-import { api } from '../../lib/api';
+import { api, ApiClientError } from '../../lib/api';
 import { useAuthStore } from '../../store/auth';
 import { useToastStore } from '../../store/toast';
 import { Button } from '../../components/ui/Button';
@@ -15,6 +15,7 @@ export function ApiKeysPage() {
   const pushToast = useToastStore((s) => s.push);
 
   const [name, setName] = useState('');
+  const [expiresInDays, setExpiresInDays] = useState('');
   const [newKey, setNewKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [pendingRevoke, setPendingRevoke] = useState<{ id: string; name: string } | null>(null);
@@ -22,20 +23,26 @@ export function ApiKeysPage() {
   const keysQuery = useQuery({
     queryKey: ['api-keys', activeOrgId],
     queryFn: () =>
-      api.get<Array<{ id: string; name: string; keyPrefix: string; scopes: string[]; createdAt: string }>>(
+      api.get<Array<{ id: string; name: string; keyPrefix: string; scopes: string[]; expiresAt: string | null; createdAt: string }>>(
         '/api-keys'
       ),
     enabled: Boolean(activeOrgId),
   });
 
   const createMutation = useMutation({
-    mutationFn: () => api.post<{ plaintextKey: string }>('/api-keys', { name }),
+    mutationFn: () => api.post<{ plaintextKey: string }>('/api-keys', { name, expiresInDays: expiresInDays ? Number(expiresInDays) : null }),
     onSuccess: (res) => {
       setName('');
       setNewKey(res.plaintextKey);
       queryClient.invalidateQueries({ queryKey: ['api-keys'] });
       pushToast({ title: 'API key generated', variant: 'success' });
     },
+    onError: (err) =>
+      pushToast({
+        title: 'No key was made',
+        description: err instanceof ApiClientError ? err.message : 'Try again in a moment.',
+        variant: 'error',
+      }),
   });
 
   const revokeMutation = useMutation({
@@ -58,8 +65,8 @@ export function ApiKeysPage() {
       </div>
 
       <Card className="p-5 space-y-4">
-        <div className="flex gap-3 items-end">
-          <div className="flex-1">
+        <div className="flex flex-wrap gap-3 items-end">
+          <div className="flex-1 min-w-48">
             <Input
               label="Key Label"
               placeholder="n8n Production Automation"
@@ -67,6 +74,19 @@ export function ApiKeysPage() {
               onChange={(e) => setName(e.target.value)}
             />
           </div>
+          <label className="text-xs font-semibold text-[var(--cb-text,#14202a)] space-y-1.5">
+            <span className="block">Stops working</span>
+            <select
+              value={expiresInDays}
+              onChange={(e) => setExpiresInDays(e.target.value)}
+              className="h-9 px-3 rounded-xl border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white text-sm font-normal"
+            >
+              <option value="">Never</option>
+              <option value="30">After 30 days</option>
+              <option value="90">After 90 days</option>
+              <option value="365">After a year</option>
+            </select>
+          </label>
           <Button
             loading={createMutation.isPending}
             disabled={name.trim().length < 2}
@@ -105,6 +125,11 @@ export function ApiKeysPage() {
               </div>
             </div>
             <div className="flex items-center gap-2">
+              {k.expiresAt && (
+                <Badge variant={new Date(k.expiresAt) < new Date() ? 'danger' : 'warning'}>
+                  {new Date(k.expiresAt) < new Date() ? 'Expired' : 'Until'} {new Date(k.expiresAt).toLocaleDateString()}
+                </Badge>
+              )}
               <Badge variant="neutral">{k.scopes.length} scopes</Badge>
               <button
                 onClick={() => setPendingRevoke({ id: k.id, name: k.name })}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, CheckCircle2, ExternalLink, Mic, Plus, Power, Trash2 } from 'lucide-react';
 import { api, ApiClientError } from '../../lib/api';
+import { useAuthStore } from '../../store/auth';
 import { useToastStore } from '../../store/toast';
 import { Badge, Card, EmptyState, Skeleton } from '../ui/Primitives';
 import { Button } from '../ui/Button';
@@ -41,6 +42,7 @@ interface VoiceProvidersDTO {
 export function VoiceAgentsPanel({ workspaceId }: { workspaceId: string | null }) {
   const qc = useQueryClient();
   const pushToast = useToastStore((s) => s.push);
+  const isPlatformAdmin = useAuthStore((s) => Boolean(s.user?.isPlatformAdmin));
 
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState({
@@ -174,7 +176,7 @@ export function VoiceAgentsPanel({ workspaceId }: { workspaceId: string | null }
         <EmptyState
           icon={<Bot className="h-5 w-5" />}
           title="No AI voice agents configured"
-          description="Create a voice agent linked to a Dograh workflow ID. Agents default to disabled until explicitly approved and calling policies are enabled."
+          description="Create a voice agent, then press Sync to set it up on the voice server. It stays off until you turn it on."
         />
       ) : (
         <div className="divide-y divide-[#F1F5F9] border border-[#E5E7EB] rounded-xl">
@@ -267,13 +269,16 @@ export function VoiceAgentsPanel({ workspaceId }: { workspaceId: string | null }
               value={form.name}
               onChange={(e) => setForm((s) => ({ ...s, name: e.target.value }))}
             />
-            <Input
-              label="Dograh Workflow ID (optional)"
-              placeholder="e.g. 12"
-              type="number"
-              value={form.dograhWorkflowId}
-              onChange={(e) => setForm((s) => ({ ...s, dograhWorkflowId: e.target.value }))}
-            />
+            {/* Customers get their own workflow with Sync; the voice server is shared */}
+            {isPlatformAdmin && (
+              <Input
+                label="Dograh Workflow ID (optional)"
+                placeholder="e.g. 12"
+                type="number"
+                value={form.dograhWorkflowId}
+                onChange={(e) => setForm((s) => ({ ...s, dograhWorkflowId: e.target.value }))}
+              />
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3">

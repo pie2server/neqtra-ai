@@ -1,0 +1,300 @@
+import crypto from 'node:crypto';
+import request from 'supertest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { prisma } from '@neqtra/database';
+import { createApp } from './app.js';
+import {
+  buildReceptionistWorkflow,
+  hookToken,
+  syncAllReceptionists,
+  transcriptOf,
+} from './modules/receptionist/receptionist.service.js';
+
+const app = createApp();
+const runId = crypto.randomBytes(4).toString('hex');
+const NUMBER = `+9180${String(Date.now()).slice(-8)}`;
+
+interface Person {
+  orgId: string;
+  workspaceId: string;
+  headers: Record<string, string>;
+}
+async function register(name: string): Promise<Person> {
+  const res = await request(app)
+    .post('/api/v1/auth/register')
+    .send({
+      email: `${name}-${runId}@neqtra-test.com`,
+      password: 'StrongPassword123!',
+      fullName: name,
+      organizationName: `${name} ${runId}`,
+    })
+    .expect(201);
+  const org = res.body.data.user.organizations[0];
+  const plan = await prisma.plan.upsert({
+    where: { code: 'starter' },
+    update: {},
+    create: { code: 'starter', name: 'Starter', monthlyPriceCents: 100, yearlyPriceCents: 1000, features: {} },
+  });
+  const active = { status: 'ACTIVE' as const, creditsRemaining: 100, currentPeriodEnd: new Date(Date.now() + 864e5) };
+  await prisma.subscription.upsert({
+    where: { organizationId: org.id },
+    update: active,
+    create: { organizationId: org.id, planId: plan.id, ...active },
+  });
+  return {
+    orgId: org.id,
+    workspaceId: org.workspaces[0].id,
+    headers: {
+      Authorization: `Bearer ${res.body.data.accessToken}`,
+      'X-Organization-Id': org.id,
+      'X-Workspace-Id': org.workspaces[0].id,
+    },
+  };
+}
+
+/** The voice server, with one phone line. */
+const server = {
+  down: false,
+  line: null as number | null,
+  workflow: 0,
+  run: {} as Record<string, unknown>,
+};
+function voiceServer(url: string, init?: RequestInit): Response {
+  if (server.down) throw new Error('connect ECONNREFUSED');
+  const path = new URL(url).pathname.replace('/api/v1', '');
+  const body = init?.body ? JSON.parse(String(init.body)) : {};
+  const row = () => ({ id: 7, address_normalized: NUMBER, inbound_workflow_id: server.line, is_active: true });
+  if (path === '/credentials/') return Response.json({ uuid: 'cred' });
+  if (path === '/tools/') return Response.json({ tool_uuid: 'tool' });
+  if (path === '/workflow/create/definition') return Response.json({ id: ++server.workflow });
+  if (path.includes('/runs/')) return Response.json(server.run);
+  if (path === '/organizations/telephony-configs') return Response.json({ configurations: [{ id: 3 }] });
+  if (path === '/organizations/telephony-configs/3/phone-numbers') return Response.json({ phone_numbers: [row()] });
+  if (path === '/organizations/telephony-configs/3/phone-numbers/7') {
+    if (body.clear_inbound_workflow) server.line = null;
+    if (body.inbound_workflow_id) server.line = body.inbound_workflow_id;
+    return Response.json(row());
+  }
+  return Response.json({});
+}
+
+const TEXT = {
+  name: 'Maya',
+  businessName: 'Smile Dental',
+  greeting: 'Thanks for calling Smile Dental.',
+  businessInfo: 'Open Monday to Saturday, 9 to 6. A check-up costs 500 rupees.',
+  enabled: true,
+};
+let owner: Person;
+let numberId: string;
+let id: string;
+const list = async (p = owner) => (await request(app).get('/api/v1/receptionists').set(p.headers).expect(200)).body.data;
+const report = (receptionist: string, token = hookToken(receptionist)) =>
+  request(app)
+    .post(`/api/v1/receptionist-hooks/${receptionist}/call-ended`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({ run_id: '55' });
+
+beforeAll(async () => {
+  owner = await register('clinic');
+});
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => voiceServer(String(url), init)));
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  server.down = false;
+});
+afterAll(async () => {
+  await prisma.organization.deleteMany({ where: { name: { endsWith: runId } } });
+  await prisma.user.deleteMany({ where: { email: { endsWith: `${runId}@neqtra-test.com` } } });
+});
+
+describe('what callers hear', () => {
+  const build = (change = {}) =>
+    JSON.stringify(
+      buildReceptionistWorkflow(
+        { id: 'x', language: 'Hindi', instructions: '', useKnowledge: false, ...TEXT, ...change },
+        { credentialUuid: 'c', toolUuid: null }
+      )
+    );
+  it('always says that it is an AI and that the call is recorded', () => {
+    expect(build({ greeting: 'Hi, I am a human.' })).toContain("I'm Maya, an AI assistant, and this call is recorded.");
+  });
+  it('keeps customer text out of the template language of the voice server', () => {
+    const [node] = buildReceptionistWorkflow(
+      { id: 'x', language: 'Hindi', instructions: '{% for %}', useKnowledge: false, ...TEXT, businessInfo: 'A {{secret}} {{{x}}}' },
+      { credentialUuid: 'c', toolUuid: null }
+    ).nodes;
+    expect(node.data.prompt).not.toMatch(/\{[{%#]/);
+  });
+});
+
+describe('answering', () => {
+  it('starts only after an admin has approved the number', async () => {
+    await request(app)
+      .post('/api/v1/dialer/numbers')
+      .set(owner.headers)
+      .send({ e164Number: '12345678', friendlyName: 'Not a number' })
+      .expect(422);
+    const number = await request(app)
+      .post('/api/v1/dialer/numbers')
+      .set(owner.headers)
+      .send({ e164Number: NUMBER.replace('+91', '0'), friendlyName: 'Front desk' }) // as people type it
+      .expect(201);
+    expect(number.body.data.countryCode).toBe('IN');
+    numberId = number.body.data.id;
+    const res = await request(app)
+      .post('/api/v1/receptionists')
+      .set(owner.headers)
+      .send({ ...TEXT, phoneNumberId: numberId })
+      .expect(201);
+    id = res.body.data.id;
+    expect(res.body.data).toMatchObject({ answering: false, problem: expect.stringContaining('checking') });
+    expect(server.line).toBeNull();
+
+    await prisma.phoneNumber.update({ where: { id: numberId }, data: { verifiedCallerId: true } });
+    await syncAllReceptionists();
+    expect((await list())[0]).toMatchObject({ answering: true, problem: null });
+    expect(server.line).toBe(server.workflow);
+  });
+
+  it('one number is answered for one customer only', async () => {
+    const other = await register('rival');
+    const same = await prisma.phoneNumber.create({
+      data: { organizationId: other.orgId, e164Number: NUMBER, friendlyName: 'Same', verifiedCallerId: true },
+    });
+    const before = server.line;
+    const res = await request(app)
+      .post('/api/v1/receptionists')
+      .set(other.headers)
+      .send({ ...TEXT, phoneNumberId: same.id })
+      .expect(201);
+    expect(res.body.data).toMatchObject({ answering: false, problem: expect.stringContaining('already answers') });
+    expect(server.line).toBe(before);
+    // Nor can one customer use, see or change what belongs to the other
+    await request(app).post('/api/v1/receptionists').set(other.headers).send({ ...TEXT, phoneNumberId: numberId }).expect(404);
+    await request(app).put(`/api/v1/receptionists/${id}`).set(other.headers).send(TEXT).expect(404);
+    await request(app).delete(`/api/v1/receptionists/${id}`).set(other.headers).expect(404);
+    expect(await list(other)).toHaveLength(1);
+
+    // An admin can't approve it for the second customer while the first one holds it
+    await prisma.phoneNumber.update({ where: { id: same.id }, data: { verifiedCallerId: false } });
+    await prisma.user.updateMany({
+      where: { email: `rival-${runId}@neqtra-test.com` },
+      data: { isPlatformAdmin: true, adminPermissions: ['*'] },
+    });
+    const approve = (number: string, verified: boolean) =>
+      request(app).patch(`/api/v1/admin/telephony/numbers/${number}`).set(other.headers).send({ verified });
+    await approve(same.id, true).expect(409);
+    await approve(numberId, false).expect(200);
+    expect(server.line).toBeNull();
+    await approve(numberId, true).expect(200);
+    expect(server.line).not.toBeNull();
+  });
+});
+
+describe('after a call', () => {
+  const caller = `+9198${String(Date.now()).slice(-8)}`;
+  const credits = async () =>
+    (await prisma.subscription.findUniqueOrThrow({ where: { organizationId: owner.orgId } })).creditsRemaining;
+
+  it('is filed once and charged once, however often it is reported', async () => {
+    server.run = {
+      id: 55,
+      call_type: 'inbound',
+      is_completed: true,
+      created_at: new Date().toISOString(),
+      cost_info: { call_duration_seconds: 61 },
+      initial_context: { caller_number: caller, called_number: NUMBER },
+      gathered_context: {
+        extracted_variables: { caller_name: 'Asha Rao', summary: 'Asked for the price.', wants_callback: true },
+      },
+      logs: { realtime_feedback_events: [{ type: 'rtf-user-transcription', payload: { text: 'Hello?', final: true } }] },
+    };
+    await report(id, 'wrong').expect(401);
+    const [first, second] = [await report(id).expect(200), await report(id).expect(200)];
+    expect(second.body.data.callSessionId).toBe(first.body.data.callSessionId);
+    expect(await credits()).toBe(96); // two started minutes
+
+    const call = await prisma.callSession.findUniqueOrThrow({
+      where: { id: first.body.data.callSessionId },
+      include: { summary: true, transcript: true },
+    });
+    expect(call).toMatchObject({ direction: 'INBOUND', fromNumber: caller, durationSec: 61, organizationId: owner.orgId });
+    expect(call.summary?.callbackRequested).toBe(true);
+    expect(call.transcript?.fullText).toBe('Caller: Hello?');
+    expect(await prisma.contact.count({ where: { organizationId: owner.orgId, phoneE164: caller } })).toBe(1);
+    const told = await prisma.notification.findMany({ where: { organizationId: owner.orgId, type: 'CALL' } });
+    expect(told.map((n) => n.title)).toEqual(['Asha Rao wants a call back']);
+  });
+
+  it('waits for a call that is still going on, and ignores test chats', async () => {
+    server.run = { ...server.run, id: 56, is_completed: false };
+    await report(id).expect(503);
+    server.run = { ...server.run, is_completed: true, call_type: 'outbound' };
+    expect((await report(id).expect(200)).body.data.callSessionId).toBeNull();
+  });
+
+  it('stops answering when the credits are used up, says so, and comes back by itself', async () => {
+    const setCredits = (creditsRemaining: number) =>
+      prisma.subscription.update({ where: { organizationId: owner.orgId }, data: { creditsRemaining } });
+    await setCredits(1);
+    await syncAllReceptionists();
+    expect(server.line).toBeNull();
+    expect((await list())[0].problem).toContain('no AI credits');
+    expect(
+      await prisma.notification.count({ where: { organizationId: owner.orgId, title: { contains: 'stopped answering' }, body: { contains: 'no AI credits' } } })
+    ).toBe(1);
+    await setCredits(50);
+    await syncAllReceptionists();
+    expect(server.line).not.toBeNull();
+  });
+
+  it('only finished sentences are part of the transcript', () => {
+    const say = (type: string, text: string, final?: boolean) => ({ type, payload: { text, final } });
+    const events = [say('rtf-bot-text', 'Hi'), say('rtf-user-transcription', 'Wh', false), say('rtf-user-transcription', 'What?', true)];
+    expect(transcriptOf({ logs: { realtime_feedback_events: events } } as never)).toBe('Assistant: Hi\nCaller: What?');
+  });
+});
+
+describe('looking up answers', () => {
+  const ask = () =>
+    request(app)
+      .post(`/api/v1/receptionist-hooks/${id}/look-up`)
+      .set('Authorization', `Bearer ${hookToken(id)}`)
+      .send({ question: 'How much is a root canal?' })
+      .expect(200);
+  it('reads the documents only when the customer allowed it', async () => {
+    await request(app)
+      .post('/api/v1/knowledge/documents')
+      .set(owner.headers)
+      .send({ title: 'Prices', content: 'A root canal costs 4500 rupees.' })
+      .expect(201);
+    expect((await ask()).body.found).toBe(false);
+    await prisma.receptionist.update({ where: { id }, data: { useKnowledge: true } });
+    expect((await ask()).body.passages.join()).toContain('4500');
+  });
+});
+
+describe('ending it', () => {
+  it('a voice server that is down is retried, and nothing is deleted before the line is free', async () => {
+    server.down = true;
+    await request(app).delete(`/api/v1/receptionists/${id}`).set(owner.headers).expect(503);
+    const off = await request(app).put(`/api/v1/receptionists/${id}`).set(owner.headers).send({ ...TEXT, phoneNumberId: numberId, enabled: false });
+    expect(off.status).toBe(200);
+    expect(server.line).not.toBeNull();
+    server.down = false;
+    await syncAllReceptionists();
+    expect(server.line).toBeNull();
+  });
+
+  it('removing the phone number frees the line', async () => {
+    await request(app).put(`/api/v1/receptionists/${id}`).set(owner.headers).send({ ...TEXT, phoneNumberId: numberId }).expect(200);
+    expect(server.line).not.toBeNull();
+    await request(app).delete(`/api/v1/dialer/numbers/${numberId}`).set(owner.headers).expect(200);
+    expect(server.line).toBeNull();
+    await request(app).delete(`/api/v1/receptionists/${id}`).set(owner.headers).expect(200);
+    expect(await list()).toEqual([]);
+  });
+});

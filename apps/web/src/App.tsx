@@ -30,6 +30,7 @@ const AuthPage = lazyNamed(() => import('./pages/public/AuthPage'), 'AuthPage');
 const ForgotPasswordPage = lazyNamed(() => import('./pages/public/PasswordPages'), 'ForgotPasswordPage');
 const InvitePage = lazyNamed(() => import('./pages/public/InvitePage'), 'InvitePage');
 const NotFoundPage = lazyNamed(() => import('./pages/NotFoundPage'), 'NotFoundPage');
+const VerifyEmailPage = lazyNamed(() => import('./pages/public/PasswordPages'), 'VerifyEmailPage');
 const ResetPasswordPage = lazyNamed(() => import('./pages/public/PasswordPages'), 'ResetPasswordPage');
 
 const GetAppPage = lazyNamed(() => import('./pages/public/GetAppPage'), 'GetAppPage');
@@ -40,6 +41,7 @@ const AppShell = lazyNamed(() => import('./layouts/AppShell'), 'AppShell');
 const OverviewPage = lazyNamed(() => import('./pages/app/OverviewPage'), 'OverviewPage');
 const OpenLinkPage = lazyNamed(() => import('./pages/app/OpenLinkPage'), 'OpenLinkPage');
 const PhoneAppPage = lazyNamed(() => import('./pages/app/PhoneAppPage'), 'PhoneAppPage');
+const ReceptionistPage = lazyNamed(() => import('./pages/app/ReceptionistPage'), 'ReceptionistPage');
 const SmartDialerPage = lazyNamed(() => import('./pages/app/SmartDialerPage'), 'SmartDialerPage');
 const OAuthCallbackPage = lazyNamed(() => import('./pages/app/OAuthCallbackPage'), 'OAuthCallbackPage');
 const SettingsPage = lazyNamed(() => import('./pages/app/SettingsPage'), 'SettingsPage');
@@ -59,6 +61,7 @@ const AutomationPage = lazyNamed(() => import('./pages/app/AutomationPage'), 'Au
 const NotificationsPage = lazyNamed(() => import('./pages/app/NotificationsPage'), 'NotificationsPage');
 const AnalyticsPage = lazyNamed(() => import('./pages/app/AnalyticsPage'), 'AnalyticsPage');
 const BillingPage = lazyNamed(() => import('./pages/app/BillingPage'), 'BillingPage');
+const SupportPage = lazyNamed(() => import('./pages/app/SupportPage'), 'SupportPage');
 const ApiKeysPage = lazyNamed(() => import('./pages/app/ApiKeysPage'), 'ApiKeysPage');
 const SetupWizardPage = lazyNamed(() => import('./pages/app/SetupWizardPage'), 'SetupWizardPage');
 
@@ -77,6 +80,8 @@ const AdminSecurityPage = lazyNamed(() => import('./pages/admin/AdminGovernanceP
 const AdminSupportPage = lazyNamed(() => import('./pages/admin/AdminGovernancePages'), 'AdminSupportPage');
 const AdminSystemHealthPage = lazyNamed(() => import('./pages/admin/AdminGovernancePages'), 'AdminSystemHealthPage');
 const AdminSettingsPage = lazyNamed(() => import('./pages/admin/AdminGovernancePages'), 'AdminSettingsPage');
+const AdminAccountPage = lazyNamed(() => import('./pages/admin/AdminAccountPage'), 'AdminAccountPage');
+const AdminPhonePage = lazyNamed(() => import('./pages/admin/AdminPhonePage'), 'AdminPhonePage');
 const AdminUsersPage = lazyNamed(() => import('./pages/admin/AdminUsersPage'), 'AdminUsersPage');
 const AdminPlansPage = lazyNamed(() => import('./pages/admin/AdminPlansPage'), 'AdminPlansPage');
 const AdminAIPage = lazyNamed(() => import('./pages/admin/AdminAIPage'), 'AdminAIPage');
@@ -181,6 +186,7 @@ export function App() {
           <Route path="/p/:slug" element={<CustomMarketingPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route path="/invite" element={<InvitePage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
@@ -223,6 +229,7 @@ export function App() {
           <Route path="setup" element={<SetupWizardPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="phone" element={<PhoneAppPage />} />
+          <Route path="receptionist" element={<ReceptionistPage />} />
           <Route path="smart-dialer" element={<SmartDialerPage />} />
           <Route path="open" element={<OpenLinkPage />} />
           <Route path="inbox" element={<InboxPage />} />
@@ -247,7 +254,8 @@ export function App() {
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="billing" element={<BillingPage />} />
           <Route path="api-keys" element={<ApiKeysPage />} />
-          <Route path="security" element={<Navigate to="/app/settings" replace />} />
+          <Route path="support" element={<SupportPage />} />
+          <Route path="security" element={<Navigate to="/app/settings?tab=security" replace />} />
           <Route path="workflows" element={<Navigate to="/app/automations" replace />} />
           <Route path="*" element={<NotFoundPage inApp />} />
         </Route>
@@ -268,6 +276,8 @@ export function App() {
           <Route path="organizations" element={<AdminOrganizationsPage />} />
           <Route path="tenants" element={<AdminOrganizationsPage />} />
           <Route path="users" element={<AdminUsersPage />} />
+          <Route path="account" element={<AdminAccountPage />} />
+          <Route path="phone" element={<AdminPhonePage />} />
           <Route path="workspaces" element={<AdminWorkspacesPage />} />
           <Route path="subscriptions" element={<AdminSubscriptionsPage />} />
           <Route path="billing" element={<AdminBillingPage />} />

@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '@neqtra/database';
+import { searchKnowledge } from '../../lib/knowledge.js';
 import { AppError, NotFoundError, ValidationError } from '@neqtra/shared';
-import { chunkText, rankKnowledgeChunks } from '@neqtra/ai-engine';
+import { chunkText } from '@neqtra/ai-engine';
 import { safeFetchExternalUrl } from '../../lib/ssrf.js';
 import {
   requireAuth,
@@ -122,26 +123,7 @@ knowledgeRouter.post(
         })
         .parse(req.body);
 
-      const chunks = await prisma.knowledgeChunk.findMany({
-        where: {
-          organizationId: req.tenant!.organizationId,
-          document: { workspaceId, status: 'READY' },
-        },
-        include: { document: { select: { id: true, title: true } } },
-        take: 200,
-      });
-
-      const results = rankKnowledgeChunks(
-        query,
-        chunks.map((c) => ({
-          documentId: c.document.id,
-          documentTitle: c.document.title,
-          chunkIndex: c.chunkIndex,
-          content: c.content,
-          embedding: Array.isArray(c.embeddingJson) ? (c.embeddingJson as number[]) : null,
-        })),
-        topK
-      );
+      const results = await searchKnowledge({ organizationId: req.tenant!.organizationId, workspaceId }, query, topK);
 
       res.json({ success: true, data: results });
     } catch (err) {

@@ -205,7 +205,6 @@ export function SmartDialerPage() {
     countryCode: 'US',
     inboundEnabled: true,
     outboundEnabled: true,
-    verifiedCallerId: true,
   });
 
   const [callbackLead, setCallbackLead] = useState<DialerLeadRow | null>(null);
@@ -480,7 +479,7 @@ export function SmartDialerPage() {
   const addNumberMutation = useMutation({
     mutationFn: () => api.post('/dialer/numbers', newNumber),
     onSuccess: () => {
-      pushToast({ title: 'BYO SIP number configured', variant: 'success' });
+      pushToast({ title: 'Number added', description: 'You can call with it once our team has approved it.', variant: 'success' });
       setAddNumberOpen(false);
       setNewNumber({
         e164Number: '',
@@ -488,7 +487,6 @@ export function SmartDialerPage() {
         countryCode: 'US',
         inboundEnabled: true,
         outboundEnabled: true,
-        verifiedCallerId: true,
       });
       void qc.invalidateQueries({ queryKey: ['dialer-numbers'] });
     },
@@ -911,12 +909,17 @@ export function SmartDialerPage() {
                 <option value="FAILED">Failed</option>
               </select>
             </div>
-            <a
-              href="/api/v1/dialer/calls/export"
+            <button
+              type="button"
+              onClick={() =>
+                api.download('/dialer/calls/export', 'neqtra-call-logs.csv').catch((e) =>
+                  pushToast({ title: 'Export failed', description: e instanceof ApiClientError ? e.message : 'Try again in a moment.', variant: 'error' })
+                )
+              }
               className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-[#E5E7EB] bg-white text-xs font-medium text-[#111827] hover:bg-[#F3F4F6]"
             >
               <Download className="h-3.5 w-3.5" /> Export CSV
-            </a>
+            </button>
           </div>
 
           {callsQuery.isLoading ? (
@@ -1110,9 +1113,9 @@ export function SmartDialerPage() {
         <Card className="p-5 rounded-2xl border-[#E5E7EB] space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-sm font-semibold text-[#111827]">Verified Telephone Numbers</h2>
+              <h2 className="text-sm font-semibold text-[#111827]">Your phone numbers</h2>
               <p className="text-xs text-[#6B7280]">
-                Configure authorized BYO SIP trunk numbers and outbound caller IDs. Numbers are never fabricated.
+                Our team checks that a number is yours before you can call with it.
               </p>
             </div>
             <Button
@@ -1120,7 +1123,7 @@ export function SmartDialerPage() {
               onClick={() => setAddNumberOpen(true)}
               className="bg-[#059669] hover:bg-[#047857] text-white border-0"
             >
-              <Plus className="h-3.5 w-3.5" /> Configure BYO Number
+              <Plus className="h-3.5 w-3.5" /> Add number
             </Button>
           </div>
 
@@ -1130,7 +1133,7 @@ export function SmartDialerPage() {
             <EmptyState
               icon={<Hash className="h-5 w-5" />}
               title="No telephone numbers configured"
-              description="Add a verified number from your SIP trunk provider to enable outbound Caller ID selection and inbound routing."
+              description="Add a number from your phone provider to choose what people see when you call."
             />
           ) : (
             <div className="overflow-x-auto border border-[#E5E7EB] rounded-xl">
@@ -1156,10 +1159,12 @@ export function SmartDialerPage() {
                         <div className="flex flex-wrap gap-1">
                           {n.inboundEnabled && <Badge variant="neutral">Inbound</Badge>}
                           {n.outboundEnabled && <Badge variant="neutral">Outbound</Badge>}
-                          {n.verifiedCallerId && (
+                          {n.verifiedCallerId ? (
                             <Badge variant="success">
-                              <CheckCircle2 className="h-3 w-3" /> Verified Caller ID
+                              <CheckCircle2 className="h-3 w-3" /> Approved
                             </Badge>
+                          ) : (
+                            <Badge variant="warning">Waiting for approval</Badge>
                           )}
                         </div>
                       </td>
@@ -1452,8 +1457,8 @@ export function SmartDialerPage() {
       <Modal
         open={addNumberOpen}
         onClose={() => setAddNumberOpen(false)}
-        title="Configure Verified BYO SIP Number"
-        description="Register a verified telephone number provisioned on your authorized SIP trunk."
+        title="Add a phone number"
+        description="A number you already have at your phone provider. Our team approves it before you can call with it."
         footer={
           <>
             <Button size="sm" variant="secondary" onClick={() => setAddNumberOpen(false)}>

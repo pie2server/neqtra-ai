@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, CreditCard, DollarSign, Receipt, Repeat } from 'lucide-react';
@@ -20,7 +20,7 @@ interface SubscriptionRow {
   creditsRemaining: number;
   currentPeriodEnd: string;
   externalSubId: string | null;
-  plan: { id: string; code: string; name: string; monthlyPriceCents: number };
+  plan: { id: string; code: string; name: string; monthlyPriceCents: number; currency: string };
   organization: { id: string; name: string; slug: string; status: string; billingEmail: string | null };
 }
 
@@ -29,6 +29,7 @@ interface BillingOverviewDTO {
     estimatedMrrCents: number;
     collectedRevenueCents: number;
     refundedCents: number;
+    otherCurrencies: Array<{ currency: string; collectedRevenueCents: number; refundedCents: number }>;
     failedPaymentsCount: number;
     totalTransactions: number;
     totalInvoices: number;
@@ -69,12 +70,14 @@ interface BillingOverviewDTO {
 export function AdminSubscriptionsPage() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('ALL');
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [search, status]);
 
   const query = useQuery({
-    queryKey: ['admin-subscriptions', search, status],
+    queryKey: ['admin-subscriptions', search, status, page],
     queryFn: () =>
-      api.get<SubscriptionRow[]>(
-        `/admin/subscriptions?search=${encodeURIComponent(search)}&status=${status}`
+      api.getPage<SubscriptionRow>(
+        `/admin/subscriptions?search=${encodeURIComponent(search)}&status=${status}&page=${page}&limit=50`
       ),
   });
 
@@ -96,7 +99,7 @@ export function AdminSubscriptionsPage() {
         <div>
           <p className="font-medium">{s.plan.name}</p>
           <p className="text-[11px] text-[#6B7280] font-mono">
-            ${(s.plan.monthlyPriceCents / 100).toFixed(2)}/mo · {s.provider}
+            {s.plan.currency} {(s.plan.monthlyPriceCents / 100).toFixed(2)}/mo · {s.provider}
           </p>
         </div>
       ),
@@ -157,7 +160,11 @@ export function AdminSubscriptionsPage() {
 
       <AdminDataTable
         columns={columns}
-        rows={query.data ?? []}
+        rows={query.data?.data ?? []}
+        page={page}
+        totalPages={query.data?.meta.totalPages}
+        total={query.data?.meta.total}
+        onPageChange={setPage}
         rowKey={(s) => s.id}
         loading={query.isLoading}
         error={
@@ -215,7 +222,10 @@ export function AdminBillingPage() {
                 />
               </p>
               <p className="text-[11.5px] opacity-75 mt-1.5">
-                {d.summary.totalTransactions} verified payment records
+                {d.summary.totalTransactions} payment records
+                {d.summary.otherCurrencies.map(
+                  (c) => ` · plus ${(c.collectedRevenueCents / 100).toLocaleString()} ${c.currency}`
+                )}
               </p>
             </div>
             <div className="cb-tile cb-sky p-5">
@@ -263,8 +273,8 @@ export function AdminBillingPage() {
             value={tab}
             onChange={setTab}
             items={[
-              { id: 'transactions', label: 'Payment Transactions', count: d.transactions.length },
-              { id: 'invoices', label: 'Invoices', count: d.invoices.length },
+              { id: 'transactions', label: 'Payment Transactions', count: d.summary.totalTransactions },
+              { id: 'invoices', label: 'Invoices', count: d.summary.totalInvoices },
               { id: 'webhooks', label: 'Billing Webhooks', count: d.webhookEvents.length },
             ]}
           />

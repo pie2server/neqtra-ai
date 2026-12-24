@@ -1,4 +1,4 @@
-import type { Prisma } from '@neqtra/database';
+import { prisma, type Prisma } from '@neqtra/database';
 import { AppError } from '@neqtra/shared';
 
 export type PlanQuotaResource = 'workspaces' | 'agents' | 'users' | 'workflows';
@@ -9,6 +9,7 @@ const DEFAULT_STARTER_LIMITS = {
   maxWorkspaces: 1,
   maxAgents: 2,
   maxActiveWorkflows: 5,
+  monthlyExecutions: 1000,
 };
 
 /**
@@ -70,4 +71,28 @@ export async function enforcePlanQuota(
       { resource, used, limit, planName }
     );
   }
+}
+
+export async function workflowRunsLeft(organizationId: string): Promise<number> {
+  const startOfMonth = new Date();
+  startOfMonth.setUTCDate(1);
+  startOfMonth.setUTCHours(0, 0, 0, 0);
+  const [sub, used] = await Promise.all([
+    prisma.subscription.findUnique({
+      where: { organizationId },
+      select: { plan: { select: { monthlyExecutions: true } } },
+    }),
+    prisma.workflowExecution.count({ where: { organizationId, startedAt: { gte: startOfMonth } } }),
+  ]);
+  return (sub?.plan.monthlyExecutions ?? DEFAULT_STARTER_LIMITS.monthlyExecutions) - used;
+}
+
+export async function assertWorkflowRunsLeft(organizationId: string): Promise<void> {
+  if ((await workflowRunsLeft(organizationId)) > 0) return;
+  throw new AppError(
+    403,
+    'PLAN_LIMIT_REACHED',
+    'Your plan has no workflow runs left this month. Upgrade your plan in Billing to continue.',
+    { resource: 'monthlyExecutions' }
+  );
 }

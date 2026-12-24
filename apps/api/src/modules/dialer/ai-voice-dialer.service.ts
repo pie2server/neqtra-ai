@@ -5,6 +5,7 @@ import { isBusinessHourInTimeZone } from '../../lib/timezone.js';
 import { realtimeBus } from '../../lib/realtime.js';
 import { bookMeeting, findCalendar, getBookingPage, getSlots } from '../meetings/booking.service.js';
 import { dograhAdapter } from './dograh.adapter.js';
+import { assertMayCall, findVerifiedCallerId } from './call-rules.js';
 import { parseToE164 } from './lead-import.service.js';
 import { transitionCallSession } from './call-state-machine.js';
 
@@ -439,31 +440,14 @@ export async function initiateAiVoiceCall(params: {
     );
   }
 
-  // 3. Enforce verified caller ID ownership
-  const caller = await prisma.phoneNumber.findFirst({
-    where: {
-      id: params.callerIdNumberId,
-      organizationId: params.organizationId,
-      status: 'ACTIVE',
-      outboundEnabled: true,
-    },
+  // 3. Verified caller ID, Do-Not-Call, consent and allowed countries
+  const caller = await findVerifiedCallerId(params.organizationId, params.callerIdNumberId);
+  await assertMayCall({
+    organizationId: params.organizationId,
+    workspaceId: params.workspaceId,
+    phoneE164: toE164,
+    allowedCountries: policy.allowedCountries,
   });
-  if (!caller) {
-    throw new ForbiddenError('Selected caller ID is not an active authorized outbound number.');
-  }
-
-  // 4. Enforce Do-Not-Call & consent checks
-  const [dnc, consent] = await Promise.all([
-    prisma.doNotCallEntry.findUnique({
-      where: { organizationId_phoneE164: { organizationId: params.organizationId, phoneE164: toE164 } },
-    }),
-    prisma.contactConsent.findUnique({
-      where: { workspaceId_phoneE164: { workspaceId: params.workspaceId, phoneE164: toE164 } },
-    }),
-  ]);
-  if (dnc || consent?.status === 'REVOKED') {
-    throw new ForbiddenError(`Destination ${toE164} is suppressed (DNC or revoked consent).`);
-  }
 
   // 5. Enforce calling hours in lead's local timezone
   if (!params.bypassCallingHours) {

@@ -370,7 +370,7 @@ export async function reserveAICreditsAndBudget(
     throw new AppError(
       402,
       'TRIAL_EXPIRED',
-      'Your 14-day free trial has ended and free credits have been reset to 0. Please pay for a plan to continue.'
+      'Your free trial has ended and free credits have been reset to 0. Please pay for a plan to continue.'
     );
   }
 

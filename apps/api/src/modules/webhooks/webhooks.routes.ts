@@ -62,7 +62,7 @@ webhooksRouter.post(
         .object({
           url: z.string().url(),
           description: z.string().max(300).optional(),
-          subscribedEvents: z.array(z.string().min(1)).default(['lead.created', 'conversation.message.received']),
+          subscribedEvents: z.array(z.string().min(1)).default(['lead.created', 'conversation.message', 'meeting.booked']),
           timeoutMs: z.coerce.number().int().min(1000).max(30000).default(10000),
         })
         .parse(req.body);

@@ -8,6 +8,8 @@
 
 ## 1. PostgreSQL Backup & Restore Strategy
 
+The Coolify setup makes daily encrypted backups: see [docs/BACKUPS_AND_ALERTS.md](docs/BACKUPS_AND_ALERTS.md). With those alone, up to 24 hours of changes can be lost. The targets above need point-in-time recovery from a managed database.
+
 ### Automated Backups
 - **Continuous WAL Archiving + Point-in-Time Recovery (PITR):** Required on managed PostgreSQL (RDS / Cloud SQL / Neon / Supabase Dedicated). Retain daily automated snapshots for 30 days and WAL logs for 7–14 days.
 - **Pre-Migration Logical Backup:** Before running `prisma migrate deploy`, take an encrypted logical backup:

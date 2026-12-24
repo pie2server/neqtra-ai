@@ -10,7 +10,8 @@ import {
   type AuthenticatedRequest,
 } from '../../middleware/auth.js';
 import { recordActivityEvent } from '../../lib/activity.js';
-import { sanitizeCsvCell } from '../../lib/csv.js';
+import { createContact } from '../../lib/contacts.js';
+import { parseCsv, sanitizeCsvCell, sendCsv } from '../../lib/csv.js';
 import { realtimeBus } from '../../lib/realtime.js';
 
 export const contactsRouter = Router();
@@ -123,16 +124,14 @@ contactsRouter.post(
         }
       }
 
-      const contact = await prisma.contact.create({
-        data: {
-          organizationId: req.tenant!.organizationId,
-          workspaceId,
-          ...input,
-          email: input.email ?? null,
-          phoneE164,
-          linkedinUrl: input.linkedinUrl || null,
-          tags: input.tags ?? [],
-        },
+      const contact = await createContact({
+        organizationId: req.tenant!.organizationId,
+        workspaceId,
+        ...input,
+        email: input.email ?? null,
+        phoneE164,
+        linkedinUrl: input.linkedinUrl || null,
+        tags: input.tags ?? [],
       });
 
       await recordActivityEvent({
@@ -158,15 +157,19 @@ contactsRouter.get(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const workspaceId = await resolveWorkspaceId(req);
-      const contacts = await prisma.contact.findMany({
-        where: { organizationId: req.tenant!.organizationId, workspaceId, deletedAt: null },
-        orderBy: { createdAt: 'desc' },
-      });
-
       const header = 'firstName,lastName,email,phone,company,jobTitle,location,country,source,tags';
       const escapeCsv = sanitizeCsvCell;
-      const rows = contacts.map((c) =>
-        [
+      await sendCsv(
+        res,
+        'neqtra-contacts.csv',
+        header,
+        (page) =>
+          prisma.contact.findMany({
+            where: { organizationId: req.tenant!.organizationId, workspaceId, deletedAt: null },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            ...page,
+          }),
+        (c) => [
           escapeCsv(c.firstName),
           escapeCsv(c.lastName),
           escapeCsv(c.email),
@@ -177,12 +180,8 @@ contactsRouter.get(
           escapeCsv(c.country),
           escapeCsv(c.source),
           escapeCsv(c.tags.join(';')),
-        ].join(',')
+        ]
       );
-
-      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', 'attachment; filename="neqtra-contacts.csv"');
-      res.send([header, ...rows].join('\n'));
     } catch (err) {
       next(err);
     }
@@ -196,15 +195,12 @@ contactsRouter.post(
     try {
       const workspaceId = await resolveWorkspaceId(req);
       const body = z.object({ csv: z.string().min(1) }).parse(req.body);
-      const lines = body.csv
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter(Boolean);
+      const lines = parseCsv(body.csv);
       if (lines.length < 2) {
         throw new ValidationError('CSV must include a header row and at least one data row');
       }
 
-      const headers = lines[0].split(',').map((h) => h.replace(/^"|"$/g, '').trim().toLowerCase());
+      const headers = lines[0].map((h) => h.toLowerCase());
       const emailIdx = headers.indexOf('email');
       const firstNameIdx = headers.findIndex((h) => h === 'firstname' || h === 'first_name' || h === 'name');
       if (emailIdx === -1) {
@@ -216,7 +212,7 @@ contactsRouter.post(
       const errors: string[] = [];
 
       for (let i = 1; i < lines.length; i++) {
-        const cols = lines[i].split(',').map((c) => c.replace(/^"|"$/g, '').trim());
+        const cols = lines[i];
         const email = cols[emailIdx]?.toLowerCase();
         if (!email || !email.includes('@')) {
           errors.push(`Row ${i + 1}: invalid email`);
@@ -235,21 +231,19 @@ contactsRouter.post(
           return idx >= 0 ? cols[idx] || null : null;
         };
 
-        await prisma.contact.create({
-          data: {
-            organizationId: req.tenant!.organizationId,
-            workspaceId,
-            firstName: (firstNameIdx >= 0 && cols[firstNameIdx]) || email.split('@')[0],
-            lastName: getCol('lastname') ?? getCol('last_name'),
-            email,
-            phone: getCol('phone'),
-            phoneE164: toE164(getCol('phone')),
-            company: getCol('company'),
-            jobTitle: getCol('jobtitle') ?? getCol('job_title'),
-            location: getCol('location'),
-            country: getCol('country'),
-            source: getCol('source') ?? 'csv_import',
-          },
+        await createContact({
+          organizationId: req.tenant!.organizationId,
+          workspaceId,
+          firstName: (firstNameIdx >= 0 && cols[firstNameIdx]) || email.split('@')[0],
+          lastName: getCol('lastname') ?? getCol('last_name'),
+          email,
+          phone: getCol('phone'),
+          phoneE164: toE164(getCol('phone')),
+          company: getCol('company'),
+          jobTitle: getCol('jobtitle') ?? getCol('job_title'),
+          location: getCol('location'),
+          country: getCol('country'),
+          source: getCol('source') ?? 'csv_import',
         });
         imported++;
       }
@@ -321,6 +315,19 @@ contactsRouter.patch(
       const nextEmail = input.email !== undefined ? input.email : existing.email;
       const nextPhone = input.phone !== undefined ? input.phone : existing.phone;
       if (!nextEmail && !nextPhone) throw new ValidationError('Email or phone is required');
+      if (input.email && input.email !== existing.email) {
+        const taken = await prisma.contact.findFirst({
+          where: { workspaceId: existing.workspaceId, email: input.email, id: { not: existing.id } },
+          select: { deletedAt: true },
+        });
+        if (taken) {
+          throw new ConflictError(
+            taken.deletedAt
+              ? `A deleted contact still has the email ${input.email}. Add that contact again instead.`
+              : `A contact with email ${input.email} already exists in this workspace`
+          );
+        }
+      }
 
       const updated = await prisma.contact.update({
         where: { id: existing.id },

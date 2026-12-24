@@ -36,7 +36,8 @@ export type BlockedCode =
   | 'BLOCKED_APPROVAL_WITHDRAWN'
   | 'BLOCKED_ENROLLMENT_INACTIVE'
   | 'BLOCKED_SEQUENCE_CONVERSATION_CLOSED'
-  | 'BLOCKED_NO_EMAIL';
+  | 'BLOCKED_NO_EMAIL'
+  | 'BLOCKED_ORG_STOPPED';
 
 /** Longer than the slowest bounded provider path (lemlist lookup + send with 429 retries, ~2.5 min). */
 export const OUTBOX_LEASE_MS = 300_000;
@@ -413,6 +414,11 @@ async function finalizeFailed(
 
 /** Loads the business rows a delivery depends on and evaluates every guard. */
 async function checkGuards(tx: Tx, d: OutboundDelivery): Promise<BlockedCode | null> {
+  const org = await tx.organization.findUnique({
+    where: { id: d.organizationId },
+    select: { status: true, deletedAt: true },
+  });
+  if (!org || org.deletedAt || org.status === 'SUSPENDED') return 'BLOCKED_ORG_STOPPED';
   const [conversation, contact, enrollment, approval] = await Promise.all([
     d.conversationId ? tx.conversation.findUnique({ where: { id: d.conversationId } }) : null,
     tx.contact.findUnique({ where: { id: d.contactId } }),

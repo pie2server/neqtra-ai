@@ -1,6 +1,6 @@
 import { prisma, type Prisma } from '@neqtra/database';
+import { searchKnowledge } from '../../lib/knowledge.js';
 import { NotFoundError } from '@neqtra/shared';
-import { rankKnowledgeChunks } from '@neqtra/ai-engine';
 import { resolveNotifications } from '../notifications/notify.js';
 import { getBookingContext, type MeetingProposal } from '../meetings/booking.service.js';
 import { autoAdvanceLeadStageForIntent } from '../pipelines/deal-progression.js';
@@ -196,25 +196,7 @@ export async function composeReply(input: ComposeReplyInput) {
   }
 
   // Retrieve tenant-isolated RAG knowledge
-  const chunks = await prisma.knowledgeChunk.findMany({
-    where: {
-      organizationId: conversation.organizationId,
-      document: { workspaceId: conversation.workspaceId, status: 'READY' },
-    },
-    include: { document: { select: { id: true, title: true } } },
-    take: 120,
-  });
-  const citations = rankKnowledgeChunks(
-    latestInbound,
-    chunks.map((c) => ({
-      documentId: c.document.id,
-      documentTitle: c.document.title,
-      chunkIndex: c.chunkIndex,
-      content: c.content,
-      embedding: Array.isArray(c.embeddingJson) ? (c.embeddingJson as number[]) : null,
-    })),
-    4
-  );
+  const citations = await searchKnowledge(conversation, latestInbound, 4);
 
   const contactName =
     `${conversation.contact.firstName} ${conversation.contact.lastName ?? ''}`.trim();

@@ -61,7 +61,7 @@ function encodeRfc3986(str: string): string {
  * Short-lived only (clamped between 60s and 900s). Never embeds secret keys in URLs.
  */
 export function signS3PresignedUrl(params: {
-  method: 'GET' | 'PUT';
+  method: 'GET' | 'PUT' | 'DELETE';
   storageKey: string;
   expiresInSec?: number;
   config?: Partial<RecordingStorageConfig>;
@@ -314,7 +314,44 @@ export async function issueRecordingPlaybackUrl(params: {
   };
 }
 
-/** Soft-deletes a call recording and audits the deletion. */
+/**
+ * Erases the files of recordings that were deleted or whose time is over, then their records.
+ * With `organizationId`: every recording of a customer that is about to be deleted.
+ */
+export async function eraseRecordings(organizationId?: string): Promise<{ erased: number; failed: number }> {
+  if (!isRecordingStorageConfigured()) return { erased: 0, failed: 0 };
+  let erased = 0;
+  let failed = 0;
+  let after: string | undefined;
+  for (;;) {
+    const batch = await prisma.callRecording.findMany({
+      where: {
+        ...(organizationId
+          ? { organizationId }
+          : { OR: [{ deletedAt: { not: null } }, { retentionUntil: { lt: new Date() } }] }),
+        ...(after ? { id: { gt: after } } : {}),
+      },
+      orderBy: { id: 'asc' },
+      take: 100,
+    });
+    const done: string[] = [];
+    for (const rec of batch) {
+      const { url } = signS3PresignedUrl({
+        method: 'DELETE',
+        storageKey: rec.storageKey,
+        config: { bucket: rec.storageBucket },
+      });
+      const res = await fetch(url, { method: 'DELETE', signal: AbortSignal.timeout(10_000) }).catch(() => null);
+      if (res?.ok || res?.status === 404) done.push(rec.id);
+      else failed++;
+    }
+    erased += (await prisma.callRecording.deleteMany({ where: { id: { in: done } } })).count;
+    if (batch.length < 100) return { erased, failed };
+    after = batch[batch.length - 1].id;
+  }
+}
+
+/** Hides a call recording at once and audits it. The file itself is erased by the next sweep. */
 export async function deleteCallRecording(params: {
   organizationId: string;
   workspaceId: string;

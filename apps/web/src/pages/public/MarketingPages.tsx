@@ -9,6 +9,7 @@ import { SignUpLink } from '../../components/SignUpLink';
 import { cn } from '../../lib/cn';
 import { ProviderIcon } from '../../components/ui/ProviderIcon';
 import { usePublicWebsiteConfig } from '../../hooks/useExperienceConfig';
+import { LEGAL, LEGAL_UPDATED, type LegalType } from './LegalText';
 import { PublicSectionRenderer } from '../../components/cms/PublicSectionRenderer';
 
 export function FeaturesPage() {
@@ -24,6 +25,10 @@ export function FeaturesPage() {
     {
       title: 'Multi-Provider AI & BYOK',
       desc: 'Supports OpenAI, Google Gemini, Anthropic Claude, Ollama, and OpenAI-compatible endpoints with encrypted keys and daily budgets.',
+    },
+    {
+      title: 'AI Receptionist',
+      desc: 'Answers your phone day and night, tells callers about your business, takes messages, and sends you a summary of every call.',
     },
     {
       title: 'Lead CRM & 8-Stage Pipeline',
@@ -64,7 +69,7 @@ export function FeaturesPage() {
         {[
           { stat: '< 5 min', label: 'AI reply drafting SLA' },
           { stat: '20+', label: 'Outbound, CRM & calendar tools' },
-          { stat: 'Unlimited', label: 'Team seats & mailboxes' },
+          { stat: 'Unlimited', label: 'Mailboxes' },
           { stat: 'Strict', label: 'Multi-tenant isolation' },
         ].map((item) => (
           <Card key={item.label} className="p-5 bg-[#F8F9FB]">
@@ -96,6 +101,7 @@ export function AgentsPublicPage() {
     { name: 'Smart Follow-up Agent', desc: 'Nudges quiet threads (1–10 configurable steps) and stops automatically on reply or opt-out.' },
     { name: 'Meeting Booking Agent', desc: 'Checks live calendar availability, suggests slots or booking links, and handles round-robin assignment.' },
     { name: 'Customer Support & Escalation Agent', desc: 'Triages existing customers and holds pricing, legal, or sensitive threads for human takeover.' },
+    { name: 'AI Receptionist', desc: 'Answers incoming phone calls from what you wrote about your business, and takes a message when it does not know.' },
     { name: 'Lead Research Agent', desc: 'Extracts company, role, and intent signals from incoming conversations and websites.' },
     { name: 'Email Classification Agent', desc: 'Categorizes every inbound reply into Positive, Follow-up, OOO, Not Interested, or Unsubscribe.' },
   ];
@@ -262,7 +268,7 @@ export function PricingPage() {
           Priced per reply. Measured in meetings.
         </h1>
         <p className="text-sm text-[#666666]">
-          Unlimited seats and mailboxes on every plan. Start with 50 free credits — no card required.
+          Unlimited mailboxes on every plan. Start with a free trial — no card required.
         </p>
 
         {/* Plan Type & Billing Period Toggles */}
@@ -650,28 +656,30 @@ export function ContactPage() {
   );
 }
 
-export function LegalPage({ type }: { type: 'privacy' | 'terms' | 'cookies' }) {
+export function LegalPage({ type }: { type: LegalType }) {
   const { config } = usePublicWebsiteConfig();
   const studioPage = config.pages[type];
   if (studioPage) {
     return <PublicSectionRenderer page={studioPage} brandTokens={config.brandTokens} />;
   }
-  const title =
-    type === 'privacy'
-      ? 'Privacy Policy'
-      : type === 'terms'
-        ? 'Terms of Service'
-        : 'Cookie Policy';
+  const { title, intro, sections } = LEGAL[type];
   return (
-    <div className="max-w-3xl mx-auto px-6 py-16 space-y-4">
+    <article className="max-w-3xl mx-auto px-6 py-16">
       <h1 className="font-marketing text-3xl font-bold text-[#111827]">{title}</h1>
-      <p className="text-xs text-[#6B7280]">Effective Date: December 2026</p>
-      <p className="text-sm text-[#4B5563] leading-relaxed">
-        Neqtra AI enforces strict multi-tenant data isolation, AES-256-GCM encryption for
-        third-party credentials, opt-out and unsubscribe compliance, and comprehensive audit
-        logging across all customer workspaces. Customer data is never shared across tenants.
-      </p>
-    </div>
+      <p className="mt-3 text-xs text-[#6B7280]">Last updated: {LEGAL_UPDATED}</p>
+      <p className="mt-6 text-sm text-[#4B5563] leading-relaxed">{intro}</p>
+      {sections.map((section) => (
+        <section key={section.title} className="mt-8 space-y-3 text-sm text-[#4B5563] leading-relaxed">
+          <h2 className="text-base font-bold text-[#111827]">{section.title}</h2>
+          {section.text?.map((text) => <p key={text}>{text}</p>)}
+          {section.list && (
+            <ul className="list-disc pl-5 space-y-1.5">
+              {section.list.map((item) => <li key={item}>{item}</li>)}
+            </ul>
+          )}
+        </section>
+      ))}
+    </article>
   );
 }
 

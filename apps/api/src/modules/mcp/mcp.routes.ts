@@ -1,11 +1,13 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { prisma, type Prisma } from '@neqtra/database';
-import { rankKnowledgeChunks } from '@neqtra/ai-engine';
+import { searchKnowledge } from '../../lib/knowledge.js';
 import { hasApiKeyScope, requireApiKey, type ApiKeyRequest } from '../../middleware/api-key.js';
 import { processIncomingMessageLifecycle } from '../ai/agent-lifecycle.service.js';
 import { AppError, NotFoundError } from '@neqtra/shared';
 import { approveAndDeliver } from '../ai/reply-policy.js';
+import { assertWorkflowRunsLeft } from '../../lib/plan-limits.js';
+import { leadHappened } from '../workflows/events.js';
 import { executeWorkflowRun } from '../workflows/engine.js';
 
 export const mcpRouter = Router();
@@ -519,6 +521,7 @@ mcpRouter.post('/', requireApiKey, async (req: ApiKeyRequest, res) => {
               lastName: typeof args.lastName === 'string' ? args.lastName : undefined,
               company: typeof args.company === 'string' ? args.company : undefined,
               jobTitle: typeof args.jobTitle === 'string' ? args.jobTitle : undefined,
+              deletedAt: null,
             },
             create: {
               organizationId: ctx.organizationId,
@@ -530,7 +533,7 @@ mcpRouter.post('/', requireApiKey, async (req: ApiKeyRequest, res) => {
               jobTitle: typeof args.jobTitle === 'string' ? args.jobTitle : null,
             },
           });
-          payload = await prisma.lead.create({
+          const lead = await prisma.lead.create({
             data: {
               organizationId: ctx.organizationId,
               workspaceId: wsId,
@@ -540,6 +543,8 @@ mcpRouter.post('/', requireApiKey, async (req: ApiKeyRequest, res) => {
             },
             include: { contact: true },
           });
+          void leadHappened(lead.id, 'lead.created');
+          payload = lead;
           break;
         }
 
@@ -608,6 +613,7 @@ mcpRouter.post('/', requireApiKey, async (req: ApiKeyRequest, res) => {
             res.status(404).json({ jsonrpc: '2.0', id: rpcId, error: { code: -32004, message: 'Workflow not found' } });
             return;
           }
+          await assertWorkflowRunsLeft(wf.organizationId);
           const exec = await prisma.workflowExecution.create({
             data: {
               organizationId: wf.organizationId,
@@ -635,28 +641,7 @@ mcpRouter.post('/', requireApiKey, async (req: ApiKeyRequest, res) => {
 
         case 'search_knowledge': {
           const query = typeof args.query === 'string' ? args.query : '';
-          const chunks = await prisma.knowledgeChunk.findMany({
-            where: {
-              organizationId: ctx.organizationId,
-              document: {
-                ...(ctx.workspaceId ? { workspaceId: ctx.workspaceId } : {}),
-                status: 'READY',
-              },
-            },
-            include: { document: { select: { id: true, title: true } } },
-            take: 100,
-          });
-          payload = rankKnowledgeChunks(
-            query,
-            chunks.map((c) => ({
-              documentId: c.document.id,
-              documentTitle: c.document.title,
-              chunkIndex: c.chunkIndex,
-              content: c.content,
-              embedding: Array.isArray(c.embeddingJson) ? (c.embeddingJson as number[]) : null,
-            })),
-            5
-          );
+          payload = await searchKnowledge(ctx, query, 5);
           break;
         }
 

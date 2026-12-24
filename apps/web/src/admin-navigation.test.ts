@@ -23,7 +23,7 @@ describe('L5: admin navigation follows admin permissions', () => {
 
   it('a view-only organization admin sees only organization pages', () => {
     const visible = links(filterNavGroupsByPermission(PLATFORM_NAV_GROUPS, canFor(['admin:orgs:read'])));
-    expect(visible).toEqual(['/admin/organizations']);
+    expect(visible).toEqual(['/admin/organizations', '/admin/phone']);
     expect(filterNavGroupsByPermission(STUDIO_NAV_GROUPS, canFor(['admin:orgs:read']))).toEqual([]);
     expect(links(filterNavGroupsByPermission(buildTenantNavGroups('org-1'), canFor(['admin:orgs:read'])))).toContain(
       '/admin/tenant/org-1/overview'

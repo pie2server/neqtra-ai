@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { prisma, type Prisma, type AIProviderType } from '@neqtra/database';
-import { AppError, ForbiddenError, NotFoundError, encryptSecret } from '@neqtra/shared';
+import { prisma, ApprovalStatus, type Prisma, type AIProviderType } from '@neqtra/database';
+import { searchKnowledge } from '../../lib/knowledge.js';
+import { AppError, ConflictError, ForbiddenError, NotFoundError, encryptSecret } from '@neqtra/shared';
+import { enumFilter } from '../../lib/enum-filter.js';
 import { hasPermission, type Permission } from '@neqtra/types';
 import {
   DEFAULT_AGENT_TEMPLATES,
-  rankKnowledgeChunks,
   evaluateMessageSafety,
 } from '@neqtra/ai-engine';
 import { env } from '../../config/env.js';
@@ -374,6 +375,13 @@ aiRouter.patch(
         await assertSafeExternalUrl(input.baseUrl, { allowPrivate: allowsPrivateNetworkFor(provider.type) });
       }
 
+      if (input.isDefault) {
+        await prisma.aIProvider.updateMany({
+          where: { organizationId: req.tenant!.organizationId, id: { not: provider.id } },
+          data: { isDefault: false },
+        });
+      }
+
       const updated = await prisma.aIProvider.update({
         where: { id: provider.id },
         data: {
@@ -455,7 +463,7 @@ aiRouter.get(
   }
 );
 
-const jsonRecordSchema = z.record(z.any()).optional();
+const jsonRecordSchema = z.record(z.string(), z.any()).optional();
 
 aiRouter.post(
   '/agents',
@@ -772,26 +780,7 @@ aiRouter.post(
           });
 
           // Retrieve tenant-isolated approved knowledge chunks
-          const chunks = await prisma.knowledgeChunk.findMany({
-            where: {
-              organizationId: agent.organizationId,
-              document: { workspaceId: agent.workspaceId, status: 'READY' },
-            },
-            include: { document: { select: { id: true, title: true } } },
-            take: 120,
-          });
-
-          const citations = rankKnowledgeChunks(
-            input.message,
-            chunks.map((c) => ({
-              documentId: c.document.id,
-              documentTitle: c.document.title,
-              chunkIndex: c.chunkIndex,
-              content: c.content,
-              embedding: Array.isArray(c.embeddingJson) ? (c.embeddingJson as number[]) : null,
-            })),
-            4
-          );
+          const citations = await searchKnowledge(agent, input.message, 4);
 
           const engine = getAIEngine();
           const confidenceThreshold = agent.policies[0]?.confidenceThreshold ?? 0.75;
@@ -1017,6 +1006,7 @@ aiRouter.post(
       if (!source) throw new NotFoundError('AIAgent');
 
       const copy = await prisma.$transaction(async (tx) => {
+        await enforcePlanQuota(tx, source.organizationId, 'agents');
         const created = await tx.aIAgent.create({
           data: {
             organizationId: source.organizationId,
@@ -1469,12 +1459,12 @@ aiRouter.get(
   requirePermission('inbox:read'),
   async (req: AuthenticatedRequest, res, next) => {
     try {
-      const status = typeof req.query.status === 'string' ? req.query.status : 'PENDING';
+      const status = enumFilter('status', ApprovalStatus, req.query.status ?? 'PENDING');
       const approvals = await prisma.approvalRequest.findMany({
         where: {
           organizationId: req.tenant!.organizationId,
           ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
-          ...(status !== 'ALL' ? { status: status as 'PENDING' | 'APPROVED' | 'REJECTED' } : {}),
+          status,
         },
         include: {
           agent: { select: { id: true, name: true, type: true } },
@@ -1545,14 +1535,14 @@ aiRouter.get(
           safety?: { flags?: string[]; safeToAutoSend?: boolean };
         } | null;
         const rawCitations = Array.isArray(draft?.citations)
-          ? (draft.citations as Array<{ documentTitle?: string; content?: string; score?: number }>)
+          ? (draft.citations as Array<{ documentTitle?: string; excerpt?: string; score?: number }>)
           : [];
         const citations = rawCitations
-          .filter((c) => Boolean(c?.documentTitle || c?.content))
+          .filter((c) => Boolean(c?.documentTitle || c?.excerpt))
           .slice(0, 4)
           .map((c) => ({
             documentTitle: c.documentTitle ?? 'Knowledge Base',
-            excerpt: (c.content ?? '').slice(0, 180),
+            excerpt: (c.excerpt ?? '').slice(0, 180),
             score: typeof c.score === 'number' ? c.score : null,
           }));
 
@@ -1635,8 +1625,9 @@ aiRouter.post(
       if (!approval) throw new NotFoundError('Pending ApprovalRequest');
 
       const updated = await prisma.$transaction(async (tx) => {
-        const reqUpdated = await tx.approvalRequest.update({
-          where: { id: approval.id },
+        // Someone else may be approving it at this moment
+        const { count } = await tx.approvalRequest.updateMany({
+          where: { id: approval.id, status: 'PENDING' },
           data: {
             status: 'REJECTED',
             rejectionReason: reason,
@@ -1644,6 +1635,8 @@ aiRouter.post(
             reviewedAt: new Date(),
           },
         });
+        if (!count) throw new ConflictError('This reply was already reviewed.');
+        const reqUpdated = await tx.approvalRequest.findUniqueOrThrow({ where: { id: approval.id } });
         await tx.approvalDecision.create({
           data: {
             organizationId: approval.organizationId,
@@ -1808,7 +1801,7 @@ aiRouter.post(
       const body = z
         .object({
           agentId: z.string().uuid().optional(),
-          input: z.record(z.unknown()).default({}),
+          input: z.record(z.string(), z.unknown()).default({}),
         })
         .parse(req.body ?? {});
 
@@ -1858,24 +1851,7 @@ aiRouter.post(
         output = { noteId: note.id };
       } else if (tool.key === 'search_knowledge') {
         const query = String(body.input.query ?? '');
-        const chunks = await prisma.knowledgeChunk.findMany({
-          where: {
-            organizationId: req.tenant!.organizationId,
-            document: { workspaceId, status: 'READY' },
-          },
-          include: { document: { select: { id: true, title: true } } },
-          take: 100,
-        });
-        const citations = rankKnowledgeChunks(
-          query,
-          chunks.map((c) => ({
-            documentId: c.document.id,
-            documentTitle: c.document.title,
-            chunkIndex: c.chunkIndex,
-            content: c.content,
-            embedding: Array.isArray(c.embeddingJson) ? (c.embeddingJson as number[]) : null,
-          }))
-        );
+        const citations = await searchKnowledge({ organizationId: req.tenant!.organizationId, workspaceId }, query);
         output = { citations };
       } else {
         throw new AppError(

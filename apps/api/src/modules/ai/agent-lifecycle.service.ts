@@ -1,6 +1,7 @@
 import { prisma, type Prisma } from '@neqtra/database';
+import { searchKnowledge } from '../../lib/knowledge.js';
 import { AppError } from '@neqtra/shared';
-import { detectEscalationKeyword, rankKnowledgeChunks } from '@neqtra/ai-engine';
+import { detectEscalationKeyword } from '@neqtra/ai-engine';
 import {
   executeMeteredAICall,
   getAIEngine,
@@ -14,6 +15,7 @@ import {
   selectExecutionAgent,
   statusAfterCustomerReply,
 } from './reply-policy.js';
+import { leadHappened, messageArrived } from '../workflows/events.js';
 import { recordActivityEvent } from '../../lib/activity.js';
 import { realtimeBus } from '../../lib/realtime.js';
 import { isBusinessHourInTimeZone, normalizeIanaTimeZone } from '../../lib/timezone.js';
@@ -144,6 +146,7 @@ export async function processIncomingMessageLifecycle(input: ProcessIncomingInpu
         score: 20,
       },
     });
+    void leadHappened(lead.id, 'lead.created');
   }
 
   // 2. Conversation thread matching & inbound message persistence
@@ -199,6 +202,7 @@ export async function processIncomingMessageLifecycle(input: ProcessIncomingInpu
       sentAt: now,
     },
   });
+  void messageArrived(inboundMessage.id);
 
   if (isHumanTakeover(conversation)) {
     // A person owns this conversation: record the inbound message, but run no AI and spend no credits.
@@ -248,25 +252,7 @@ export async function processIncomingMessageLifecycle(input: ProcessIncomingInpu
   ]);
 
   // 4. Budget, Atomic Credit Reservation & AI Classification/Scoring/Drafting
-  const chunks = await prisma.knowledgeChunk.findMany({
-    where: {
-      organizationId: input.organizationId,
-      document: { workspaceId: input.workspaceId, status: 'READY' },
-    },
-    include: { document: { select: { id: true, title: true } } },
-    take: 120,
-  });
-  const citations = rankKnowledgeChunks(
-    input.bodyText,
-    chunks.map((c) => ({
-      documentId: c.document.id,
-      documentTitle: c.document.title,
-      chunkIndex: c.chunkIndex,
-      content: c.content,
-      embedding: Array.isArray(c.embeddingJson) ? (c.embeddingJson as number[]) : null,
-    })),
-    4
-  );
+  const citations = await searchKnowledge(input, input.bodyText, 4);
 
   const engine = getAIEngine();
   let clsResult: {

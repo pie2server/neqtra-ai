@@ -2,13 +2,15 @@ import { useSearchParams } from 'react-router-dom';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Building2, Layers, Users } from 'lucide-react';
-import type { AuthUserDTO } from '@neqtra/types';
+import { hasPermission, type AuthUserDTO } from '@neqtra/types';
 import { api, ApiClientError } from '../../lib/api';
 import { useAuthStore } from '../../store/auth';
 import { useToastStore } from '../../store/toast';
 import { AiProvidersCard, AiUsageCard } from '../../components/settings/AiCards';
 import { ReplyRulesCard } from '../../components/settings/ReplyRulesCard';
 import { ChangePasswordCard } from '../../components/settings/ChangePasswordCard';
+import { FormAlert, SessionsCard, TwoFactorCard } from '../../components/settings/SecurityCards';
+import { ActivityCard, OwnerCard, RequireTwoFactorCard } from '../../components/settings/OrganizationCards';
 import { ProfileCard } from '../../components/ProfileCard';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -30,8 +32,71 @@ interface MemberRow {
   user: { id: string; email: string; fullName: string; lastLoginAt: string | null };
 }
 
+function WorkspaceItem({ ws, mayEdit, onSaved }: { ws: WorkspaceRow; mayEdit: boolean; onSaved: () => Promise<void> }) {
+  const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(ws.name);
+  const [timezone, setTimezone] = useState(ws.timezone);
+  const mutation = useMutation({
+    meta: { quiet: true },
+    mutationFn: () => api.patch(`/workspaces/${ws.id}`, { name, timezone }),
+    onSuccess: async () => {
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['workspaces'] }), onSaved()]);
+      setEditing(false);
+    },
+  });
+
+  if (editing) {
+    return (
+      <form
+        className="p-3.5 space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          mutation.mutate();
+        }}
+      >
+        <FormAlert error={mutation.error} />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Input label="Workspace name" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+          <Input label="Timezone" hint="For example Asia/Kolkata" value={timezone} onChange={(e) => setTimezone(e.target.value)} />
+        </div>
+        <div className="flex gap-2">
+          <Button size="sm" type="submit" loading={mutation.isPending} disabled={name.trim().length < 2 || !timezone.trim()}>
+            Save
+          </Button>
+          <Button size="sm" type="button" variant="ghost" onClick={() => setEditing(false)}>
+            Cancel
+          </Button>
+        </div>
+      </form>
+    );
+  }
+  return (
+    <div className="p-3.5 flex items-center justify-between gap-4">
+      <div>
+        <p className="text-sm font-medium text-[#111827]">{ws.name}</p>
+        <p className="text-xs text-[#6B7280] font-mono">
+          {ws.slug} · {ws.timezone}
+        </p>
+      </div>
+      <div className="flex items-center gap-2 text-xs text-[#6B7280]">
+        <span>{ws._count.leads} leads</span>
+        <span>·</span>
+        <span>{ws._count.agents} agents</span>
+        {mayEdit && (
+          <Button size="sm" variant="ghost" aria-label={`Edit ${ws.name}`} onClick={() => setEditing(true)}>
+            Edit
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 const TABS = [
   { id: 'general', label: 'General' },
+  { id: 'security', label: 'Security' },
+  { id: 'activity', label: 'Activity' },
   { id: 'replies', label: 'Reply rules' },
   { id: 'usage', label: 'AI usage' },
   { id: 'ai', label: 'Connected AI' },
@@ -39,12 +104,15 @@ const TABS = [
 
 export function SettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab = TABS.find((t) => t.id === searchParams.get('tab'))?.id ?? 'general';
   const queryClient = useQueryClient();
   const { user, activeOrgId, setUser } = useAuthStore();
   const pushToast = useToastStore((s) => s.push);
 
   const activeOrg = user?.organizations.find((o) => o.id === activeOrgId);
+  const { impersonation } = useAuthStore();
+  const mayManage = Boolean(activeOrg && !impersonation && hasPermission(activeOrg.role, 'org:write'));
+  const tabs = TABS.filter((t) => (t.id === 'security' ? !impersonation : t.id !== 'activity' || mayManage));
+  const tab = tabs.find((t) => t.id === searchParams.get('tab'))?.id ?? 'general';
   const [orgName, setOrgName] = useState(activeOrg?.name ?? '');
   const [newWsName, setNewWsName] = useState('');
   const [newWsTz, setNewWsTz] = useState('UTC');
@@ -112,18 +180,26 @@ export function SettingsPage() {
       </div>
 
       <Tabs
-        items={[...TABS]}
+        items={tabs}
         value={tab}
         onChange={(id) => setSearchParams(id === 'general' ? {} : { tab: id }, { replace: true })}
       />
 
+      {tab === 'security' && (
+        <>
+          <TwoFactorCard />
+          <ChangePasswordCard />
+          <SessionsCard />
+          {activeOrg && mayManage && <RequireTwoFactorCard org={activeOrg} />}
+        </>
+      )}
+      {tab === 'activity' && activeOrg && <ActivityCard key={activeOrg.id} orgId={activeOrg.id} />}
       {tab === 'replies' && <ReplyRulesCard />}
       {tab === 'usage' && <AiUsageCard />}
       {tab === 'ai' && <AiProvidersCard />}
       {tab === 'general' && (
         <>
           <ProfileCard />
-          <ChangePasswordCard />
 
           {/* Organization Settings */}
           <Card className="p-6 space-y-4">
@@ -186,19 +262,7 @@ export function SettingsPage() {
             ) : (
               <div className="divide-y divide-[#E5E7EB] border border-[#E5E7EB] rounded-lg">
                 {workspacesQuery.data?.map((ws) => (
-                  <div key={ws.id} className="p-3.5 flex items-center justify-between gap-4">
-                    <div>
-                      <p className="text-sm font-medium text-[#111827]">{ws.name}</p>
-                      <p className="text-xs text-[#6B7280] font-mono">
-                        {ws.slug} · {ws.timezone}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 text-xs text-[#6B7280]">
-                      <span>{ws._count.leads} leads</span>
-                      <span>·</span>
-                      <span>{ws._count.agents} agents</span>
-                    </div>
-                  </div>
+                  <WorkspaceItem key={ws.id} ws={ws} mayEdit={mayManage} onSaved={refreshProfile} />
                 ))}
               </div>
             )}
@@ -226,6 +290,8 @@ export function SettingsPage() {
               </div>
             )}
           </Card>
+
+          {activeOrg?.role === 'ORG_OWNER' && !impersonation && <OwnerCard org={activeOrg} />}
         </>
       )}
     </div>

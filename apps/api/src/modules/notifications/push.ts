@@ -7,6 +7,7 @@ import { logger } from '../../lib/logger.js';
 /** What a person can choose to be notified about, per device. */
 export const PUSH_TYPES = [
   'EMAIL',
+  'CALL',
   'APPROVAL',
   'MEETING',
   'TEAM',

@@ -1,3 +1,4 @@
+import { createContact } from '../../lib/contacts.js';
 import { prisma, type Prisma } from '@neqtra/database';
 import { decryptSecret, NotFoundError } from '@neqtra/shared';
 import { signWebhookPayload } from '@neqtra/integrations';
@@ -23,7 +24,7 @@ export type DialerWebhookEventType = (typeof DIALER_WEBHOOK_EVENTS)[number];
 
 export interface DialerWebhookEnvelope {
   id: string;
-  event: DialerWebhookEventType;
+  event: string;
   organizationId: string;
   workspaceId: string;
   timestamp: string;
@@ -35,7 +36,7 @@ export interface DialerWebhookEnvelope {
  * Never includes raw API keys, SIP passwords, or permanent public recording URLs.
  */
 export function buildDialerWebhookEnvelope(params: {
-  event: DialerWebhookEventType;
+  event: string;
   idempotencyKey: string;
   organizationId: string;
   workspaceId: string;
@@ -280,18 +281,16 @@ export async function syncCallToUnifiedInbox(params: {
   }
 
   if (!contact && dialerLead?.email) {
-    contact = await prisma.contact.create({
-      data: {
-        organizationId: params.organizationId,
-        workspaceId: params.workspaceId,
-        firstName: dialerLead.firstName || 'Dialer Lead',
-        lastName: dialerLead.lastName || null,
-        email: dialerLead.email.toLowerCase(),
-        phone: dialerLead.phoneE164,
-        company: dialerLead.company,
-        country: dialerLead.country,
-        source: 'smart_dialer',
-      },
+    contact = await createContact({
+      organizationId: params.organizationId,
+      workspaceId: params.workspaceId,
+      firstName: dialerLead.firstName || 'Dialer Lead',
+      lastName: dialerLead.lastName || null,
+      email: dialerLead.email.toLowerCase(),
+      phone: dialerLead.phoneE164,
+      company: dialerLead.company,
+      country: dialerLead.country,
+      source: 'smart_dialer',
     });
   }
 
@@ -436,19 +435,23 @@ export async function syncCallToUnifiedInbox(params: {
 }
 
 /**
- * Dispatches a signed, idempotent Smart Dialer webhook event to every enabled `WebhookEndpoint`
+ * Dispatches a signed, idempotent webhook event to every enabled `WebhookEndpoint`
  * subscribed to the event (or `*`). Compatible with n8n webhook nodes using `X-Neqtra-Signature`.
  * Includes bounded retry (up to 3 attempts) and persists `WebhookDelivery`.
  */
 export async function dispatchDialerWebhookEvent(params: {
   organizationId: string;
   workspaceId: string;
-  event: DialerWebhookEventType;
+  event: string;
   entityId: string;
   data: Record<string, unknown>;
   maxAttempts?: number;
+  /** Other names under which endpoints may have subscribed to this event. */
+  alsoNamed?: readonly string[];
+  /** For a workflow step that calls the webhooks itself, whatever they subscribed to. */
+  toAll?: boolean;
 }): Promise<{
-  event: DialerWebhookEventType;
+  event: string;
   matchedEndpoints: number;
   deliveries: Array<{
     endpointId: string;
@@ -464,10 +467,9 @@ export async function dispatchDialerWebhookEvent(params: {
       organizationId: params.organizationId,
       workspaceId: params.workspaceId,
       isEnabled: true,
-      OR: [
-        { subscribedEvents: { has: params.event } },
-        { subscribedEvents: { has: '*' } },
-      ],
+      ...(params.toAll
+        ? {}
+        : { subscribedEvents: { hasSome: [params.event, '*', ...(params.alsoNamed ?? [])] } }),
     },
   });
 

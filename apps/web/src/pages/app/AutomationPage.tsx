@@ -103,9 +103,12 @@ interface SequenceDTO {
 
 const NODE_LIBRARY = [
   { group: 'Triggers', type: 'trigger', label: 'New Lead Trigger', config: { event: 'lead.created' } },
-  { group: 'Triggers', type: 'trigger', label: 'Outbound Reply Trigger', config: { event: 'conversation.message' } },
+  { group: 'Triggers', type: 'trigger', label: 'Customer Message Trigger', config: { event: 'conversation.message' } },
   { group: 'Triggers', type: 'trigger', label: 'Meeting Booked Trigger', config: { event: 'meeting.booked' } },
   { group: 'Triggers', type: 'trigger', label: 'Meeting No-Show Trigger', config: { event: 'meeting.no_show' } },
+  { group: 'Triggers', type: 'trigger', label: 'Positive Reply Trigger', config: { event: 'reply.positive' } },
+  { group: 'Triggers', type: 'trigger', label: 'Stage Changed Trigger', config: { event: 'lead.stage_changed' } },
+  { group: 'Triggers', type: 'trigger', label: 'Daily Trigger', config: { event: 'schedule.daily' } },
   { group: 'AI Nodes', type: 'ai_classify', label: 'AI Classify Message', config: {} },
   { group: 'AI Nodes', type: 'ai_classify', label: 'Sentiment & Intent Gate', config: { intent: 'INTERESTED' } },
   { group: 'Logic', type: 'condition', label: 'If / Else Condition', config: { logic: 'AND', rules: [{ field: 'trigger.score', operator: 'gte', value: 75 }] } },
@@ -298,11 +301,15 @@ export function AutomationPage() {
     },
   });
 
+  const triggerEvent = String(
+    builderNodes.find((n) => n.nodeType === 'trigger')?.config?.event ?? 'lead.created'
+  );
+
   const saveWorkflowMutation = useMutation({
     mutationFn: async () => {
       const payload = {
         name: builderName,
-        triggerType: String(builderNodes[0]?.config?.event ?? 'lead.created'),
+        triggerType: triggerEvent,
         definition: { nodes: builderNodes, edges: builderEdges },
       };
       if (editingWorkflow) {
@@ -328,7 +335,7 @@ export function AutomationPage() {
     mutationFn: async (id: string) => {
       await api.patch(`/workflows/${id}`, {
         name: builderName,
-        triggerType: String(builderNodes[0]?.config?.event ?? 'lead.created'),
+        triggerType: triggerEvent,
         definition: { nodes: builderNodes, edges: builderEdges },
       });
       return api.post<{ workflow: WorkflowDTO }>(`/workflows/${id}/publish`);
@@ -472,6 +479,15 @@ export function AutomationPage() {
   };
 
   const addNodeToCanvas = (item: (typeof NODE_LIBRARY)[number]) => {
+    // A workflow starts in one way, so another trigger replaces the one it has
+    const trigger = item.type === 'trigger' && builderNodes.find((n) => n.nodeType === 'trigger');
+    if (trigger) {
+      setBuilderNodes((ns) =>
+        ns.map((n) => (n === trigger ? { ...n, label: item.label, config: { ...item.config } } : n))
+      );
+      setSelectedNodeKey(trigger.nodeKey);
+      return;
+    }
     const key = `${item.type}_${builderNodes.length + 1}`;
     const last = builderNodes[builderNodes.length - 1];
     let posX = 24;

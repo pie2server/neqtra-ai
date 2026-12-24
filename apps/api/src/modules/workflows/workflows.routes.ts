@@ -10,7 +10,8 @@ import {
   type AuthenticatedRequest,
 } from '../../middleware/auth.js';
 import { WORKFLOW_TEMPLATES } from './templates.js';
-import { executeWorkflowRun } from './engine.js';
+import { assertWorkflowRunsLeft } from '../../lib/plan-limits.js';
+import { cancelWorkflowRun, executeWorkflowRun } from './engine.js';
 import { enforcePlanQuota } from '../../lib/plan-limits.js';
 import { redactSensitivePayload } from './condition-evaluator.js';
 import { resolveNotifications } from '../notifications/notify.js';
@@ -40,7 +41,7 @@ const definitionSchema = z.object({
       label: z.string().min(1),
       positionX: z.number().default(0),
       positionY: z.number().default(0),
-      config: z.record(z.unknown()).default({}),
+      config: z.record(z.string(), z.unknown()).default({}),
     })
   ),
   edges: z
@@ -226,10 +227,8 @@ workflowsRouter.post(
       });
       if (!exec) throw new NotFoundError('WorkflowExecution');
 
-      const updated = await prisma.workflowExecution.update({
-        where: { id: exec.id },
-        data: { status: 'CANCELLED', cancelledAt: new Date() },
-      });
+      if (!(await cancelWorkflowRun(exec.id))) throw new ConflictError('This run has already ended.');
+      const updated = await prisma.workflowExecution.findUniqueOrThrow({ where: { id: exec.id } });
       res.json({ success: true, data: updated });
     } catch (err) {
       next(err);
@@ -251,20 +250,26 @@ workflowsRouter.post(
       });
       if (!exec) throw new NotFoundError('WorkflowExecution');
 
-      await prisma.workflowExecution.update({
-        where: { id: exec.id },
-        data: { status: 'PENDING', error: null },
+      const claimed = await prisma.workflowExecution.updateMany({
+        where: { id: exec.id, status: 'FAILED' },
+        data: { status: 'PENDING', error: null, startedAt: new Date() },
       });
+      if (!claimed.count) throw new ConflictError('Only a failed run can be retried.');
 
       const queued = await enqueueWorkflowExecutionJob({
         executionId: exec.id,
         organizationId: exec.organizationId ?? req.tenant!.organizationId,
+        startNodeKey: exec.currentNodeKey ?? undefined,
         actorId: req.auth!.userId,
         idempotencySuffix: `retry_${Date.now()}`,
       });
       if (!queued.queued) {
         setImmediate(() => {
-          executeWorkflowRun({ executionId: exec.id, actorId: req.auth!.userId }).catch(() => {});
+          executeWorkflowRun({
+            executionId: exec.id,
+            startNodeKey: exec.currentNodeKey ?? undefined,
+            actorId: req.auth!.userId,
+          }).catch(() => {});
         });
       }
 
@@ -320,8 +325,8 @@ workflowsRouter.post(
       });
       if (!approval) throw new NotFoundError('Pending WorkflowApproval');
 
-      const updated = await prisma.workflowApproval.update({
-        where: { id: approval.id },
+      const decided = await prisma.workflowApproval.updateMany({
+        where: { id: approval.id, status: 'PENDING' },
         data: {
           status: 'APPROVED',
           approverId: req.auth!.userId,
@@ -329,11 +334,13 @@ workflowsRouter.post(
           decidedAt: new Date(),
         },
       });
+      if (!decided.count) throw new ConflictError('This approval was already decided.');
+      const updated = await prisma.workflowApproval.findUniqueOrThrow({ where: { id: approval.id } });
       await resolveNotifications(`workflow-approval_${approval.id}`);
 
       await prisma.workflowNodeExecution.updateMany({
         where: { executionId: approval.executionId, nodeKey: approval.nodeKey },
-        data: { status: 'COMPLETED', completedAt: new Date() },
+        data: { status: 'COMPLETED', completedAt: new Date(), outputData: { branch: 'approved' } },
       });
 
       // Resume workflow along approved branch asynchronously
@@ -369,8 +376,8 @@ workflowsRouter.post(
       });
       if (!approval) throw new NotFoundError('Pending WorkflowApproval');
 
-      const updated = await prisma.workflowApproval.update({
-        where: { id: approval.id },
+      const decided = await prisma.workflowApproval.updateMany({
+        where: { id: approval.id, status: 'PENDING' },
         data: {
           status: 'REJECTED',
           approverId: req.auth!.userId,
@@ -378,11 +385,13 @@ workflowsRouter.post(
           decidedAt: new Date(),
         },
       });
+      if (!decided.count) throw new ConflictError('This approval was already decided.');
+      const updated = await prisma.workflowApproval.findUniqueOrThrow({ where: { id: approval.id } });
       await resolveNotifications(`workflow-approval_${approval.id}`);
 
       await prisma.workflowNodeExecution.updateMany({
         where: { executionId: approval.executionId, nodeKey: approval.nodeKey },
-        data: { status: 'COMPLETED', completedAt: new Date() },
+        data: { status: 'COMPLETED', completedAt: new Date(), outputData: { branch: 'rejected' } },
       });
 
       await executeWorkflowRun({
@@ -565,6 +574,10 @@ workflowsRouter.post(
         },
       });
       if (!contact) throw new NotFoundError('Contact');
+
+      if (leadId && !(await prisma.lead.count({ where: { id: leadId, contactId: contact.id, deletedAt: null } }))) {
+        throw new NotFoundError('Lead');
+      }
 
       // STRICT COMPLIANCE: Never enroll an unsubscribed / opted-out contact
       if (contact.optedOut) {
@@ -1039,30 +1052,31 @@ workflowsRouter.post(
 
       const input = z
         .object({
-          triggerData: z.record(z.unknown()).default({}),
+          triggerData: z.record(z.string(), z.unknown()).default({}),
           idempotencyKey: z.string().max(128).optional(),
           syncWait: z.boolean().default(false),
           useDraft: z.boolean().default(false),
         })
         .parse(req.body ?? {});
 
-      if (input.idempotencyKey) {
-        const dup = await prisma.workflowExecution.findUnique({
-          where: { idempotencyKey: input.idempotencyKey },
-        });
+      // Keys are unique in the whole table, so each one is stored under its own workflow
+      const idempotencyKey = input.idempotencyKey && `${workflow.id}:${input.idempotencyKey}`;
+      if (idempotencyKey) {
+        const dup = await prisma.workflowExecution.findUnique({ where: { idempotencyKey } });
         if (dup) {
           res.status(200).json({ success: true, data: dup });
           return;
         }
       }
 
+      await assertWorkflowRunsLeft(workflow.organizationId);
       const execution = await prisma.workflowExecution.create({
         data: {
           organizationId: workflow.organizationId,
           workspaceId: workflow.workspaceId,
           workflowId: workflow.id,
           versionId: input.useDraft ? null : workflow.activeVersionId,
-          idempotencyKey: input.idempotencyKey ?? crypto.randomUUID(),
+          idempotencyKey: idempotencyKey ?? crypto.randomUUID(),
           triggerEvent: workflow.triggerType,
           status: 'PENDING',
           triggerData: redactSensitivePayload(input.triggerData) as Prisma.InputJsonValue,

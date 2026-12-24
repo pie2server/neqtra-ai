@@ -97,7 +97,7 @@ export function TrialStatusModal() {
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#0A0F14] text-white text-xs font-semibold border border-emerald-500/40 shadow-xl hover:bg-slate-900 transition-all"
         >
           <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
-          <span>{data.trialExpired ? '14-day trial ended' : '0 AI credits left'}</span>
+          <span>{data.trialExpired ? (data.alertTitle ?? 'Your free trial has ended') : '0 AI credits left'}</span>
           <span className="text-emerald-400">Upgrade plan →</span>
         </button>
       </div>

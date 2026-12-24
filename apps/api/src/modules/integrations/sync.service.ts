@@ -1,8 +1,10 @@
+import { createContact } from '../../lib/contacts.js';
 import { prisma, type Prisma } from '@neqtra/database';
 import { decryptSecret } from '@neqtra/shared';
 import { getProviderAdapter } from '@neqtra/integrations';
 import { env } from '../../config/env.js';
 import { resolveFreshOAuthAccessToken } from '../../lib/oauth-refresh.js';
+import { messageArrived } from '../workflows/events.js';
 import { realtimeBus } from '../../lib/realtime.js';
 import { autoReplyToAll } from '../inbox/auto-reply.js';
 import { syncMailbox } from '../inbox/sync.js';
@@ -120,14 +122,12 @@ async function importFromProvider(integration: IntegrationWithSecrets) {
       where: { workspaceId: integration.workspaceId, email: msg.fromEmail, deletedAt: null },
     });
     if (!contact) {
-      contact = await prisma.contact.create({
-        data: {
-          organizationId: integration.organizationId,
-          workspaceId: integration.workspaceId,
-          firstName: msg.fromName || msg.fromEmail.split('@')[0],
-          email: msg.fromEmail,
-          source: integration.provider.toLowerCase(),
-        },
+      contact = await createContact({
+        organizationId: integration.organizationId,
+        workspaceId: integration.workspaceId,
+        firstName: msg.fromName || msg.fromEmail.split('@')[0],
+        email: msg.fromEmail,
+        source: integration.provider.toLowerCase(),
       });
     }
 
@@ -199,6 +199,7 @@ async function importFromProvider(integration: IntegrationWithSecrets) {
       { conversationId: conv.id, messageId: savedMsg.id, source: 'provider_sync' },
       integration.workspaceId
     );
+    void messageArrived(savedMsg.id, integration.createdAt);
     syncedCount++;
   }
 

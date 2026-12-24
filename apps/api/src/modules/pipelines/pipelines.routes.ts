@@ -9,6 +9,7 @@ import {
   type AuthenticatedRequest,
 } from '../../middleware/auth.js';
 import { recordActivityEvent } from '../../lib/activity.js';
+import { leadHappened } from '../workflows/events.js';
 import { realtimeBus } from '../../lib/realtime.js';
 import { computeDealHealth } from './deal-progression.js';
 
@@ -27,6 +28,9 @@ async function resolveWorkspaceId(req: AuthenticatedRequest): Promise<string> {
   return firstWs.id;
 }
 
+const CARDS_PER_STAGE = 100;
+
+// shortcut: totals and deal health still read every open lead, move them into SQL when a workspace passes ~50,000 leads.
 pipelinesRouter.get(
   '/',
   requirePermission('leads:read'),
@@ -34,6 +38,8 @@ pipelinesRouter.get(
     try {
       const workspaceId = await resolveWorkspaceId(req);
       const ownerId = typeof req.query.ownerId === 'string' ? req.query.ownerId.trim() : '';
+      const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+      const attentionOnly = req.query.attention === 'true';
 
       const pipelines = await prisma.pipeline.findMany({
         where: { organizationId: req.tenant!.organizationId, workspaceId },
@@ -107,9 +113,20 @@ pipelinesRouter.get(
               dealHealth,
             };
           });
+          const matching = leads.filter(
+            (l) =>
+              (!attentionOnly || ['AT_RISK', 'STALE'].includes(l.dealHealth.status)) &&
+              (!search ||
+                [l.contact.firstName, l.contact.lastName, l.contact.company, l.contact.email, l.owner?.fullName]
+                  .join(' ')
+                  .toLowerCase()
+                  .includes(search))
+          );
           return {
             ...s,
-            leads,
+            // Totals cover every lead; the board only draws the most recent cards
+            leads: matching.slice(0, CARDS_PER_STAGE),
+            matchingCount: matching.length,
             leadCount: leads.length,
             totalValueCents: leads.reduce((ls, l) => ls + l.dealValueCents, 0),
             expectedRevenueCents: leads.reduce(
@@ -257,14 +274,13 @@ pipelinesRouter.post(
             id: input.targetStageId,
             pipeline: { organizationId: req.tenant!.organizationId },
           },
+          include: { pipeline: { select: { workspaceId: true } } },
         }),
       ]);
 
       if (!lead) throw new NotFoundError('Lead');
-      if (!targetStage) throw new NotFoundError('PipelineStage');
-
-      if (targetStage.isLost && !input.lostReason?.trim() && !lead.lostReason) {
-        // Optional lost reason allowed, but if provided we persist it cleanly
+      if (!targetStage || targetStage.pipeline.workspaceId !== lead.workspaceId) {
+        throw new NotFoundError('PipelineStage');
       }
 
       if (lead.stageId === targetStage.id) {
@@ -326,6 +342,7 @@ pipelinesRouter.post(
         },
         lead.workspaceId
       );
+      void leadHappened(lead.id, 'lead.stage_changed');
 
       res.json({ success: true, data: updated });
     } catch (err) {

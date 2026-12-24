@@ -1,5 +1,6 @@
 import { prisma } from '@neqtra/database';
 import { recordActivityEvent } from '../../lib/activity.js';
+import { leadHappened } from '../workflows/events.js';
 import { realtimeBus } from '../../lib/realtime.js';
 
 export type DealHealthStatus = 'HEALTHY' | 'STALE' | 'AT_RISK' | 'CLOSED';
@@ -161,6 +162,8 @@ export async function autoAdvanceLeadStageForIntent(input: {
     { leadId: lead.id, stageId: target.id, autoAdvanced: true },
     input.workspaceId
   );
+
+  void leadHappened(lead.id, 'lead.stage_changed');
 
   return { moved: true, fromStage: lead.stage?.name, toStage: target.name };
 }

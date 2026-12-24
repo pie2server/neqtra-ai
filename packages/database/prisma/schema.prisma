@@ -287,6 +287,13 @@ model User {
   adminPermissions  String[]  @default([])
   sessionsRevokedAt DateTime?
   emailVerified    Boolean   @default(false)
+  /// Encrypted. Set but not enabled while the person is still setting it up
+  twoFactorSecret        String?
+  twoFactorEnabledAt     DateTime?
+  /// Time step of the last accepted code, so a code works once
+  twoFactorLastStep      Int?
+  /// SHA-256 of each unused recovery code
+  twoFactorRecoveryCodes String[]  @default([])
   lastLoginAt      DateTime?
   deletedAt        DateTime?
   createdAt        DateTime  @default(now())
@@ -368,6 +375,8 @@ model Organization {
   website          String?
   logoUrl          String?
   whiteLabelConfig Json?
+  /// Members without two-step sign-in can't open this organization
+  requireTwoFactor Boolean   @default(false)
   deletedAt        DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
@@ -391,6 +400,7 @@ model Organization {
   experienceVersions     ExperienceConfigVersion[]
   experiencePointers     ExperienceActivePointer[]
   platformAnnouncements  PlatformAnnouncement[]
+  receptionists          Receptionist[]
   voiceSettings          VoiceOrgSettings?
   voicePhoneNumbers      VoicePhoneNumber[]
   voiceCalls             VoiceCall[]
@@ -533,6 +543,10 @@ model Subscription {
   externalCustomerId String?
   status             SubscriptionStatus @default(TRIALING)
   creditsRemaining   Int                @default(1000)
+  /// MONTH or YEAR
+  billingInterval    String             @default("MONTH")
+  /// Yearly plans are paid once but get their AI credits every month
+  creditsRenewAt     DateTime?
   currentPeriodStart DateTime           @default(now())
   currentPeriodEnd   DateTime
   gracePeriodEndsAt  DateTime?
@@ -2963,6 +2977,7 @@ model PhoneNumber {
   provider    TelephonyProvider?      @relation(fields: [telephonyProviderId], references: [id], onDelete: SetNull)
   sipTrunk    SipTrunk?               @relation(fields: [sipTrunkId], references: [id], onDelete: SetNull)
   assignments PhoneNumberAssignment[]
+  receptionists Receptionist[]
 
   @@unique([organizationId, e164Number])
   @@index([organizationId, workspaceId, status])
@@ -3231,6 +3246,42 @@ model CallSummary {
   createdAt          DateTime @default(now())
 
   callSession CallSession @relation(fields: [callSessionId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, workspaceId])
+}
+
+/// The AI that answers a customer's incoming calls.
+model Receptionist {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  workspaceId    String   @db.Uuid
+  phoneNumberId  String?  @db.Uuid
+  name           String
+  businessName   String
+  greeting       String
+  businessInfo   String
+  instructions   String   @default("")
+  language       String   @default("English")
+  useKnowledge   Boolean  @default(false)
+  enabled        Boolean  @default(false)
+
+  // What the voice server has
+  dograhWorkflowId     Int?
+  dograhCredentialUuid String?
+  dograhToolUuid       String?
+  /// The saved text is what callers hear
+  published            Boolean @default(false)
+  /// The number that this receptionist answers right now. Unique: a number has one receptionist.
+  lineNumber           String? @unique
+  lineConfigId         Int?
+  lineId               Int?
+  lineError            String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  phoneNumber  PhoneNumber? @relation(fields: [phoneNumberId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, workspaceId])
 }

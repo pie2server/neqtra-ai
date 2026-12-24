@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { BarChart3, DollarSign, Bot, Workflow, Users, FileSpreadsheet, Download, Sparkles, Building2, Copy } from 'lucide-react';
-import { api } from '../../lib/api';
+import { api, ApiClientError } from '../../lib/api';
 import { useAuthStore } from '../../store/auth';
 import { useToastStore } from '../../store/toast';
 import { Button } from '../../components/ui/Button';
@@ -18,7 +18,7 @@ type Tab = 'sales' | 'attribution' | 'agency' | 'leads' | 'revenue' | 'ai' | 'au
 
 export function AnalyticsPage() {
   const queryClient = useQueryClient();
-  const { activeOrgId, activeWorkspaceId, accessToken } = useAuthStore();
+  const { activeOrgId, activeWorkspaceId } = useAuthStore();
   const pushToast = useToastStore((s) => s.push);
 
   const [tab, setTab] = useState<Tab>('sales');
@@ -203,21 +203,14 @@ export function AnalyticsPage() {
     },
   });
 
-  const exportReport = async (id: string, name: string) => {
-    const res = await fetch(`/api/v1/reports/${id}/export`, {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        ...(activeOrgId ? { 'X-Organization-Id': activeOrgId } : {}),
-      },
-    });
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${name.toLowerCase().replace(/\s+/g, '-')}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const exportReport = (id: string, name: string) =>
+    api.download(`/reports/${id}/export`, `${name.toLowerCase().replace(/\s+/g, '-')}.csv`).catch((err) =>
+      pushToast({
+        title: 'Export failed',
+        description: err instanceof ApiClientError ? err.message : 'Try again in a moment.',
+        variant: 'error',
+      })
+    );
 
   return (
     <div data-palette={palette} className="cb-scope space-y-5 pb-4">

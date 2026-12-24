@@ -15,6 +15,7 @@ interface AdminPlanDTO {
   description: string | null;
   monthlyPriceCents: number;
   yearlyPriceCents: number;
+  currency: string;
   maxUsers: number;
   maxWorkspaces: number;
   maxAgents: number;
@@ -39,6 +40,7 @@ export function AdminPlansPage() {
     description: '',
     monthlyPriceUsd: '49',
     yearlyPriceUsd: '470',
+    currency: 'USD',
     maxUsers: '10',
     maxWorkspaces: '3',
     maxAgents: '5',
@@ -63,6 +65,7 @@ export function AdminPlansPage() {
       description: '',
       monthlyPriceUsd: '99',
       yearlyPriceUsd: '990',
+      currency: 'USD',
       maxUsers: '10',
       maxWorkspaces: '5',
       maxAgents: '10',
@@ -83,6 +86,7 @@ export function AdminPlansPage() {
       description: p.description ?? '',
       monthlyPriceUsd: String(p.monthlyPriceCents / 100),
       yearlyPriceUsd: String(p.yearlyPriceCents / 100),
+      currency: p.currency,
       maxUsers: String(p.maxUsers),
       maxWorkspaces: String(p.maxWorkspaces),
       maxAgents: String(p.maxAgents),
@@ -113,7 +117,7 @@ export function AdminPlansPage() {
       if (editingPlan) {
         return api.patch(`/admin/plans/${editingPlan.id}`, payload);
       }
-      return api.post('/admin/plans', { code: form.code, ...payload });
+      return api.post('/admin/plans', { code: form.code, currency: form.currency, ...payload });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-plans'] });
@@ -169,11 +173,11 @@ export function AdminPlansPage() {
 
                 <div>
                   <p className="text-2xl font-display font-bold text-[#111827] tabular-nums">
-                    ${(p.monthlyPriceCents / 100).toLocaleString()}
+                    {p.currency} {(p.monthlyPriceCents / 100).toLocaleString()}
                     <span className="text-xs font-normal text-[#6B7280]"> / mo</span>
                   </p>
                   <p className="text-[11px] text-[#6B7280]">
-                    ${(p.yearlyPriceCents / 100).toLocaleString()} / yr ·{' '}
+                    {p.currency} {(p.yearlyPriceCents / 100).toLocaleString()} / yr ·{' '}
                     {p._count?.subscriptions ?? 0} tenant subscriptions
                   </p>
                 </div>
@@ -239,14 +243,27 @@ export function AdminPlansPage() {
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
               />
+              {!editingPlan && (
+                <label className="text-xs font-medium text-[#111827]">
+                  Currency
+                  <select
+                    value={form.currency}
+                    onChange={(e) => setForm({ ...form, currency: e.target.value })}
+                    className="w-full h-9 mt-1 px-3 rounded-lg border border-[#E5E7EB] text-xs bg-white"
+                  >
+                    <option value="USD">USD (Stripe)</option>
+                    <option value="INR">INR (Stripe or Razorpay)</option>
+                  </select>
+                </label>
+              )}
               <Input
-                label="Monthly Price ($)"
+                label={`Monthly Price (${form.currency})`}
                 type="number"
                 value={form.monthlyPriceUsd}
                 onChange={(e) => setForm({ ...form, monthlyPriceUsd: e.target.value })}
               />
               <Input
-                label="Yearly Price ($)"
+                label={`Yearly Price (${form.currency})`}
                 type="number"
                 value={form.yearlyPriceUsd}
                 onChange={(e) => setForm({ ...form, yearlyPriceUsd: e.target.value })}

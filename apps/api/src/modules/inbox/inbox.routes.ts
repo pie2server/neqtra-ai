@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
-import { prisma, type Prisma, type ConversationStatus } from '@neqtra/database';
+import { prisma, ConversationStatus, type Prisma } from '@neqtra/database';
+import { enumFilter } from '../../lib/enum-filter.js';
 import { AppError, ConflictError, NotFoundError, ValidationError } from '@neqtra/shared';
 import { INBOX_FOLDERS, parseInboxQuery, type InboxFolder } from '@neqtra/types';
 import {
@@ -17,6 +18,7 @@ import {
 } from '../../lib/adapters.js';
 import { recordActivityEvent } from '../../lib/activity.js';
 import { sendHumanMessage } from '../messaging/human-send.js';
+import { messageArrived } from '../workflows/events.js';
 import { realtimeBus } from '../../lib/realtime.js';
 import { notifyMembers } from '../notifications/notify.js';
 import { composeReply, expirePendingDrafts, queueForApproval } from '../ai/reply.service.js';
@@ -653,7 +655,7 @@ inboxRouter.get(
       const view = typeof req.query.view === 'string' ? req.query.view : 'all';
       const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
       const channel = typeof req.query.channel === 'string' ? req.query.channel.trim() : '';
-      const status = typeof req.query.status === 'string' ? req.query.status.trim() : '';
+      const status = enumFilter('status', ConversationStatus, req.query.status);
       const assignedToId =
         typeof req.query.assignedToId === 'string' ? req.query.assignedToId.trim() : '';
       const { folder, label, reply, within } = z
@@ -676,7 +678,7 @@ inboxRouter.get(
         organizationId: req.tenant!.organizationId,
         workspaceId,
         ...(channel ? { channel } : {}),
-        ...(status ? { status: status as ConversationStatus } : {}),
+        ...(status ? { status } : {}),
         ...(assignedToId
           ? { assignedToId: assignedToId === 'unassigned' ? null : assignedToId }
           : {}),
@@ -1105,6 +1107,7 @@ inboxRouter.post(
         { conversationId: conversation.id, messageId: message.id, direction: message.direction },
         conversation.workspaceId
       );
+      void messageArrived(message.id);
 
       res.status(201).json({ success: true, data: message });
     } catch (err) {

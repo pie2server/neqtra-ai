@@ -70,6 +70,13 @@ export async function processDueSequenceSteps(input: {
   };
 
   for (const enrollment of dueEnrollments) {
+    // Reserve the step, so that a second run at the same moment doesn't repeat it. A step that
+    // fails, or whose server stops half way, is due again when the reservation ends.
+    const reserved = await prisma.workflowEnrollment.updateMany({
+      where: { id: enrollment.id, status: 'ACTIVE', nextRunAt: enrollment.nextRunAt },
+      data: { nextRunAt: new Date(Date.now() + 60 * 60 * 1000) },
+    });
+    if (!reserved.count) continue;
     summary.processed += 1;
     const contact = await prisma.contact.findFirst({
       where: {

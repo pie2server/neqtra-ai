@@ -33,7 +33,7 @@ interface ContactRow {
 
 export function ContactsPage() {
   const queryClient = useQueryClient();
-  const { activeOrgId, activeWorkspaceId, accessToken } = useAuthStore();
+  const { activeOrgId, activeWorkspaceId } = useAuthStore();
   const pushToast = useToastStore((s) => s.push);
 
   const [search, setSearch] = useState('');
@@ -125,20 +125,15 @@ export function ContactsPage() {
   });
 
   const handleExport = async () => {
-    const res = await fetch('/api/v1/contacts/export', {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        ...(activeOrgId ? { 'X-Organization-Id': activeOrgId } : {}),
-        ...(activeWorkspaceId ? { 'X-Workspace-Id': activeWorkspaceId } : {}),
-      },
-    });
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'neqtra-contacts.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      await api.download('/contacts/export', 'neqtra-contacts.csv');
+    } catch (err) {
+      pushToast({
+        title: 'Export failed',
+        description: err instanceof ApiClientError ? err.message : 'Try again in a moment.',
+        variant: 'error',
+      });
+    }
   };
 
   return (

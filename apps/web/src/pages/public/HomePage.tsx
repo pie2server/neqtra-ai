@@ -287,6 +287,58 @@ export function HomePage() {
       {/* 3. Interactive "How It Works" Live Pipeline Showcase */}
       <InteractivePipelineSection />
 
+      {/* AI Receptionist */}
+      <section className="border-t border-[#E5E7EB] bg-[#F8F9FB]">
+        <div className="max-w-6xl mx-auto px-6 py-20 grid gap-10 lg:grid-cols-2 lg:items-center">
+          <div>
+            <h2 className="text-2xl md:text-3xl font-display font-bold text-[#171717]">
+              Your phone, answered day and night
+            </h2>
+            <p className="text-sm text-[#4B5563] mt-3 leading-relaxed">
+              The AI receptionist picks up when you can’t. It answers from what you wrote about your
+              business, takes a message for everything else, and sends you a summary after each call.
+            </p>
+            <ul className="mt-5 space-y-2.5 text-sm text-[#374151]">
+              {[
+                'Keep your number: forward its calls to the receptionist',
+                'Tells every caller that it is an AI and that the call is recorded',
+                'Alerts your team when someone wants a call back',
+              ].map((point) => (
+                <li key={point} className="flex items-start gap-2.5">
+                  <CheckCircle2 className="h-4 w-4 text-[#2EB34D] shrink-0 mt-0.5" /> {point}
+                </li>
+              ))}
+            </ul>
+            <Link
+              to={signedIn ? '/app/receptionist' : '/register'}
+              className="mt-7 inline-flex h-11 items-center gap-2 rounded-full bg-[#111111] px-6 text-sm font-medium text-white hover:bg-[#2A2A2A] transition-colors"
+            >
+              Set up your receptionist <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+          <Card className="p-6 rounded-2xl">
+            <p className="text-xs text-[#6B7280]">Example call</p>
+            <dl className="mt-4 space-y-3.5 text-sm leading-relaxed">
+              {[
+                ['Maya', 'Thanks for calling Smile Dental. I’m Maya, an AI assistant, and this call is recorded. How can I help you?'],
+                ['Caller', 'How much is a check-up?'],
+                ['Maya', 'A check-up is 500 rupees. We’re open Monday to Saturday, 9 to 6. Shall I ask the clinic to call you back?'],
+                ['Caller', 'Yes please, tomorrow morning.'],
+              ].map(([who, words]) => (
+                <div key={words} className="grid grid-cols-[4rem_1fr] gap-3">
+                  <dt className="font-semibold text-[#171717]">{who}</dt>
+                  <dd className="text-[#4B5563]">{words}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-5 border-t border-[#E5E7EB] pt-4 text-sm text-[#374151]">
+              <span className="font-semibold">You get:</span> Asked the price of a check-up. Wants a call back
+              tomorrow morning.
+            </p>
+          </Card>
+        </div>
+      </section>
+
       {/* 4. Platform Capabilities Grid */}
       <section className="border-t border-[#E5E7EB] bg-white">
         <div className="max-w-6xl mx-auto px-6 py-20">

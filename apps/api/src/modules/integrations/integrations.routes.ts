@@ -738,7 +738,7 @@ integrationsRouter.post(
       const body = z
         .object({
           displayName: z.string().trim().min(2).max(100).optional(),
-          credentials: z.record(z.string().trim().max(5000)).default({}),
+          credentials: z.record(z.string(), z.string().trim().max(5000)).default({}),
         })
         .parse(req.body ?? {});
 
@@ -1069,7 +1069,7 @@ integrationsRouter.post(
       if (!integration) throw new NotFoundError('Integration');
 
       const { credentials } = z
-        .object({ credentials: z.record(z.string()).refine((o) => Object.keys(o).length > 0) })
+        .object({ credentials: z.record(z.string(), z.string()).refine((o) => Object.keys(o).length > 0) })
         .parse(req.body ?? {});
       // Same destination rules as connect; previously rotation stored URLs unchecked (N4).
       await assertCredentialUrlsSafe(integration.provider, credentials);

@@ -65,7 +65,7 @@ function sanitizeVisibleCols(raw: unknown): VisibleColsState {
 
 export function LeadsPage() {
   const queryClient = useQueryClient();
-  const { activeOrgId, activeWorkspaceId, accessToken } = useAuthStore();
+  const { activeOrgId, activeWorkspaceId } = useAuthStore();
   const pushToast = useToastStore((s) => s.push);
 
   const [search, setSearch] = useState('');
@@ -238,20 +238,15 @@ export function LeadsPage() {
   });
 
   const handleExport = async () => {
-    const res = await fetch('/api/v1/leads/export', {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        ...(activeOrgId ? { 'X-Organization-Id': activeOrgId } : {}),
-        ...(activeWorkspaceId ? { 'X-Workspace-Id': activeWorkspaceId } : {}),
-      },
-    });
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'neqtra-leads.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      await api.download('/leads/export', 'neqtra-leads.csv');
+    } catch (err) {
+      pushToast({
+        title: 'Export failed',
+        description: err instanceof ApiClientError ? err.message : 'Try again in a moment.',
+        variant: 'error',
+      });
+    }
   };
 
   const toggleSelect = (id: string) =>

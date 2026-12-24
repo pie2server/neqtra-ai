@@ -95,6 +95,21 @@ interface PlaybackResponse {
   retentionUntil: string | null;
 }
 
+const words = (code: string) => code.charAt(0) + code.slice(1).toLowerCase().replace(/[_.]/g, ' ');
+const STEPS: Record<string, string> = {
+  DOGRAH_RUN_COMPLETED: 'AI call finished',
+  AI_CALL_INITIATION_FAILED: 'The AI call could not be started',
+  CALL_ORIGINATION_FAILED: 'The call could not be started',
+  ADMIN_EMERGENCY_TERMINATE: 'Stopped by the platform team',
+};
+const MODES: Record<string, string> = {
+  MANUAL: 'Call by hand',
+  CLICK_TO_CALL: 'Call by hand',
+  POWER_DIALER: 'Power dialer',
+  AI_VOICE: 'AI call',
+};
+const minutes = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.round(sec) % 60).padStart(2, '0')}`;
+
 interface CallDetailDrawerProps {
   callId: string | null;
   onClose: () => void;
@@ -125,8 +140,8 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
     onSuccess: (data) => {
       setPlayback(data);
       pushToast({
-        title: 'Signed playback URL issued',
-        description: `Valid for ${Math.round(data.expiresInSec / 60)} minutes. Access logged.`,
+        title: 'Recording ready',
+        description: `You can play it for ${Math.round(data.expiresInSec / 60)} minutes.`,
         variant: 'success',
       });
     },
@@ -140,9 +155,9 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
       setPlayback(null);
       qc.invalidateQueries({ queryKey: ['dialer-call-detail', callId] });
       qc.invalidateQueries({ queryKey: ['dialer-calls'] });
-      pushToast({ title: 'Recording deleted', description: 'Soft-deleted and audited.', variant: 'success' });
+      pushToast({ title: 'Recording deleted', variant: 'success' });
     },
-    onError: (err) => handleError(err, 'Delete recording failed'),
+    onError: (err) => handleError(err, 'The recording could not be deleted'),
   });
 
   const transcribeMut = useMutation({
@@ -187,16 +202,16 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
       api.post<{ synced: boolean; reason?: string }>(`/dialer/calls/${callId}/sync-inbox`, {}),
     onSuccess: (res) => {
       if (res.synced) {
-        pushToast({ title: 'Synced to Unified Inbox (PHONE)', variant: 'success' });
+        pushToast({ title: 'Added to your inbox', variant: 'success' });
       } else {
         pushToast({
           title: 'No matching contact found',
-          description: 'Link a CRM contact or email before syncing to Unified Inbox.',
+          description: 'Save the caller as a contact first.',
           variant: 'warning',
         });
       }
     },
-    onError: (err) => handleError(err, 'Inbox sync failed'),
+    onError: (err) => handleError(err, 'The call could not be added to your inbox'),
   });
 
   const syncCrmMut = useMutation({
@@ -209,19 +224,19 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
       if (res.results.length === 0) {
         pushToast({
           title: 'No connected CRM',
-          description: 'Connect HubSpot or GoHighLevel in Integrations to sync calls.',
+          description: 'Connect HubSpot or GoHighLevel in Integrations first.',
           variant: 'warning',
         });
         return;
       }
       const summary = res.results.map((r) => `${r.provider}: ${r.status}${r.reason ? ` (${r.reason})` : ''}`).join(', ');
       pushToast({
-        title: 'CRM sync finished',
+        title: 'Sent to your CRM',
         description: summary,
         variant: res.results.some((r) => r.status === 'failed') ? 'warning' : 'success',
       });
     },
-    onError: (err) => handleError(err, 'CRM sync failed'),
+    onError: (err) => handleError(err, 'The call could not be sent to your CRM'),
   });
 
   const call = detailQuery.data;
@@ -240,8 +255,8 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
       title={call ? `${call.fromNumber} → ${call.toNumber}` : 'Call Details'}
       subtitle={
         call
-          ? `${call.direction} · ${call.mode} · ${new Date(call.startedAt).toLocaleString()}`
-          : 'Loading call session...'
+          ? `${call.direction === 'INBOUND' ? 'Incoming' : 'Outgoing'} · ${MODES[call.mode] ?? words(call.mode)} · ${new Date(call.startedAt).toLocaleString()}`
+          : 'Loading…'
       }
       widthClass="w-full max-w-[540px]"
     >
@@ -252,7 +267,7 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
           <Skeleton className="h-32 w-full" />
         </div>
       ) : !call ? (
-        <p className="text-xs text-[#6B7280]">Call session could not be loaded.</p>
+        <p className="text-xs text-[#6B7280]">This call could not be loaded.</p>
       ) : (
         <div className="space-y-5 text-xs">
           {/* Summary Badges & Metadata */}
@@ -267,24 +282,25 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
                       : 'warning'
                 }
               >
-                {call.status}
+                {words(call.status)}
               </Badge>
               {call.disposition && (
                 <Badge variant={call.disposition === 'DO_NOT_CALL' ? 'danger' : 'brand'}>
-                  {call.disposition.replace(/_/g, ' ')}
+                  {words(call.disposition)}
                 </Badge>
               )}
-              <Badge variant="neutral">{call.providerName}</Badge>
             </div>
             <div className="grid grid-cols-3 gap-2 pt-1">
               <div>
                 <span className="text-[10px] uppercase tracking-wider text-[#6B7280] block">Duration</span>
-                <span className="font-semibold text-[#111827] tabular-nums">{call.durationSec}s</span>
+                <span className="font-semibold text-[#111827] tabular-nums">{minutes(call.durationSec)}</span>
               </div>
-              <div>
-                <span className="text-[10px] uppercase tracking-wider text-[#6B7280] block">Billable</span>
-                <span className="font-semibold text-[#111827] tabular-nums">{call.billableSec}s</span>
-              </div>
+              {call.billableSec > 0 && (
+                <div>
+                  <span className="text-[10px] uppercase tracking-wider text-[#6B7280] block">Charged time</span>
+                  <span className="font-semibold text-[#111827] tabular-nums">{minutes(call.billableSec)}</span>
+                </div>
+              )}
               <div>
                 <span className="text-[10px] uppercase tracking-wider text-[#6B7280] block">Answered</span>
                 <span className="font-medium text-[#111827]">
@@ -304,7 +320,7 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
                 onClick={() => syncInboxMut.mutate()}
               >
                 <Inbox className="h-3 w-3 mr-1" />
-                {syncInboxMut.isPending ? 'Syncing...' : 'Sync to Inbox'}
+                {syncInboxMut.isPending ? 'Adding…' : 'Add to inbox'}
               </Button>
               <Button
                 size="sm"
@@ -314,7 +330,7 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
                 onClick={() => syncCrmMut.mutate()}
               >
                 <RefreshCw className="h-3 w-3 mr-1" />
-                {syncCrmMut.isPending ? 'Syncing...' : 'Sync to CRM'}
+                {syncCrmMut.isPending ? 'Sending…' : 'Send to CRM'}
               </Button>
             </div>
           </div>
@@ -329,22 +345,22 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
               {activeRecording && (
                 <Badge variant={activeRecording.consentVerified ? 'success' : 'warning'}>
                   <ShieldCheck className="h-3 w-3 mr-1" />
-                  {activeRecording.consentVerified ? 'Consent Verified' : 'Unverified'}
+                  {activeRecording.consentVerified ? 'Caller agreed' : 'Consent not confirmed'}
                 </Badge>
               )}
             </div>
 
             {!activeRecording ? (
               <p className="text-[#6B7280]">
-                No recording stored for this call. Recording is disabled by default in workspace settings until consent notices are enabled.
+                {call.mode === 'AI_VOICE' ? 'Recordings of AI calls are kept by the voice service and can’t be played here.' : 'This call has no recording. You can turn on recording in the Smart Dialer settings.'}
               </p>
             ) : (
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[#6B7280]">
                   <span>
-                    {activeRecording.mimeType} · {activeRecording.durationSec}s
+                    {minutes(activeRecording.durationSec)}
                     {activeRecording.retentionUntil &&
-                      ` · Retains until ${new Date(activeRecording.retentionUntil).toLocaleDateString()}`}
+                      ` · Kept until ${new Date(activeRecording.retentionUntil).toLocaleDateString()}`}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <Button
@@ -355,14 +371,14 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
                       disabled={loadPlaybackMut.isPending}
                     >
                       <Play className="h-3 w-3 mr-1" />
-                      {playback ? 'Refresh Link' : 'Load Recording'}
+                      {playback ? 'Load again' : 'Load recording'}
                     </Button>
                     <Button
                       size="sm"
                       variant="ghost"
                       className="h-7 px-2 text-red-600 hover:bg-red-50"
                       onClick={() => {
-                        if (window.confirm('Soft-delete this call recording? This action is audited.')) {
+                        if (window.confirm('Delete this recording?')) {
                           deleteRecMut.mutate(activeRecording.id);
                         }
                       }}
@@ -379,7 +395,7 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
                     <audio controls src={playback.playbackUrl} className="w-full h-9" />
                     <p className="text-[10.5px] text-[#6B7280] flex items-center gap-1">
                       <Clock className="h-3 w-3" />
-                      Private signed URL expires at {new Date(playback.expiresAt).toLocaleTimeString()} (access logged).
+                      Available until {new Date(playback.expiresAt).toLocaleTimeString()}.
                     </p>
                   </div>
                 )}
@@ -395,7 +411,7 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
                 <span>Transcript</span>
                 {call.transcript && (
                   <Badge variant="neutral">
-                    {call.transcript.provider} · {call.transcript.language}
+                    {call.transcript.language}
                   </Badge>
                 )}
               </div>
@@ -408,7 +424,7 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
                     onClick={() => transcribeMut.mutate()}
                     disabled={transcribeMut.isPending}
                   >
-                    {transcribeMut.isPending ? 'Transcribing...' : 'Transcribe'}
+                    {transcribeMut.isPending ? 'Writing…' : 'Write from recording'}
                   </Button>
                 )}
                 <Button
@@ -417,7 +433,7 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
                   className="h-7 px-2 text-[#4B5563]"
                   onClick={() => setShowManualTranscript((v) => !v)}
                 >
-                  {showManualTranscript ? 'Cancel' : call.transcript ? 'Replace' : 'Paste Authorized'}
+                  {showManualTranscript ? 'Cancel' : call.transcript ? 'Replace' : 'Paste text'}
                 </Button>
               </div>
             </div>
@@ -437,7 +453,7 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
                   value={manualText}
                   onChange={(e) => setManualText(e.target.value)}
                   rows={4}
-                  placeholder="Paste an authorized call transcript (use if faster-whisper worker is not yet configured)..."
+                  placeholder="Paste what was said in the call"
                   className="w-full p-2 rounded-lg border border-[#E5E7EB] bg-white text-xs text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#0F9D6B]/30"
                 />
                 <div className="flex justify-end">
@@ -455,7 +471,7 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
 
             {!call.transcript ? (
               <p className="text-[#6B7280]">
-                No transcript available yet. Run transcription with `faster-whisper` (requires `WHISPER_SERVICE_URL` and an active recording) or paste an authorized transcript.
+                There is no written version of this call yet.
               </p>
             ) : call.transcript.segmentsJson && call.transcript.segmentsJson.length > 0 ? (
               <div className="max-h-56 overflow-y-auto space-y-2 pr-1">
@@ -483,7 +499,7 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 font-semibold text-[#111827]">
                 <Sparkles className="h-3.5 w-3.5 text-[#0F9D6B]" />
-                <span>AI Call Summary & Qualification</span>
+                <span>AI summary</span>
               </div>
               <Button
                 size="sm"
@@ -498,31 +514,31 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
 
             {!call.summary ? (
               <p className="text-[#6B7280]">
-                Save or generate a transcript first, then run metered AI analysis through the NEQTRA AI Gateway (1 credit).
+                The AI needs the written conversation first. A summary uses 1 credit.
               </p>
             ) : (
               <div className="space-y-3">
                 <div className="rounded-lg bg-amber-50/70 border border-amber-200 px-2.5 py-1.5 text-[10.5px] text-amber-800 flex items-center gap-1.5">
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                   <span>
-                    AI-inferred signals
+                    Written by AI
                     {typeof call.summary.confidenceScore === 'number'
                       ? ` (${Math.round(call.summary.confidenceScore * 100)}% confidence)`
-                      : ''}{' '}
-                    — verify before sending pricing or commitments.
+                      : ''}.{' '}
+                    Check it before you make promises.
                   </span>
                 </div>
 
                 <div className="flex flex-wrap gap-1.5">
                   {call.summary.detectedIntent && (
-                    <Badge variant="brand">{call.summary.detectedIntent.replace(/_/g, ' ')}</Badge>
+                    <Badge variant="brand">{words(call.summary.detectedIntent)}</Badge>
                   )}
                   {call.summary.leadInterest && (
                     <Badge variant="neutral">Interest: {call.summary.leadInterest}</Badge>
                   )}
-                  {call.summary.optOutDetected && <Badge variant="danger">Opt-Out Detected</Badge>}
-                  {call.summary.meetingRequested && <Badge variant="success">Meeting Requested</Badge>}
-                  {call.summary.callbackRequested && <Badge variant="warning">Callback Requested</Badge>}
+                  {call.summary.optOutDetected && <Badge variant="danger">Wants no more calls</Badge>}
+                  {call.summary.meetingRequested && <Badge variant="success">Wants a meeting</Badge>}
+                  {call.summary.callbackRequested && <Badge variant="warning">Wants a call back</Badge>}
                 </div>
 
                 <p className="text-[#111827] leading-relaxed">{call.summary.summaryText}</p>
@@ -574,21 +590,20 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
           <section className="rounded-xl border border-[#E5E7EB] p-3.5 space-y-2.5">
             <div className="flex items-center gap-1.5 font-semibold text-[#111827]">
               <Clock className="h-3.5 w-3.5 text-[#6B7280]" />
-              <span>Lifecycle Events ({call.events.length})</span>
+              <span>What happened</span>
             </div>
             {call.events.length === 0 ? (
-              <p className="text-[#6B7280]">No lifecycle events logged yet.</p>
+              <p className="text-[#6B7280]">No steps were recorded for this call.</p>
             ) : (
               <ol className="space-y-1.5 border-l border-[#E5E7EB] pl-3 ml-1">
                 {call.events.map((ev) => (
                   <li key={ev.id} className="flex items-start justify-between gap-2">
                     <div>
-                      <span className="font-medium text-[#111827]">{ev.eventType}</span>
+                      <span className="font-medium text-[#111827]">{STEPS[ev.eventType] ?? words(ev.eventType)}</span>
                       {ev.toStatus && (
                         <span className="text-[#6B7280]">
                           {' '}
-                          ({ev.fromStatus ? `${ev.fromStatus} → ` : ''}
-                          {ev.toStatus})
+                          ({words(ev.toStatus)})
                         </span>
                       )}
                     </div>

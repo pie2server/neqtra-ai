@@ -21,6 +21,9 @@ export interface AuthenticatedRequest extends Request {
     isPlatformAdmin: boolean;
     adminPermissions: string[];
     impersonation?: AuthImpersonationDTO | null;
+    /** The signed-in device, on tokens issued since devices can be listed. */
+    sessionId?: string;
+    twoFactorEnabled?: boolean;
   };
   tenant?: {
     organizationId: string;
@@ -43,7 +46,7 @@ export async function resolveAuthContext(token: string): Promise<AuthContext> {
   } catch {
     throw new UnauthorizedError('Invalid or expired authentication token');
   }
-  if (payload.jti && (await isAccessTokenDenied(payload.jti))) {
+  if (payload.jti && (await isAccessTokenDenied(payload.jti, payload.sid))) {
     throw new UnauthorizedError('Session has ended');
   }
 
@@ -55,6 +58,7 @@ export async function resolveAuthContext(token: string): Promise<AuthContext> {
       isPlatformAdmin: true,
       adminPermissions: true,
       sessionsRevokedAt: true,
+      twoFactorEnabledAt: true,
     },
   });
 
@@ -117,7 +121,14 @@ export async function resolveAuthContext(token: string): Promise<AuthContext> {
     isPlatformAdmin: impersonation ? false : user.isPlatformAdmin,
     adminPermissions: impersonation ? [] : user.adminPermissions,
     impersonation,
+    sessionId: payload.sid,
+    twoFactorEnabled: Boolean(user.twoFactorEnabledAt),
   };
+}
+
+/** The customer, or the platform for its admins, can demand two-step sign-in. */
+function twoFactorNeeded(): AppError {
+  return new AppError(403, 'TWO_FACTOR_REQUIRED', 'Turn on two-step sign-in in your account settings to continue.');
 }
 
 export async function requireAuth(
@@ -152,11 +163,8 @@ export async function requireAuth(
 
     next();
   } catch (err) {
-    if (err instanceof UnauthorizedError || (err instanceof AppError && err.code === 'AUTH_CHECK_UNAVAILABLE')) {
-      next(err);
-      return;
-    }
-    next(new UnauthorizedError('Invalid or expired authentication token'));
+    // A database outage must not look like an expired session, which would sign people out.
+    next(err);
   }
 }
 
@@ -164,10 +172,10 @@ export async function requireAuth(
  * The one check for getting into a business: you belong to it and it isn't suspended. Platform
  * admins get no exception, so customers' data stays private from them too.
  */
-export async function findActiveMembership(userId: string, organizationId: string) {
+export async function findActiveMembership(userId: string, organizationId: string, twoFactorEnabled = true) {
   const membership = await prisma.organizationMember.findUnique({
     where: { organizationId_userId: { organizationId, userId } },
-    include: { organization: { select: { status: true, deletedAt: true } } },
+    include: { organization: { select: { status: true, deletedAt: true, requireTwoFactor: true } } },
   });
   if (!membership || membership.organization.deletedAt) {
     throw new ForbiddenError('You do not have access to this organization');
@@ -175,6 +183,7 @@ export async function findActiveMembership(userId: string, organizationId: strin
   if (membership.organization.status === 'SUSPENDED') {
     throw new ForbiddenError('Organization is suspended');
   }
+  if (membership.organization.requireTwoFactor && !twoFactorEnabled) throw twoFactorNeeded();
   return membership;
 }
 
@@ -232,7 +241,7 @@ export async function resolveTenantContext(
 
   const membership = await prisma.organizationMember.findUnique({
     where: { organizationId_userId: { organizationId, userId: auth.userId } },
-    include: { organization: { select: { status: true, deletedAt: true } } },
+    include: { organization: { select: { status: true, deletedAt: true, requireTwoFactor: true } } },
   });
 
   if (!membership || membership.organization.deletedAt) {
@@ -241,6 +250,9 @@ export async function resolveTenantContext(
 
   if (membership.organization.status === 'SUSPENDED') {
     throw new ForbiddenError('Organization is suspended');
+  }
+  if (membership.organization.requireTwoFactor && !auth.twoFactorEnabled && !auth.impersonation) {
+    throw twoFactorNeeded();
   }
 
   if (workspaceId) {
@@ -301,11 +313,16 @@ export function requirePermission(permission: Permission) {
   };
 }
 
-export function requirePlatformAdmin(
+export async function isAdminTwoFactorRequired(): Promise<boolean> {
+  const rule = await prisma.platformSetting.findUnique({ where: { key: 'admin_two_factor_required' } });
+  return rule?.value === true;
+}
+
+export async function requirePlatformAdmin(
   req: AuthenticatedRequest,
   _res: Response,
   next: NextFunction
-): void {
+): Promise<void> {
   if (req.auth?.impersonation) {
     next(new ForbiddenError('Super Admin endpoints are disabled during support impersonation'));
     return;
@@ -314,7 +331,12 @@ export function requirePlatformAdmin(
     next(new ForbiddenError('Platform Super Admin access required'));
     return;
   }
-  next();
+  try {
+    if (!req.auth.twoFactorEnabled && (await isAdminTwoFactorRequired())) throw twoFactorNeeded();
+    next();
+  } catch (err) {
+    next(err);
+  }
 }
 
 export function requireAdminPermission(permission: AdminPermission) {

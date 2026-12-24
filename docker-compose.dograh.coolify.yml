@@ -1,5 +1,6 @@
 # ==============================================================================
 # DOGRAH OSS — Coolify Production Compose for Hostinger VPS
+# Neqtra is tested with this Dograh version: change both images together, and make a test call after.
 # Uses official dograhai/* images with zero host port conflicts (Coolify uses :8000).
 # Assign domains in Coolify:
 #   - ui  (port 3010) -> https://voice.neqtra.com
@@ -55,7 +56,7 @@ services:
       retries: 5
 
   api:
-    image: dograhai/dograh-api:latest
+    image: dograhai/dograh-api:1.55.0
     restart: unless-stopped
     expose:
       - "8000"
@@ -105,7 +106,7 @@ services:
       start_period: 60s
 
   ui:
-    image: dograhai/dograh-ui:latest
+    image: dograhai/dograh-ui:1.55.0
     restart: unless-stopped
     expose:
       - "3010"
@@ -129,7 +130,34 @@ services:
       retries: 3
       start_period: 30s
 
+  # Daily database backup, see docs/BACKUPS_AND_ALERTS.md
+  backup:
+    build:
+      context: ./infra/backup
+      args:
+        PG_VERSION: "17"
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: postgres
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:-}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      BACKUP_S3_REGION: ${BACKUP_S3_REGION:-us-east-1}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_ACCESS_KEY: ${BACKUP_S3_ACCESS_KEY:-}
+      BACKUP_S3_SECRET_KEY: ${BACKUP_S3_SECRET_KEY:-}
+      BACKUP_HEARTBEAT_URL: ${BACKUP_HEARTBEAT_URL:-}
+    volumes:
+      - dograh_backups:/backups
+
 volumes:
+  dograh_backups:
   dograh_postgres_data:
   dograh_redis_data:
   dograh_minio_data:

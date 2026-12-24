@@ -62,10 +62,10 @@ In Coolify API service settings (never commit to Git):
 
 ```env
 # Asterisk ARI (private internal network)
-ASTERISK_ARI_BASE_URL=http://asterisk:8088/ari
-ASTERISK_ARI_USERNAME=<strong-random-user>
+ASTERISK_ARI_URL=http://asterisk:8088/ari
+ASTERISK_ARI_USER=<strong-random-user>
 ASTERISK_ARI_PASSWORD=<strong-random-password>
-ASTERISK_STASIS_APP=neqtra-dialer
+ASTERISK_ARI_APP=neqtra-dialer
 SIP_WS_PUBLIC_URL=wss://sip.neqtra.com:8089/ws
 SIP_DOMAIN=sip.neqtra.com
 
@@ -74,7 +74,7 @@ TURN_URLS=stun:turn.neqtra.com:3478,turns:turn.neqtra.com:5349?transport=tcp
 TURN_STATIC_SECRET=<64-hex-random-secret>
 
 # Dograh OSS v1.55.0
-DOGRAH_BASE_URL=http://dograh-api:8000
+DOGRAH_API_URL=https://voice-api.neqtra.com
 DOGRAH_API_KEY=<dograh-api-key>
 
 # Private S3/MinIO Recording Storage

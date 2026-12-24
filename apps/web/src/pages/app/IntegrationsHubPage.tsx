@@ -313,7 +313,7 @@ export function IntegrationsHubPage() {
 
   const createWebhookMutation = useMutation({
     mutationFn: () =>
-      api.post<{ id: string; secret: string }>('/webhooks', {
+      api.post<{ signingSecret: string }>('/webhooks', {
         url: whUrl,
         description: whDesc || undefined,
         subscribedEvents: ['conversation.message', 'lead.created', 'meeting.booked'],
@@ -322,7 +322,7 @@ export function IntegrationsHubPage() {
       setWhUrl('');
       setWhDesc('');
       setWhModalOpen(false);
-      setCreatedSecret(res.secret);
+      setCreatedSecret(res.signingSecret);
       queryClient.invalidateQueries({ queryKey: ['webhooks'] });
       pushToast({ title: 'Signed webhook created', variant: 'success' });
     },

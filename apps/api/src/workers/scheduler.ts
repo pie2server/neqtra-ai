@@ -16,7 +16,12 @@ import {
   getMailboxRotationPool,
   runBounceRateCircuitBreaker,
 } from '../modules/workflows/outbound-rotation.js';
+import { startDailyWorkflows } from '../modules/workflows/events.js';
 import { processDueSequenceSteps } from '../modules/workflows/sequence-runner.js';
+import { reportHealth } from '../lib/heartbeat.js';
+import { syncAllReceptionists } from '../modules/receptionist/receptionist.service.js';
+import { eraseRecordings } from '../modules/dialer/recording-storage.service.js';
+import { stoppedOrganizationIds } from '../lib/org-status.js';
 import { realtimeBus } from '../lib/realtime.js';
 import { createBullMQConnection } from '../lib/redis.js';
 import { registerDistributedRateLimiter } from '../lib/redis-rate-limit.js';
@@ -187,6 +192,8 @@ export async function processSingleEnrollmentStep(
   if (!enr || enr.status !== 'ACTIVE' || !enr.nextRunAt || enr.nextRunAt > now) {
     return 'skipped';
   }
+  // Queued just before the customer was suspended or closed: the step waits, like the others
+  if ((await stoppedOrganizationIds()).includes(enr.organizationId)) return 'skipped';
 
   const [contact, workspace] = await Promise.all([
     prisma.contact.findFirst({ where: { id: enr.contactId, deletedAt: null } }),
@@ -441,6 +448,8 @@ export async function runWorkerRecoveryTick(options?: {
   organizationId?: string;
 }): Promise<WorkerTickSummary> {
   const now = new Date();
+  // Their work waits, and goes on if the customer comes back
+  const stopped = await stoppedOrganizationIds();
   const staleCutoff = new Date(now.getTime() - (options?.staleThresholdMs ?? 5 * 60 * 1000));
 
   let recoveredStalledExecutions = 0;
@@ -455,7 +464,12 @@ export async function runWorkerRecoveryTick(options?: {
     where: {
       status: 'RUNNING',
       startedAt: { lt: staleCutoff },
+      // A run that waited for days started long ago, but is busy again right now
+      nodeExecutions: {
+        none: { OR: [{ startedAt: { gte: staleCutoff } }, { completedAt: { gte: staleCutoff } }] },
+      },
       ...(options?.organizationId ? { organizationId: options.organizationId } : {}),
+      workflow: { organizationId: { notIn: stopped } },
     },
     take: 20,
   });
@@ -481,7 +495,7 @@ export async function runWorkerRecoveryTick(options?: {
     where: {
       status: 'SCHEDULED',
       resumeAt: { lte: now },
-      ...(options?.organizationId ? { organizationId: options.organizationId } : {}),
+      organizationId: { equals: options?.organizationId, notIn: stopped },
     },
     take: 25,
     orderBy: { resumeAt: 'asc' },
@@ -564,7 +578,7 @@ export async function runWorkerRecoveryTick(options?: {
     where: {
       status: 'ACTIVE',
       nextRunAt: { lte: now },
-      ...(options?.organizationId ? { organizationId: options.organizationId } : {}),
+      organizationId: { equals: options?.organizationId, notIn: stopped },
     },
     select: { id: true },
     take: 25,
@@ -611,11 +625,24 @@ export async function runWorkerRecoveryTick(options?: {
     } catch (err) {
       logger.error({ error: (err as Error).message?.slice(0, 300) }, 'mailbox.bounce_guard_failed');
     }
+    await startDailyWorkflows();
+    try {
+      await syncAllReceptionists();
+    } catch (err) {
+      logger.error({ error: (err as Error).message?.slice(0, 300) }, 'receptionist.sweep_failed');
+    }
+    try {
+      const { failed } = await eraseRecordings();
+      if (failed > 0) logger.error({ failed }, 'recordings.erase_failed');
+    } catch (err) {
+      logger.error({ error: (err as Error).message?.slice(0, 300) }, 'recordings.erase_failed');
+    }
     try {
       await runTrialExpirationSweep();
     } catch (err) {
       logger.error({ error: (err as Error).message?.slice(0, 300) }, 'trial.expiration_sweep_failed');
     }
+    await reportHealth();
   }
 
   lastSummary = {
@@ -641,7 +668,7 @@ export async function dispatchDueSequenceJobsToBullMQ(organizationId?: string): 
     where: {
       status: 'ACTIVE',
       nextRunAt: { lte: new Date() },
-      ...(organizationId ? { organizationId } : {}),
+      organizationId: { equals: organizationId, notIn: await stoppedOrganizationIds() },
     },
     select: { id: true, organizationId: true, currentStep: true, stopReason: true },
     take: 50,

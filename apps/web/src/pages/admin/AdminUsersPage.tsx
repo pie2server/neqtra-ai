@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Check,
@@ -15,10 +15,12 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { TablePager } from '../../components/admin/AdminDataTable';
 import { api, ApiClientError } from '../../lib/api';
 import { useAuthStore } from '../../store/auth';
 import { useToastStore } from '../../store/toast';
 import { Button } from '../../components/ui/Button';
+import { Input } from '../../components/ui/Input';
 import { Badge, Card, EmptyState, Skeleton } from '../../components/ui/Primitives';
 import { Drawer } from '../../components/ui/Drawer';
 import { AuditTimeline, ConfirmationDialog } from '../../components/admin/AdminPrimitives';
@@ -189,8 +191,13 @@ export function AdminUsersPage() {
 
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'admins' | 'disabled'>('all');
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [search, filter]);
   const [membershipUser, setMembershipUser] = useState<AdminUserItem | null>(null);
   const [inspectUserId, setInspectUserId] = useState<string | null>(null);
+  /** Null while the question is closed. */
+  const [resetReason, setResetReason] = useState<string | null>(null);
+  useEffect(() => setResetReason(null), [inspectUserId]);
   const [confirmToggleAdmin, setConfirmToggleAdmin] = useState<AdminUserItem | null>(null);
   const [confirmDeleteUser, setConfirmDeleteUser] = useState<AdminUserItem | null>(null);
   const [assignForm, setAssignForm] = useState({ organizationId: '', role: 'ORG_OWNER' });
@@ -215,6 +222,7 @@ export function AdminUsersPage() {
       api.get<
         AdminUserItem & {
           emailVerified: boolean;
+          twoFactorEnabledAt: string | null;
           activeSessionCount: number;
           adminPermissions?: string[];
           recentActivity: Array<{
@@ -257,29 +265,42 @@ export function AdminUsersPage() {
   });
 
   const recoverMutation = useMutation({
-    mutationFn: (id: string) => api.post<{ message: string }>(`/admin/users/${id}/recover`, {}),
+    mutationFn: (id: string) => api.post<{ message: string; resetEmailSent: boolean }>(`/admin/users/${id}/recover`, {}),
     onSuccess: (data, id) => {
-      pushToast({ title: data.message, variant: 'success' });
+      pushToast({ title: data.message, variant: data.resetEmailSent ? 'success' : 'error' });
       void queryClient.invalidateQueries({ queryKey: ['admin-user-detail', id] });
     },
     onError: (e) =>
       pushToast({ title: e instanceof ApiClientError ? e.message : 'Failed to trigger recovery', variant: 'error' }),
   });
 
+  const resetTwoFactorMutation = useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      api.post(`/admin/users/${id}/two-factor/reset`, { reason }),
+    onSuccess: (_, { id }) => {
+      setResetReason(null);
+      pushToast({ title: 'Two-step sign-in turned off for this person', variant: 'success' });
+      void queryClient.invalidateQueries({ queryKey: ['admin-user-detail', id] });
+    },
+    onError: (e) =>
+      pushToast({ title: e instanceof ApiClientError ? e.message : 'Not changed', variant: 'error' }),
+  });
+
   const usersQuery = useQuery({
-    queryKey: ['admin-users', search, filter],
+    queryKey: ['admin-users', search, filter, page],
     queryFn: () => {
       const qs = new URLSearchParams();
       if (search.trim()) qs.set('search', search.trim());
       if (filter !== 'all') qs.set('filter', filter);
-      const query = qs.toString();
-      return api.get<AdminUserItem[]>(`/admin/users${query ? `?${query}` : ''}`);
+      qs.set('page', String(page));
+      qs.set('limit', '50');
+      return api.getPage<AdminUserItem>(`/admin/users?${qs.toString()}`);
     },
   });
 
   const tenantsQuery = useQuery({
     queryKey: ['admin-tenants-options'],
-    queryFn: () => api.get<TenantOption[]>('/admin/tenants'),
+    queryFn: () => api.get<TenantOption[]>('/admin/tenants?limit=500'),
   });
 
   const invalidate = () => {
@@ -451,7 +472,7 @@ export function AdminUsersPage() {
               <Skeleton key={i} className="h-14 w-full rounded-xl" />
             ))}
           </div>
-        ) : !usersQuery.data?.length ? (
+        ) : !usersQuery.data?.data.length ? (
           <EmptyState
             icon={<Users className="h-5 w-5" />}
             title="No users found"
@@ -469,7 +490,7 @@ export function AdminUsersPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--cb-line,rgba(20,32,42,0.07))] text-xs">
-                {usersQuery.data.map((u) => {
+                {usersQuery.data.data.map((u) => {
                   const isSelf = u.id === currentUser?.id;
                   const isDisabled = Boolean(u.deletedAt);
                   const initials = (u.fullName || u.email || 'U')
@@ -620,6 +641,14 @@ export function AdminUsersPage() {
               </tbody>
             </table>
           </div>
+        )}
+        {usersQuery.data && (
+          <TablePager
+            page={page}
+            totalPages={usersQuery.data.meta.totalPages}
+            total={usersQuery.data.meta.total}
+            onPageChange={setPage}
+          />
         )}
       </Card>
 
@@ -1009,6 +1038,12 @@ export function AdminUsersPage() {
                 </Badge>
               </div>
               <div className="flex items-center justify-between">
+                <span className="text-[#6B7280]">Two-step sign-in</span>
+                <Badge variant={userDetailQuery.data.twoFactorEnabledAt ? 'success' : 'neutral'}>
+                  {userDetailQuery.data.twoFactorEnabledAt ? 'On' : 'Off'}
+                </Badge>
+              </div>
+              <div className="flex items-center justify-between">
                 <span className="text-[#6B7280]">Active Refresh Sessions</span>
                 <span className="font-mono font-semibold">{userDetailQuery.data.activeSessionCount}</span>
               </div>
@@ -1049,7 +1084,41 @@ export function AdminUsersPage() {
               >
                 Trigger Recovery Workflow
               </Button>
+              {userDetailQuery.data.twoFactorEnabledAt && userDetailQuery.data.id !== currentUser?.id && (
+                <Button size="sm" variant="secondary" onClick={() => setResetReason('')}>
+                  Turn off two-step sign-in
+                </Button>
+              )}
             </div>
+
+            {resetReason !== null && (
+              <Card className="p-4 space-y-3">
+                <p className="text-xs text-[#374151]">
+                  Only for someone who lost their phone and recovery codes. First make sure it is really them, for
+                  example on a call. They are signed out everywhere and get an email.
+                </p>
+                <Input
+                  label="How did you check who it is?"
+                  autoFocus
+                  value={resetReason}
+                  onChange={(e) => setResetReason(e.target.value)}
+                />
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    disabled={resetReason.trim().length < 4}
+                    loading={resetTwoFactorMutation.isPending}
+                    onClick={() => resetTwoFactorMutation.mutate({ id: userDetailQuery.data!.id, reason: resetReason })}
+                  >
+                    Turn it off
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setResetReason(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              </Card>
+            )}
 
             <Card className="p-4">
               <h4 className="text-xs font-semibold text-[#111827] mb-2">Recent User Activity</h4>

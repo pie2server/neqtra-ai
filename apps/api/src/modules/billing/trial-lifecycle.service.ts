@@ -252,6 +252,7 @@ export async function evaluateOrganizationTrial(organizationId: string): Promise
   const now = new Date();
   let status = sub.status;
   let creditsRemaining = sub.creditsRemaining;
+  let gracePeriodEndsAt = sub.gracePeriodEndsAt;
   const trialEndsAt = sub.currentPeriodEnd;
   const periodKey = trialEndsAt.toISOString().slice(0, 10);
 
@@ -285,17 +286,41 @@ export async function evaluateOrganizationTrial(organizationId: string): Promise
       orgName: org.name,
       kind: 'TRIAL_EXPIRED',
       dedupeKey: `trial-expired:${organizationId}:${periodKey}`,
-      title: 'Your 14-day free trial has ended',
-      body: `Your 14-day free trial for ${org.name} has expired and remaining free credits have been reset to 0. Please choose and pay for a plan to continue running AI agents and inbox automation.`,
+      title: 'Your free trial has ended',
+      body: `Your free trial for ${org.name} has expired and remaining free credits have been reset to 0. Please choose and pay for a plan to continue running AI agents and inbox automation.`,
     });
+  }
+
+  // Razorpay takes one payment at a time, so nothing else ends the period that it paid for.
+  if (status === 'ACTIVE' && sub.provider === 'RAZORPAY' && !sub.externalSubId && now >= sub.currentPeriodEnd) {
+    status = sub.cancelledAt ? 'CANCELLED' : 'PAST_DUE';
+    gracePeriodEndsAt = sub.cancelledAt ? null : new Date(sub.currentPeriodEnd.getTime() + 7 * MS_PER_DAY);
+    const ended = await prisma.subscription.updateMany({
+      where: { id: sub.id, status: 'ACTIVE', currentPeriodEnd: sub.currentPeriodEnd },
+      data: { status, gracePeriodEndsAt },
+    });
+    if (ended.count > 0 && !sub.cancelledAt) {
+      await sendOwnerBillingAlert({
+        organizationId,
+        orgName: org.name,
+        kind: 'TRIAL_EXPIRED',
+        dedupeKey: `period-ended:${organizationId}:${periodKey}`,
+        title: 'Your plan needs a new payment',
+        body: `The time you paid for on ${org.name} has ended. Pay again within 7 days to keep your AI agents running.`,
+      });
+    }
   }
 
   const isTrial = status === 'TRIALING';
   const daysRemaining = isTrial
     ? Math.max(0, Math.ceil((trialEndsAt.getTime() - now.getTime()) / MS_PER_DAY))
     : null;
+  // After a failed payment a paid plan keeps working for a few days (see reserveAICreditsAndBudget).
+  const inGracePeriod =
+    status === 'PAST_DUE' && Boolean(gracePeriodEndsAt && gracePeriodEndsAt > now);
   const trialExpired =
-    status === 'PAST_DUE' || status === 'CANCELLED' || status === 'PAUSED';
+    (status === 'PAST_DUE' && !inGracePeriod) || status === 'CANCELLED' || status === 'PAUSED';
+  const hadPaidPlan = Boolean(sub.externalSubId) || sub.provider === 'RAZORPAY';
   const creditsDepleted = creditsRemaining <= 0;
   const requiresPayment = trialExpired || creditsDepleted;
 
@@ -318,8 +343,8 @@ export async function evaluateOrganizationTrial(organizationId: string): Promise
       dedupeKey: `${milestone.toLowerCase()}:${organizationId}:${periodKey}`,
       title:
         daysRemaining <= 1
-          ? 'Your 14-day free trial ends in 24 hours'
-          : `Your 14-day free trial ends in ${daysRemaining} days`,
+          ? 'Your free trial ends in 24 hours'
+          : `Your free trial ends in ${daysRemaining} days`,
       body: `Your free trial for ${org.name} ends on ${trialEndsAt.toLocaleDateString()}. Upgrade to a paid plan before your trial expires to avoid any interruption and keep your AI credits active.`,
     });
   }
@@ -332,9 +357,10 @@ export async function evaluateOrganizationTrial(organizationId: string): Promise
   if (trialExpired) {
     alertSeverity = 'critical';
     alertKind = 'TRIAL_EXPIRED';
-    alertTitle = 'Your 14-day free trial has ended';
-    alertMessage =
-      'Your free trial has expired and free credits have been reset to 0. Choose and pay for a plan to resume AI agents and workspace automation.';
+    alertTitle = hadPaidPlan ? 'Your plan has ended' : 'Your free trial has ended';
+    alertMessage = hadPaidPlan
+      ? 'Choose and pay for a plan to resume AI agents and workspace automation.'
+      : 'Your free trial has expired and free credits have been reset to 0. Choose and pay for a plan to resume AI agents and workspace automation.';
   } else if (creditsDepleted) {
     alertSeverity = 'critical';
     alertKind = 'CREDITS_DEPLETED';
@@ -346,8 +372,8 @@ export async function evaluateOrganizationTrial(organizationId: string): Promise
     alertKind = daysRemaining <= 1 ? 'TRIAL_ENDING_1D' : 'TRIAL_ENDING_3D';
     alertTitle =
       daysRemaining <= 1
-        ? 'Your 14-day free trial ends tomorrow'
-        : `Your 14-day free trial ends in ${daysRemaining} days`;
+        ? 'Your free trial ends tomorrow'
+        : `Your free trial ends in ${daysRemaining} days`;
     alertMessage = `Upgrade to a paid plan before ${trialEndsAt.toLocaleDateString()} so your AI agents keep running without interruption.`;
   }
 
@@ -370,6 +396,30 @@ export async function evaluateOrganizationTrial(organizationId: string): Promise
   };
 }
 
+/** Yearly plans are paid once a year, but their AI credits are a monthly amount. */
+export async function renewYearlyPlanCredits(now = new Date()): Promise<number> {
+  const due = await prisma.subscription.findMany({
+    where: {
+      billingInterval: 'YEAR',
+      status: 'ACTIVE',
+      creditsRenewAt: { lte: now },
+      currentPeriodEnd: { gt: now },
+    },
+    include: { plan: { select: { monthlyAiCredits: true } } },
+  });
+  let renewed = 0;
+  for (const sub of due) {
+    let next = sub.creditsRenewAt!.getTime();
+    while (next <= now.getTime()) next += 30 * MS_PER_DAY;
+    const { count } = await prisma.subscription.updateMany({
+      where: { id: sub.id, creditsRenewAt: sub.creditsRenewAt },
+      data: { creditsRemaining: sub.plan.monthlyAiCredits, creditsRenewAt: new Date(next) },
+    });
+    renewed += count;
+  }
+  return renewed;
+}
+
 let lastSweepAt = 0;
 
 /**
@@ -380,6 +430,7 @@ export async function runTrialExpirationSweep(): Promise<number> {
   const now = Date.now();
   if (now - lastSweepAt < 15 * 60 * 1000) return 0;
   lastSweepAt = now;
+  await renewYearlyPlanCredits(new Date(now));
 
   try {
     const threshold = new Date(now + 3 * MS_PER_DAY);
@@ -388,10 +439,13 @@ export async function runTrialExpirationSweep(): Promise<number> {
         OR: [
           { status: 'TRIALING', currentPeriodEnd: { lte: threshold } },
           { status: 'TRIALING', creditsRemaining: { lte: 0 } },
+          { status: 'ACTIVE', provider: 'RAZORPAY', externalSubId: null, currentPeriodEnd: { lte: new Date(now) } },
         ],
         organization: { deletedAt: null },
       },
       select: { organizationId: true },
+      // The longest overdue first, so trials that merely ran out of credits never crowd them out
+      orderBy: { currentPeriodEnd: 'asc' },
       take: 100,
     });
 

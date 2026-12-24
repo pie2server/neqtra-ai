@@ -129,6 +129,7 @@ teamRouter.get(
                 fullName: true,
                 avatarUrl: true,
                 lastLoginAt: true,
+                twoFactorEnabledAt: true,
               },
             },
           },
@@ -159,7 +160,7 @@ teamRouter.get(
             id: m.id,
             role: m.role,
             joinedAt: m.joinedAt,
-            user: m.user,
+            user: { ...m.user, twoFactorEnabledAt: undefined, twoFactorEnabled: Boolean(m.user.twoFactorEnabledAt) },
             workload: { assignedLeads, openConversations },
           };
         })
@@ -272,10 +273,22 @@ teamRouter.delete(
       });
       if (!inv) throw new NotFoundError('TeamInvitation');
 
-      await prisma.teamInvitation.update({
-        where: { id: inv.id },
+      const revoked = await prisma.teamInvitation.updateMany({
+        where: { id: inv.id, status: 'PENDING' },
         data: { status: 'REVOKED' },
       });
+      if (revoked.count) {
+        await prisma.auditLog.create({
+          data: {
+            organizationId: req.tenant!.organizationId,
+            userId: req.auth!.userId,
+            action: 'TEAM_INVITATION_REVOKED',
+            resource: 'TeamInvitation',
+            resourceId: inv.id,
+            details: { email: inv.email, role: inv.role },
+          },
+        });
+      }
 
       res.json({ success: true, data: { revoked: true } });
     } catch (err) {
@@ -322,6 +335,16 @@ teamRouter.patch(
           actorUserId: req.auth!.userId,
           reason: 'MEMBER_ROLE_DOWNGRADED',
         });
+        await tx.auditLog.create({
+          data: {
+            organizationId,
+            userId: req.auth!.userId,
+            action: 'TEAM_MEMBER_ROLE_CHANGED',
+            resource: 'OrganizationMember',
+            resourceId: member.id,
+            details: { targetUserId: member.userId, from: member.role, to: role },
+          },
+        });
         return nextMember;
       });
 
@@ -365,6 +388,16 @@ teamRouter.delete(
           newRole: null,
           actorUserId: req.auth!.userId,
           reason: 'MEMBER_REMOVED',
+        });
+        await tx.auditLog.create({
+          data: {
+            organizationId,
+            userId: req.auth!.userId,
+            action: 'TEAM_MEMBER_REMOVED',
+            resource: 'OrganizationMember',
+            resourceId: target.id,
+            details: { targetUserId: target.userId, role: target.role },
+          },
         });
         return target;
       });

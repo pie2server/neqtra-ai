@@ -76,7 +76,7 @@ export function AdminFeatureFlagsPage() {
 
   const tenantsQuery = useQuery({
     queryKey: ['admin-tenants-options'],
-    queryFn: () => api.get<TenantOption[]>('/admin/tenants'),
+    queryFn: () => api.get<TenantOption[]>('/admin/tenants?limit=500'),
   });
 
   const invalidate = () => {

@@ -1,7 +1,15 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { prisma, type Prisma } from '@neqtra/database';
-import { AppError, NotFoundError } from '@neqtra/shared';
+import {
+  AgentStatus,
+  IntegrationProvider,
+  ConnectionStatus,
+  OrgStatus,
+  SubscriptionStatus,
+  prisma,
+  type Prisma,
+} from '@neqtra/database';
+import { AppError, ConflictError, NotFoundError } from '@neqtra/shared';
 import { requireAdminPermission, type AuthenticatedRequest } from '../../middleware/auth.js';
 import { isValidIanaTimeZone } from '../../lib/timezone.js';
 import {
@@ -9,9 +17,10 @@ import {
   getBullMQQueueMetrics,
   getWorkflowQueue,
 } from '../../workers/queues.js';
-import { executeWorkflowRun } from '../workflows/engine.js';
+import { cancelWorkflowRun, executeWorkflowRun } from '../workflows/engine.js';
 import { applyLedgeredCreditChange } from '../../lib/credit-ledger.js';
-import { subscriptionBillingOmit } from './admin-access.js';
+import { estimatedMrr, paging, subscriptionBillingOmit } from './admin-access.js';
+import { enumFilter } from '../../lib/enum-filter.js';
 import { hasAdminPermission, type AdminPermission } from '@neqtra/types';
 
 export const adminOperationsRouter = Router();
@@ -26,7 +35,8 @@ adminOperationsRouter.get(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
-      const status = typeof req.query.status === 'string' ? req.query.status.trim() : '';
+      const closed = req.query.status === 'CLOSED';
+      const status = closed ? undefined : enumFilter('status', OrgStatus, req.query.status);
       const planCode = typeof req.query.planCode === 'string' ? req.query.planCode.trim() : '';
       const createdAfter =
         typeof req.query.createdAfter === 'string' && req.query.createdAfter
@@ -42,8 +52,8 @@ adminOperationsRouter.get(
       const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 25) || 25));
 
       const where: Prisma.OrganizationWhereInput = {
-        deletedAt: null,
-        ...(status && status !== 'ALL' ? { status: status as never } : {}),
+        deletedAt: closed ? { not: null } : null,
+        ...(status ? { status } : {}),
         ...(planCode && planCode !== 'ALL' ? { subscription: { plan: { code: planCode } } } : {}),
         ...(createdAfter || createdBefore
           ? {
@@ -530,34 +540,37 @@ adminOperationsRouter.get(
   requireAdminPermission('admin:billing:read'),
   async (req, res, next) => {
     try {
-      const status = typeof req.query.status === 'string' ? req.query.status.trim() : '';
+      const status = enumFilter('status', SubscriptionStatus, req.query.status);
       const planCode = typeof req.query.planCode === 'string' ? req.query.planCode.trim() : '';
       const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+      const { args, meta } = paging(req.query, 150);
 
+      const where: Prisma.SubscriptionWhereInput = {
+        ...(status ? { status } : {}),
+        ...(planCode && planCode !== 'ALL' ? { plan: { code: planCode } } : {}),
+        ...(search
+          ? {
+              organization: {
+                OR: [
+                  { name: { contains: search, mode: 'insensitive' } },
+                  { slug: { contains: search, mode: 'insensitive' } },
+                ],
+              },
+            }
+          : {}),
+      };
+      const total = await prisma.subscription.count({ where });
       const subs = await prisma.subscription.findMany({
-        where: {
-          ...(status && status !== 'ALL' ? { status: status as never } : {}),
-          ...(planCode && planCode !== 'ALL' ? { plan: { code: planCode } } : {}),
-          ...(search
-            ? {
-                organization: {
-                  OR: [
-                    { name: { contains: search, mode: 'insensitive' } },
-                    { slug: { contains: search, mode: 'insensitive' } },
-                  ],
-                },
-              }
-            : {}),
-        },
+        where,
         include: {
           plan: true,
           organization: { select: { id: true, name: true, slug: true, status: true, billingEmail: true } },
         },
-        orderBy: { updatedAt: 'desc' },
-        take: 150,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+        ...args,
       });
 
-      res.json({ success: true, data: subs });
+      res.json({ success: true, data: subs, meta: meta(total) });
     } catch (err) {
       next(err);
     }
@@ -569,7 +582,7 @@ adminOperationsRouter.get(
   requireAdminPermission('admin:billing:read'),
   async (_req, res, next) => {
     try {
-      const [transactions, invoices, webhookEvents, activeSubs] = await Promise.all([
+      const [transactions, invoices, webhookEvents, mrr, totals, totalInvoices] = await Promise.all([
         prisma.paymentTransaction.findMany({ orderBy: { createdAt: 'desc' }, take: 100 }),
         prisma.invoice.findMany({
           include: { organization: { select: { id: true, name: true, slug: true } } },
@@ -577,31 +590,39 @@ adminOperationsRouter.get(
           take: 100,
         }),
         prisma.billingWebhookEvent.findMany({ orderBy: { createdAt: 'desc' }, take: 50 }),
-        prisma.subscription.findMany({
-          where: { status: 'ACTIVE' },
-          include: { plan: { select: { monthlyPriceCents: true } } },
+        estimatedMrr(),
+        prisma.paymentTransaction.groupBy({
+          by: ['status', 'currency'],
+          _count: { id: true },
+          _sum: { amountCents: true },
         }),
+        prisma.invoice.count(),
       ]);
 
-      const collectedRevenueCents = transactions
-        .filter((t) => t.status === 'PAID' || t.status === 'SUCCEEDED')
-        .reduce((s, t) => s + t.amountCents, 0);
-      const refundedCents = transactions
-        .filter((t) => t.status === 'REFUNDED')
-        .reduce((s, t) => s + t.amountCents, 0);
-      const failedPayments = transactions.filter((t) => t.status === 'FAILED');
-      const estimatedMrrCents = activeSubs.reduce((s, sub) => s + sub.plan.monthlyPriceCents, 0);
+      // Different currencies cannot be added up: the summary is in USD, the rest is listed apart.
+      const amount = (currency: string, statuses: string[]) =>
+        totals
+          .filter((t) => t.currency.toUpperCase() === currency && statuses.includes(t.status))
+          .reduce((sum, t) => sum + (t._sum.amountCents ?? 0), 0);
+      const amountsIn = (currency: string) => ({
+        collectedRevenueCents: amount(currency, ['PAID', 'SUCCEEDED']),
+        refundedCents: amount(currency, ['REFUNDED']),
+      });
+      const otherCurrencies = [...new Set(totals.map((t) => t.currency.toUpperCase()))]
+        .filter((currency) => currency !== 'USD')
+        .map((currency) => ({ currency, ...amountsIn(currency) }));
+      const count = (rows: typeof totals) => rows.reduce((sum, t) => sum + t._count.id, 0);
 
       res.json({
         success: true,
         data: {
           summary: {
-            estimatedMrrCents,
-            collectedRevenueCents,
-            refundedCents,
-            failedPaymentsCount: failedPayments.length,
-            totalTransactions: transactions.length,
-            totalInvoices: invoices.length,
+            estimatedMrrCents: mrr.mrrCents,
+            ...amountsIn('USD'),
+            otherCurrencies,
+            failedPaymentsCount: count(totals.filter((t) => t.status === 'FAILED')),
+            totalTransactions: count(totals),
+            totalInvoices,
           },
           transactions,
           invoices,
@@ -660,6 +681,7 @@ adminOperationsRouter.get(
           take: 20,
         }),
         prisma.adminCreditAdjustment.findMany({
+          where: organizationId ? { organizationId } : {},
           include: {
             organization: { select: { id: true, name: true } },
             adminUser: { select: { email: true, fullName: true } },
@@ -809,12 +831,12 @@ adminOperationsRouter.get(
   requireAdminPermission('admin:operations:read'),
   async (req, res, next) => {
     try {
-      const status = typeof req.query.status === 'string' ? req.query.status.trim() : '';
+      const status = enumFilter('status', AgentStatus, req.query.status);
+      const { args, meta } = paging(req.query, 150);
+      const where: Prisma.AIAgentWhereInput = { deletedAt: null, ...(status ? { status } : {}) };
+      const total = await prisma.aIAgent.count({ where });
       const agents = await prisma.aIAgent.findMany({
-        where: {
-          deletedAt: null,
-          ...(status && status !== 'ALL' ? { status: status as never } : {}),
-        },
+        where,
         select: {
           id: true,
           organizationId: true,
@@ -834,8 +856,8 @@ adminOperationsRouter.get(
           },
           _count: { select: { executions: true, approvals: true } },
         },
-        orderBy: { createdAt: 'desc' },
-        take: 150,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        ...args,
       });
 
       const failedExecutions = await prisma.agentExecution.findMany({
@@ -864,6 +886,7 @@ adminOperationsRouter.get(
           })),
           failedExecutions,
         },
+        meta: meta(total),
       });
     } catch (err) {
       next(err);
@@ -973,11 +996,16 @@ adminOperationsRouter.post(
 
       const claimed = await prisma.workflowExecution.updateMany({
         where: { id, status: exec.status },
-        data: { status: 'PENDING', error: null },
+        data: { status: 'PENDING', error: null, startedAt: new Date() },
       });
       if (claimed.count === 0) {
         throw new AppError(409, 'EXECUTION_ALREADY_CLAIMED', 'Execution state changed concurrently');
       }
+      // It continues now, so it must not continue a second time when its wait would have ended
+      await prisma.workflowSchedule.updateMany({
+        where: { executionId: id, status: 'SCHEDULED' },
+        data: { status: 'CANCELLED' },
+      });
 
       const wfOrgId =
         exec.organizationId ??
@@ -1028,16 +1056,7 @@ adminOperationsRouter.post(
       const exec = await prisma.workflowExecution.findUnique({ where: { id } });
       if (!exec) throw new NotFoundError('WorkflowExecution');
 
-      await prisma.$transaction([
-        prisma.workflowExecution.update({
-          where: { id },
-          data: { status: 'CANCELLED', completedAt: new Date() },
-        }),
-        prisma.workflowSchedule.updateMany({
-          where: { executionId: id, status: 'SCHEDULED' },
-          data: { status: 'CANCELLED' },
-        }),
-      ]);
+      if (!(await cancelWorkflowRun(id))) throw new ConflictError('This run has already ended.');
 
       await prisma.auditLog.create({
         data: {
@@ -1061,15 +1080,18 @@ adminOperationsRouter.get(
   requireAdminPermission('admin:integrations:read'),
   async (req, res, next) => {
     try {
-      const status = typeof req.query.status === 'string' ? req.query.status.trim() : '';
-      const provider = typeof req.query.provider === 'string' ? req.query.provider.trim() : '';
+      const status = enumFilter('status', ConnectionStatus, req.query.status);
+      const provider = enumFilter('provider', IntegrationProvider, req.query.provider);
+      const { args, meta } = paging(req.query, 150);
+      const where: Prisma.IntegrationWhereInput = {
+        ...(status ? { status } : {}),
+        ...(provider ? { provider } : {}),
+      };
 
-      const [integrations, webhookFailures] = await Promise.all([
+      const [total, integrations, webhookFailures] = await Promise.all([
+        prisma.integration.count({ where }),
         prisma.integration.findMany({
-          where: {
-            ...(status && status !== 'ALL' ? { status: status as never } : {}),
-            ...(provider && provider !== 'ALL' ? { provider: provider as never } : {}),
-          },
+          where,
           select: {
             id: true,
             organizationId: true,
@@ -1096,8 +1118,8 @@ adminOperationsRouter.get(
               take: 1,
             },
           },
-          orderBy: { updatedAt: 'desc' },
-          take: 150,
+          orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+          ...args,
         }),
         prisma.webhookEvent.findMany({
           where: { OR: [{ verified: false }, { error: { not: null } }] },
@@ -1129,6 +1151,7 @@ adminOperationsRouter.get(
           })),
           webhookFailures,
         },
+        meta: meta(total),
       });
     } catch (err) {
       next(err);

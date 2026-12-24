@@ -270,6 +270,10 @@ export interface AuthUserDTO {
   phone: string | null;
   isPlatformAdmin: boolean;
   adminPermissions?: string[];
+  emailVerified?: boolean;
+  twoFactorEnabled?: boolean;
+  /** For platform admins: the console only opens with two-step sign-in. */
+  adminTwoFactorRequired?: boolean;
   impersonation?: AuthImpersonationDTO | null;
   organizations: Array<{
     id: string;
@@ -277,6 +281,8 @@ export interface AuthUserDTO {
     slug: string;
     role: OrganizationRole;
     status: string;
+    /** Members need two-step sign-in to open it. */
+    requireTwoFactor?: boolean;
     workspaces: Array<{
       id: string;
       name: string;

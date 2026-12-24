@@ -521,34 +521,40 @@ analyticsRouter.get(
         include: { user: { select: { id: true, fullName: true, email: true } } },
       });
 
-      const reps = await Promise.all(
-        members.map(async (m) => {
-          const [leadsAssigned, dealsWon, openThreads] = await Promise.all([
-            prisma.lead.count({ where: { organizationId, ownerId: m.userId, deletedAt: null } }),
-            prisma.lead.aggregate({
-              where: { organizationId, ownerId: m.userId, deletedAt: null, stage: { isWon: true } },
-              _count: { id: true },
-              _sum: { dealValueCents: true },
-            }),
-            prisma.conversation.count({
-              where: {
-                organizationId,
-                assignedToId: m.userId,
-                status: { notIn: ['ARCHIVED', 'CLOSED', 'RESOLVED'] },
-              },
-            }),
-          ]);
-          return {
-            userId: m.userId,
-            fullName: m.user.fullName,
-            role: m.role,
-            leadsAssigned,
-            dealsWon: dealsWon._count.id,
-            wonValueCents: dealsWon._sum.dealValueCents ?? 0,
-            openThreads,
-          };
-        })
-      );
+      const [assigned, won, threads] = await Promise.all([
+        prisma.lead.groupBy({
+          by: ['ownerId'],
+          where: { organizationId, deletedAt: null, ownerId: { not: null } },
+          _count: { id: true },
+        }),
+        prisma.lead.groupBy({
+          by: ['ownerId'],
+          where: { organizationId, deletedAt: null, ownerId: { not: null }, stage: { isWon: true } },
+          _count: { id: true },
+          _sum: { dealValueCents: true },
+        }),
+        prisma.conversation.groupBy({
+          by: ['assignedToId'],
+          where: {
+            organizationId,
+            assignedToId: { not: null },
+            status: { notIn: ['ARCHIVED', 'CLOSED', 'RESOLVED'] },
+          },
+          _count: { id: true },
+        }),
+      ]);
+      const reps = members.map((m) => {
+        const deals = won.find((r) => r.ownerId === m.userId);
+        return {
+          userId: m.userId,
+          fullName: m.user.fullName,
+          role: m.role,
+          leadsAssigned: assigned.find((r) => r.ownerId === m.userId)?._count.id ?? 0,
+          dealsWon: deals?._count.id ?? 0,
+          wonValueCents: deals?._sum.dealValueCents ?? 0,
+          openThreads: threads.find((r) => r.assignedToId === m.userId)?._count.id ?? 0,
+        };
+      });
 
       res.json({ success: true, data: reps });
     } catch (err) {
@@ -574,7 +580,8 @@ analyticsRouter.get(
         aiSpendAgg,
         telephonySpendAgg,
         meetingsBooked,
-        aiTouchedConversations,
+        touchedConversations,
+        runsByAgent,
         leads,
         agents,
         channelCounts,
@@ -593,9 +600,16 @@ analyticsRouter.get(
           where: { ...scope, status: { notIn: ['CANCELLED', 'NO_SHOW'] } },
         }),
         prisma.agentExecution.findMany({
+          where: { ...scope, conversationId: { not: null } },
+          select: { conversationId: true },
+          distinct: ['conversationId'],
+        }),
+        prisma.agentExecution.groupBy({
+          by: ['agentId'],
           where: scope,
-          select: { conversationId: true, agentId: true, costUsdMicros: true, latencyMs: true },
-          take: 5000,
+          _count: { id: true },
+          _sum: { costUsdMicros: true },
+          _avg: { latencyMs: true },
         }),
         prisma.lead.findMany({
           where: { ...scope, deletedAt: null, mergedIntoId: null },
@@ -625,9 +639,7 @@ analyticsRouter.get(
         prisma.callSession.count({ where: scope }),
       ]);
 
-      const aiConvIds = new Set(
-        aiTouchedConversations.map((e) => e.conversationId).filter((id): id is string => Boolean(id))
-      );
+      const aiConvIds = new Set(touchedConversations.map((e) => e.conversationId));
 
       let totalPipelineCents = 0;
       let aiInfluencedPipelineCents = 0;
@@ -675,27 +687,18 @@ analyticsRouter.get(
           : null;
 
       // Agent leaderboard
-      const execByAgent = new Map<string, { runs: number; costMicros: number; latencySum: number }>();
-      for (const e of aiTouchedConversations) {
-        const cur = execByAgent.get(e.agentId) ?? { runs: 0, costMicros: 0, latencySum: 0 };
-        cur.runs += 1;
-        cur.costMicros += e.costUsdMicros;
-        cur.latencySum += e.latencyMs;
-        execByAgent.set(e.agentId, cur);
-      }
-
       const agentLeaderboard = agents
         .map((a) => {
-          const stat = execByAgent.get(a.id) ?? { runs: 0, costMicros: 0, latencySum: 0 };
+          const stat = runsByAgent.find((r) => r.agentId === a.id);
           return {
             agentId: a.id,
             name: a.name,
             role: a.type,
             status: a.status,
             executionMode: a.executionMode,
-            executions: stat.runs,
-            spendUsd: Number((stat.costMicros / 1_000_000).toFixed(4)),
-            avgLatencyMs: stat.runs > 0 ? Math.round(stat.latencySum / stat.runs) : 0,
+            executions: stat?._count.id ?? 0,
+            spendUsd: Number(((stat?._sum.costUsdMicros ?? 0) / 1_000_000).toFixed(4)),
+            avgLatencyMs: Math.round(stat?._avg.latencyMs ?? 0),
           };
         })
         .sort((a, b) => b.executions - a.executions);

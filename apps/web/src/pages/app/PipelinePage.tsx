@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useDeferredValue } from 'react';
 import { DialogOverlay } from '../../components/ui/Modal';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -32,6 +32,7 @@ interface PipelineStageDTO {
   isWon: boolean;
   isLost: boolean;
   leadCount: number;
+  matchingCount: number;
   totalValueCents: number;
   expectedRevenueCents: number;
   leads: Array<{
@@ -74,9 +75,17 @@ export function PipelinePage() {
   const [attentionOnly, setAttentionOnly] = useState(false);
   const [search, setSearch] = useState('');
 
+  const normalizedSearch = useDeferredValue(search.trim().toLowerCase());
+
   const pipelinesQuery = useQuery({
-    queryKey: ['pipelines', activeOrgId, activeWorkspaceId],
-    queryFn: () => api.get<PipelineDTO[]>('/pipelines'),
+    queryKey: ['pipelines', activeOrgId, activeWorkspaceId, normalizedSearch, attentionOnly],
+    queryFn: () => {
+      const qs = new URLSearchParams({ search: normalizedSearch, attention: String(attentionOnly) });
+      return api.get<PipelineDTO[]>(`/pipelines?${qs.toString()}`);
+    },
+    // Keep the board while a search loads, but never show another workspace's deals
+    placeholderData: (previous, query) =>
+      query?.queryKey[1] === activeOrgId && query?.queryKey[2] === activeWorkspaceId ? previous : undefined,
     enabled: Boolean(activeOrgId),
   });
 
@@ -88,7 +97,6 @@ export function PipelinePage() {
     [activePipeline]
   );
 
-  const normalizedSearch = search.trim().toLowerCase();
 
   const moveLeadMutation = useMutation({
     mutationFn: (payload: { leadId: string; targetStageId: string }) =>
@@ -266,29 +274,7 @@ export function PipelinePage() {
       ) : (
         <div className="flex gap-4 overflow-x-auto pb-4 -mx-1 px-1">
           {activePipeline?.stages.map((stage) => {
-            const visibleLeads = stage.leads.filter((lead) => {
-              if (
-                attentionOnly &&
-                lead.dealHealth?.status !== 'AT_RISK' &&
-                lead.dealHealth?.status !== 'STALE'
-              ) {
-                return false;
-              }
-              if (normalizedSearch) {
-                const hay = [
-                  lead.contact.firstName,
-                  lead.contact.lastName ?? '',
-                  lead.contact.company ?? '',
-                  lead.contact.email,
-                  lead.owner?.fullName ?? '',
-                ]
-                  .join(' ')
-                  .toLowerCase();
-                if (!hay.includes(normalizedSearch)) return false;
-              }
-              return true;
-            });
-
+            const visibleLeads = stage.leads;
             const isDropTarget = dragOverStageId === stage.id && Boolean(draggingLeadId);
 
             return (
@@ -330,7 +316,7 @@ export function PipelinePage() {
                       className="rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums text-[var(--cb-text)]"
                       style={{ background: 'var(--cb-well)' }}
                     >
-                      {visibleLeads.length}
+                      {stage.matchingCount.toLocaleString()}
                     </span>
                   </div>
 
@@ -355,6 +341,11 @@ export function PipelinePage() {
 
                 {/* Stage Cards */}
                 <div className="p-2.5 space-y-2.5 overflow-y-auto flex-1">
+                  {stage.matchingCount > visibleLeads.length && (
+                    <p className="text-[11px] text-[var(--cb-muted)] text-center">
+                      Showing the {visibleLeads.length} most recent. Search to find others.
+                    </p>
+                  )}
                   {visibleLeads.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-[var(--cb-line-2,rgba(20,32,42,0.16))] py-8 px-3 text-center">
                       <p className="text-[11.5px] text-[var(--cb-faint)]">

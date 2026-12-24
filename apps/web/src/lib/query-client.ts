@@ -6,21 +6,27 @@ import { ApiClientError } from './api';
 const SHOWS_OWN_ERROR = new Set<unknown>([
   'ai-agents',
   'ai-approvals',
+  'auth-sessions',
   'booking-calendars',
   'booking-page',
   'booking-settings',
   'conversations',
+  'receptionist-calls',
+  'receptionists',
   'dashboard',
   'guest-meeting',
   'guest-slots',
   'meetings',
   'notifications',
+  'org-activity',
   'push-devices',
 ]);
 
 const showError = (title: string, err: Error) => {
   // The sign-in ended: the sign-in page that follows says enough
   if (err instanceof ApiClientError && err.status === 401) return;
+  // The page itself asks for it
+  if (err instanceof ApiClientError && err.code === 'TWO_FACTOR_REQUIRED') return;
   useToastStore.getState().push({ title, description: err.message, variant: 'error' });
 };
 

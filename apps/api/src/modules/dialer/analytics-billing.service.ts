@@ -1,8 +1,9 @@
 import { prisma } from '@neqtra/database';
-import { NotFoundError } from '@neqtra/shared';
+import { AppError, NotFoundError } from '@neqtra/shared';
 import { asteriskAri } from './asterisk-ari.adapter.js';
 import { dograhAdapter } from './dograh.adapter.js';
 import { transitionCallSession } from './call-state-machine.js';
+import { setOutboundCallsStopped } from '../../lib/voice-guard.js';
 
 export interface RateCardRates {
   billingIncrementSec: number;
@@ -417,7 +418,7 @@ export async function getSmartDialerAnalytics(params: {
  * Super Admin platform-wide telephony health, revenue/margin aggregates, and policy controls.
  */
 export async function getAdminTelephonyOverview() {
-  const [ari, dograh, activeCalls, failedCalls24h, queuedSessions, costAgg, policies, trunks, numbers] =
+  const [ari, dograh, activeCalls, failedCalls24h, queuedSessions, costAgg, policies, trunks, numbers, stop] =
     await Promise.all([
       asteriskAri.verifyConnection(),
       dograhAdapter.verifyConnection(),
@@ -442,6 +443,7 @@ export async function getAdminTelephonyOverview() {
       prisma.callingPolicy.count(),
       prisma.sipTrunk.count({ where: { enabled: true } }),
       prisma.phoneNumber.count({ where: { status: 'ACTIVE' } }),
+      prisma.platformSetting.findUnique({ where: { key: 'outbound_calls_stopped' } }),
     ]);
 
   return {
@@ -454,6 +456,7 @@ export async function getAdminTelephonyOverview() {
       activePhoneNumbers: numbers,
       totalPolicies: policies,
     },
+    allCallsStopped: stop?.value === true,
     financials: {
       reconciledCallCount: costAgg._count.id,
       providerCostMicros: costAgg._sum.providerCostMicros ?? 0,
@@ -461,6 +464,24 @@ export async function getAdminTelephonyOverview() {
       marginMicros: costAgg._sum.marginMicros ?? 0,
     },
   };
+}
+
+/** Hangs up at the phone provider. Throws when the call may still be going on. */
+export async function hangUpCall(call: { mode: string; providerCallId: string | null }): Promise<void> {
+  if (!call.providerCallId) return;
+  if (call.mode === 'AI_VOICE') {
+    throw new AppError(
+      422,
+      'AI_CALL_CANNOT_BE_ENDED',
+      'The voice server cannot end an AI call that is already connected. It stops at its maximum length.'
+    );
+  }
+  try {
+    await asteriskAri.hangupCall(call.providerCallId, 'normal');
+  } catch (err) {
+    // Not found: the other side already hung up
+    if (!(err instanceof AppError && err.statusCode === 404)) throw err;
+  }
 }
 
 export type EmergencyAction =
@@ -487,17 +508,14 @@ export async function executeEmergencyControl(params: {
 
   switch (params.action) {
     case 'DISABLE_ALL_OUTBOUND': {
-      const r = await prisma.callingPolicy.updateMany({
-        data: { outboundCallingDisabled: true },
-      });
-      affected = r.count;
+      // Customers' own settings stay as they are, so ending the stop does not resume a paused customer
+      await setOutboundCallsStopped(true, params.actorUserId);
+      affected = await prisma.callingPolicy.count();
       break;
     }
     case 'ENABLE_ALL_OUTBOUND': {
-      const r = await prisma.callingPolicy.updateMany({
-        data: { outboundCallingDisabled: false },
-      });
-      affected = r.count;
+      await setOutboundCallsStopped(false, params.actorUserId);
+      affected = await prisma.callingPolicy.count({ where: { outboundCallingDisabled: false } });
       break;
     }
     case 'DISABLE_ALL_AI_VOICE': {
@@ -555,9 +573,7 @@ export async function executeEmergencyControl(params: {
       if (!params.targetId) throw new NotFoundError('targetId (callSessionId)');
       const call = await prisma.callSession.findUnique({ where: { id: params.targetId } });
       if (!call) throw new NotFoundError('CallSession');
-      if (call.providerCallId) {
-        await asteriskAri.hangupCall(call.providerCallId, 'normal').catch(() => {});
-      }
+      await hangUpCall(call);
       await transitionCallSession({
         organizationId: call.organizationId,
         callSessionId: call.id,

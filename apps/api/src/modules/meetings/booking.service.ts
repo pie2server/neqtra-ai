@@ -23,6 +23,7 @@ import {
 import { recordActivityEvent } from '../../lib/activity.js';
 import { getAccessToken } from '../../lib/integration-auth.js';
 import { logger } from '../../lib/logger.js';
+import { leadHappened, meetingHappened } from '../workflows/events.js';
 import { realtimeBus } from '../../lib/realtime.js';
 import { notifyMembers } from '../notifications/notify.js';
 import {
@@ -393,6 +394,7 @@ export async function bookMeeting(input: BookInput): Promise<Meeting> {
     await advanceLead(leadId);
   }
   await announce(meeting, input.actorId, input.actorId ? 'Meeting booked' : 'New booking');
+  void meetingHappened(meeting.id, 'meeting.booked');
   if (!input.detailsInReply) await sendDetailsIfWanted(meeting, input.actorId);
   return prisma.meeting.findUniqueOrThrow({ where: { id: meeting.id } });
 }
@@ -576,6 +578,7 @@ async function linkLead(input: BookInput): Promise<string | null> {
     },
   });
   realtimeBus.emit(organizationId, 'lead.created', { leadId: lead.id }, workspaceId);
+  void leadHappened(lead.id, 'lead.created');
   return lead.id;
 }
 
@@ -604,6 +607,7 @@ async function advanceLead(leadId: string) {
     { leadId, status: target.name },
     lead.workspaceId
   );
+  void leadHappened(leadId, 'lead.stage_changed');
 }
 
 /**

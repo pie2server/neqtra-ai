@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { OrganizationRole } from '@neqtra/types';
+import { TablePager } from '../../components/admin/AdminDataTable';
 import { api, ApiClientError } from '../../lib/api';
 import { useAuthStore } from '../../store/auth';
 import { useToastStore } from '../../store/toast';
@@ -70,6 +71,7 @@ interface PlanOption {
   code: string;
   name: string;
   monthlyPriceCents: number;
+  currency: string;
 }
 
 export function AdminTenantsPage() {
@@ -80,6 +82,8 @@ export function AdminTenantsPage() {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [search, statusFilter]);
   const [selectedTenantId, setSelectedTenantId] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
 
@@ -100,13 +104,14 @@ export function AdminTenantsPage() {
   });
 
   const tenantsQuery = useQuery({
-    queryKey: ['admin-tenants', search, statusFilter],
+    queryKey: ['admin-tenants', search, statusFilter, page],
     queryFn: () => {
       const qs = new URLSearchParams();
       if (search.trim()) qs.set('search', search.trim());
       if (statusFilter) qs.set('status', statusFilter);
-      const query = qs.toString();
-      return api.get<TenantListItem[]>(`/admin/tenants${query ? `?${query}` : ''}`);
+      qs.set('page', String(page));
+      qs.set('limit', '50');
+      return api.getPage<TenantListItem>(`/admin/tenants?${qs.toString()}`);
     },
   });
 
@@ -278,7 +283,7 @@ export function AdminTenantsPage() {
               <Skeleton key={i} className="h-14 w-full" />
             ))}
           </div>
-        ) : !tenantsQuery.data?.length ? (
+        ) : !tenantsQuery.data?.data.length ? (
           <EmptyState
             icon={<Building2 className="h-5 w-5" />}
             title="No tenants match your filters"
@@ -297,7 +302,7 @@ export function AdminTenantsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E7EB] text-xs">
-                {tenantsQuery.data.map((t) => (
+                {tenantsQuery.data.data.map((t) => (
                   <tr key={t.id} className="hover:bg-[#FAFAFA]">
                     <td className="py-3.5 px-4">
                       <p className="font-semibold text-[#111827]">{t.name}</p>
@@ -374,6 +379,14 @@ export function AdminTenantsPage() {
             </table>
           </div>
         )}
+        {tenantsQuery.data && (
+          <TablePager
+            page={page}
+            totalPages={tenantsQuery.data.meta.totalPages}
+            total={tenantsQuery.data.meta.total}
+            onPageChange={setPage}
+          />
+        )}
       </Card>
 
       {/* Create Tenant Modal */}
@@ -424,7 +437,7 @@ export function AdminTenantsPage() {
                   >
                     {(plansQuery.data ?? []).map((p) => (
                       <option key={p.id} value={p.code}>
-                        {p.name} (${p.monthlyPriceCents / 100}/mo)
+                        {p.name} ({p.currency} {p.monthlyPriceCents / 100}/mo)
                       </option>
                     ))}
                   </select>

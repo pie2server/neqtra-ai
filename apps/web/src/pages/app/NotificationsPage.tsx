@@ -6,6 +6,7 @@ import {
   CalendarCheck,
   CheckCheck,
   Mail,
+  PhoneIncoming,
   Sparkles,
   Users,
   Workflow,
@@ -16,6 +17,7 @@ import { Card, EmptyState, Skeleton } from '../../components/ui/Primitives';
 
 const ICONS: Record<string, typeof Bell> = {
   EMAIL: Mail,
+  CALL: PhoneIncoming,
   APPROVAL: Sparkles,
   MEETING: CalendarCheck,
   TEAM: Users,

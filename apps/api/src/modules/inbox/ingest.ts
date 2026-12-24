@@ -1,5 +1,6 @@
 import { prisma, type Integration } from '@neqtra/database';
 import type { NormalizedEmailMessage } from '@neqtra/integrations';
+import { messageArrived } from '../workflows/events.js';
 import { decideFolder, refileThread } from './folders.js';
 
 export interface IngestedEmail {
@@ -20,7 +21,7 @@ const squash = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 100);
  * Returns null when the email was already imported or has no usable counterpart address.
  */
 export async function ingestEmail(
-  integration: Pick<Integration, 'id' | 'organizationId' | 'workspaceId' | 'provider'>,
+  integration: Pick<Integration, 'id' | 'organizationId' | 'workspaceId' | 'provider' | 'createdAt'>,
   msg: NormalizedEmailMessage
 ): Promise<IngestedEmail | null> {
   const { organizationId, workspaceId } = integration;
@@ -187,6 +188,9 @@ export async function ingestEmail(
   });
 
   await recordMapping(saved.id);
+  if (!outbound && !msg.isDraft && !msg.isBulk && !msg.isAutomated) {
+    void messageArrived(saved.id, integration.createdAt);
+  }
   return {
     organizationId,
     workspaceId,

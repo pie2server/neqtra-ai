@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, GitBranch, Inbox, Plug, RotateCcw, ShieldOff, XCircle } from 'lucide-react';
 import { api, ApiClientError } from '../../lib/api';
@@ -17,10 +17,12 @@ import { AdminDataTable } from '../../components/admin/AdminDataTable';
 
 export function AdminAgentsPage() {
   const [status, setStatus] = useState('ALL');
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [status]);
   const query = useQuery({
-    queryKey: ['admin-agents', status],
+    queryKey: ['admin-agents', status, page],
     queryFn: () =>
-      api.get<{
+      api.getWithMeta<{
         agents: Array<{
           id: string;
           name: string;
@@ -38,7 +40,7 @@ export function AdminAgentsPage() {
           errorMessage: string | null;
           createdAt: string;
         }>;
-      }>(`/admin/agents?status=${status}`),
+      }>(`/admin/agents?status=${status}&page=${page}&limit=50`),
   });
 
   return (
@@ -66,7 +68,11 @@ export function AdminAgentsPage() {
       </FilterBar>
 
       <AdminDataTable
-        rows={query.data?.agents ?? []}
+        rows={query.data?.data.agents ?? []}
+        page={page}
+        totalPages={query.data?.meta.totalPages}
+        total={query.data?.meta.total}
+        onPageChange={setPage}
         rowKey={(a) => a.id}
         loading={query.isLoading}
         error={query.isError ? 'Failed to load agents' : null}
@@ -108,11 +114,11 @@ export function AdminAgentsPage() {
         ]}
       />
 
-      {query.data && query.data.failedExecutions.length > 0 && (
+      {query.data && query.data.data.failedExecutions.length > 0 && (
         <Card className="p-4">
           <h3 className="text-sm font-semibold text-[#111827] mb-2">Recent Failed Agent Executions</h3>
           <div className="divide-y divide-[#F0F0F0] text-xs">
-            {query.data.failedExecutions.map((f) => (
+            {query.data.data.failedExecutions.map((f) => (
               <div key={f.id} className="py-2 flex items-center justify-between gap-2">
                 <span className="font-mono">
                   {f.providerType} ({f.modelKey}) · {f.errorMessage ?? 'Execution error'}
@@ -351,12 +357,14 @@ export function AdminIntegrationsPage() {
   const qc = useQueryClient();
   const pushToast = useToastStore((s) => s.push);
   const [status, setStatus] = useState('ALL');
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [status]);
   const [confirmDisableId, setConfirmDisableId] = useState<string | null>(null);
 
   const query = useQuery({
-    queryKey: ['admin-integrations', status],
+    queryKey: ['admin-integrations', status, page],
     queryFn: () =>
-      api.get<{
+      api.getWithMeta<{
         integrations: Array<{
           id: string;
           provider: string;
@@ -376,7 +384,7 @@ export function AdminIntegrationsPage() {
           error: string | null;
           createdAt: string;
         }>;
-      }>(`/admin/integrations?status=${status}`),
+      }>(`/admin/integrations?status=${status}&page=${page}&limit=50`),
   });
 
   const disableMutation = useMutation({
@@ -421,7 +429,11 @@ export function AdminIntegrationsPage() {
       </FilterBar>
 
       <AdminDataTable
-        rows={query.data?.integrations ?? []}
+        rows={query.data?.data.integrations ?? []}
+        page={page}
+        totalPages={query.data?.meta.totalPages}
+        total={query.data?.meta.total}
+        onPageChange={setPage}
         rowKey={(i) => i.id}
         loading={query.isLoading}
         error={query.isError ? 'Failed to load integrations' : null}
@@ -480,11 +492,11 @@ export function AdminIntegrationsPage() {
         ]}
       />
 
-      {query.data && query.data.webhookFailures.length > 0 && (
+      {query.data && query.data.data.webhookFailures.length > 0 && (
         <Card className="p-4">
           <h3 className="text-sm font-semibold text-[#111827] mb-2">Recent Inbound Webhook Security Failures</h3>
           <div className="divide-y divide-[#F0F0F0] text-xs">
-            {query.data.webhookFailures.map((w) => (
+            {query.data.data.webhookFailures.map((w) => (
               <div key={w.id} className="py-2 flex items-center justify-between gap-2">
                 <span className="font-mono">
                   {w.provider} · {w.eventType} · {w.error ?? 'Signature verification failed'}

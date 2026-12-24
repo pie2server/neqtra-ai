@@ -256,6 +256,16 @@ export function AdminOrganizationsPage() {
       pushToast({ title: e instanceof ApiClientError ? e.message : 'Action failed', variant: 'error' }),
   });
 
+  const restoreMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/admin/tenants/${id}/restore`),
+    onSuccess: () => {
+      pushToast({ title: 'Organization reopened', description: 'Its owner has to choose a plan again.', variant: 'success' });
+      void qc.invalidateQueries({ queryKey: ['admin-orgs'] });
+    },
+    onError: (e) =>
+      pushToast({ title: e instanceof ApiClientError ? e.message : 'Not reopened', variant: 'error' }),
+  });
+
   const subMutation = useMutation({
     mutationFn: (id: string) =>
       api.patch(`/admin/tenants/${id}/subscription`, {
@@ -345,17 +355,28 @@ export function AdminOrganizationsPage() {
           <span className="text-xs text-[#6B7280] tabular-nums">
             {new Date(r.createdAt).toLocaleDateString()}
           </span>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={(e) => {
-              e.stopPropagation();
-              setSelectedTenantOrg({ id: r.id, name: r.name });
-              navigate(`/admin/tenant/${r.id}/overview`);
-            }}
-          >
-            Tenant Control <ArrowRight className="h-3 w-3" />
-          </Button>
+          {status === 'CLOSED' ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={restoreMutation.isPending}
+              onClick={() => restoreMutation.mutate(r.id)}
+            >
+              Reopen
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={(e) => {
+                e.stopPropagation();
+                setSelectedTenantOrg({ id: r.id, name: r.name });
+                navigate(`/admin/tenant/${r.id}/overview`);
+              }}
+            >
+              Tenant Control <ArrowRight className="h-3 w-3" />
+            </Button>
+          )}
           <Button
             size="sm"
             variant="ghost"
@@ -429,6 +450,7 @@ export function AdminOrganizationsPage() {
             <option value="TRIAL">Trial</option>
             <option value="SUSPENDED">Suspended</option>
             <option value="CANCELLED">Cancelled</option>
+            <option value="CLOSED">Closed by the owner</option>
           </select>
 
           <select
@@ -479,7 +501,7 @@ export function AdminOrganizationsPage() {
             }
           }
         }}
-        onRowClick={(r) => {
+        onRowClick={status === 'CLOSED' ? undefined : (r) => {
           setSelectedId(r.id);
           setDetailTab('overview');
           setSubForm({

@@ -56,7 +56,8 @@ export function refreshAccessToken(): Promise<string | null> {
   return refreshInFlight;
 }
 
-async function rawFetch<T>(path: string, options: RequestInit = {}, retry = true, envelope = false): Promise<T> {
+/** Sends the request as the signed-in person. Renews an expired sign-in once. */
+async function authorizedFetch(path: string, options: RequestInit, retry = true): Promise<Response> {
   const { accessToken, refreshToken, activeOrgId, activeWorkspaceId } = useAuthStore.getState();
 
   const headers = new Headers(options.headers);
@@ -84,22 +85,46 @@ async function rawFetch<T>(path: string, options: RequestInit = {}, retry = true
   if (res.status === 401 && retry && refreshToken && !path.startsWith('/auth/')) {
     // Another caller may already have refreshed while this request was in flight.
     if (useAuthStore.getState().accessToken !== accessToken || (await refreshAccessToken())) {
-      return rawFetch<T>(path, options, false, envelope);
+      return authorizedFetch(path, options, false);
     }
   }
+  return res;
+}
+
+async function rawFetch<T>(path: string, options: RequestInit = {}, envelope = false): Promise<T> {
+  const res = await authorizedFetch(path, options);
 
   const json = await res.json().catch(() => null);
-  if (!res.ok || !json?.success) {
-    throw new ApiClientError(
-      res.status,
-      json?.error?.code ?? 'REQUEST_FAILED',
-      json?.error?.message ??
-        (res.status >= 500 ? 'Neqtra is not responding. Try again in a moment.' : 'Request failed'),
-      json?.error?.details
-    );
-  }
-
+  if (!res.ok || !json?.success) throw errorOf(res, json);
   return (envelope ? json : json.data) as T;
+}
+
+function errorOf(
+  res: Response,
+  json: { error?: { code?: string; message?: string; details?: unknown } } | null
+): ApiClientError {
+  return new ApiClientError(
+    res.status,
+    json?.error?.code ?? 'REQUEST_FAILED',
+    json?.error?.message ??
+      (res.status >= 500 ? 'Neqtra is not responding. Try again in a moment.' : 'Request failed'),
+    json?.error?.details
+  );
+}
+
+/** Saves a file that only signed-in people may fetch. A plain link can't, it sends no sign-in. */
+async function download(path: string, fileName: string): Promise<void> {
+  const res = await authorizedFetch(path, { method: 'GET' });
+  if (!res.ok) throw errorOf(res, await res.json().catch(() => null));
+  const blob = await res.blob().catch(() => {
+    throw new ApiClientError(0, 'DOWNLOAD_BROKEN', 'The download stopped halfway. Try again.');
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 export interface PageMeta {
@@ -112,7 +137,10 @@ export interface PageMeta {
 export const api = {
   get: <T>(path: string) => rawFetch<T>(path, { method: 'GET' }),
   /** For paginated endpoints: returns the rows and the `meta` that `get` drops. */
-  getPage: <T>(path: string) => rawFetch<{ data: T[]; meta: PageMeta }>(path, { method: 'GET' }, true, true),
+  getPage: <T>(path: string) => rawFetch<{ data: T[]; meta: PageMeta }>(path, { method: 'GET' }, true),
+  /** Like getPage, for endpoints that return more than one list. */
+  getWithMeta: <T>(path: string) => rawFetch<{ data: T; meta: PageMeta }>(path, { method: 'GET' }, true),
+  download,
   post: <T>(path: string, body?: unknown) =>
     rawFetch<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
   patch: <T>(path: string, body?: unknown) =>

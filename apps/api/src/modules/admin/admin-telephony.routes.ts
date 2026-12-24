@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { loadReceptionists, syncNumber, whyNotAnswering } from '../receptionist/receptionist.service.js';
 import { prisma } from '@neqtra/database';
-import { NotFoundError } from '@neqtra/shared';
+import { AppError, NotFoundError } from '@neqtra/shared';
 import { requireAdminPermission, type AuthenticatedRequest } from '../../middleware/auth.js';
 import {
   executeEmergencyControl,
@@ -110,6 +111,104 @@ adminTelephonyRouter.delete(
         },
       });
       res.json({ success: true, data: { deleted: true } });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/** Numbers customers want to show when they call. Waiting ones first. */
+adminTelephonyRouter.get(
+  '/numbers',
+  requireAdminPermission('admin:orgs:read'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const page = Math.max(1, Math.floor(Number(req.query.page)) || 1);
+      const limit = 50;
+      const [numbers, total] = await Promise.all([
+        prisma.phoneNumber.findMany({
+          orderBy: [{ verifiedCallerId: 'asc' }, { createdAt: 'desc' }],
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        prisma.phoneNumber.count(),
+      ]);
+      const orgs = await prisma.organization.findMany({
+        where: { id: { in: numbers.map((n) => n.organizationId) } },
+        select: { id: true, name: true },
+      });
+      const names = new Map(orgs.map((o) => [o.id, o.name]));
+      const receptionists = await loadReceptionists({
+        enabled: true,
+        phoneNumberId: { in: numbers.map((n) => n.id) },
+      });
+      const answering = new Map(
+        receptionists.map((r) => [r.phoneNumberId, whyNotAnswering(r) ?? r.lineError ?? (r.lineNumber ? 'Live' : 'Being connected…')])
+      );
+      res.json({
+        success: true,
+        data: numbers.map((n) => ({
+          id: n.id,
+          e164Number: n.e164Number,
+          friendlyName: n.friendlyName,
+          status: n.status,
+          verifiedCallerId: n.verifiedCallerId,
+          createdAt: n.createdAt,
+          organizationId: n.organizationId,
+          organizationName: names.get(n.organizationId) ?? '',
+          receptionist: answering.get(n.id) ?? null,
+        })),
+        meta: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+adminTelephonyRouter.patch(
+  '/numbers/:id',
+  requireAdminPermission('admin:orgs:manage'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const { verified } = z.object({ verified: z.boolean() }).parse(req.body);
+      const number = await prisma.phoneNumber.findUnique({ where: { id: String(req.params.id) } });
+      if (!number) throw new NotFoundError('PhoneNumber');
+      // Otherwise one customer could get the calls of another
+      const holder = verified
+        ? await prisma.phoneNumber.findFirst({
+            where: {
+              e164Number: number.e164Number,
+              verifiedCallerId: true,
+              organizationId: { not: number.organizationId },
+            },
+            select: { organizationId: true },
+          })
+        : null;
+      if (holder) {
+        const org = await prisma.organization.findUnique({
+          where: { id: holder.organizationId },
+          select: { name: true },
+        });
+        throw new AppError(
+          409,
+          'NUMBER_HELD_BY_OTHER',
+          `This number is approved for ${org?.name ?? 'another customer'}. Withdraw that approval first.`
+        );
+      }
+      await prisma.phoneNumber.update({ where: { id: number.id }, data: { verifiedCallerId: verified } });
+      await prisma.auditLog.create({
+        data: {
+          organizationId: number.organizationId,
+          userId: req.auth!.userId,
+          action: verified ? 'PHONE_NUMBER_VERIFIED' : 'PHONE_NUMBER_UNVERIFIED',
+          resource: 'PhoneNumber',
+          resourceId: number.id,
+          details: { e164Number: number.e164Number },
+        },
+      });
+      await syncNumber(number.id);
+      res.json({ success: true, data: { id: number.id, verifiedCallerId: verified } });
     } catch (err) {
       next(err);
     }

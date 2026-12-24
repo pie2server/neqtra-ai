@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Globe,
+  KeyRound,
   Layers,
   LogOut,
   Menu,
@@ -34,6 +35,7 @@ import {
 import { Badge } from '../components/ui/Primitives';
 import { Modal } from '../components/ui/Modal';
 import { AdminBreadcrumbs } from '../components/admin/AdminPrimitives';
+import { TwoFactorCard } from '../components/settings/SecurityCards';
 import { ImpersonationBanner } from '../components/admin/ImpersonationBanner';
 import { cn } from '../lib/cn';
 import { hasAdminPermission, type AdminPermission } from '@neqtra/types';
@@ -441,6 +443,14 @@ export function AdminLayout() {
             >
               {userInitials}
             </div>
+            <Link
+              to="/admin/account"
+              title="Your sign-in: password, two-step sign-in, devices"
+              aria-label="Your sign-in"
+              className="p-1.5 rounded-full text-[var(--sb-muted)] hover:bg-black/[0.06] transition-colors shrink-0"
+            >
+              <KeyRound className="h-4 w-4" />
+            </Link>
             <button
               type="button"
               onClick={() => void logout()}
@@ -472,6 +482,14 @@ export function AdminLayout() {
                 </p>
               </div>
             </div>
+            <Link
+              to="/admin/account"
+              title="Your sign-in: password, two-step sign-in, devices"
+              aria-label="Your sign-in"
+              className="p-1.5 rounded-full text-[var(--sb-muted)] hover:bg-black/[0.06] transition-colors shrink-0"
+            >
+              <KeyRound className="h-4 w-4" />
+            </Link>
             <button
               type="button"
               onClick={() => void logout()}
@@ -729,7 +747,11 @@ export function AdminLayout() {
         </header>
 
         <main className="flex-1 p-4 sm:p-5 lg:p-7 max-w-[1460px] w-full mx-auto min-w-0">
-          <Outlet />
+          {user?.adminTwoFactorRequired && !user.twoFactorEnabled ? (
+            <TwoFactorCard why="Admins need two-step sign-in. Turn it on to continue." />
+          ) : (
+            <Outlet />
+          )}
         </main>
       </div>
 

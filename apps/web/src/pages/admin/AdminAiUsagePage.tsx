@@ -71,7 +71,7 @@ export function AdminAiUsagePage() {
 
   const orgsQuery = useQuery({
     queryKey: ['admin-orgs-mini'],
-    queryFn: () => api.get<Array<{ id: string; name: string }>>('/admin/tenants'),
+    queryFn: () => api.get<Array<{ id: string; name: string }>>('/admin/tenants?limit=500'),
   });
 
   const aiQuery = useQuery({

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma, type Prisma } from '@neqtra/database';
 import { NotFoundError, ValidationError } from '@neqtra/shared';
+import { assertOwnerIsMember } from '../../lib/members.js';
 import { toE164 } from '../../lib/phone.js';
 import {
   requireAuth,
@@ -10,7 +11,9 @@ import {
   type AuthenticatedRequest,
 } from '../../middleware/auth.js';
 import { recordActivityEvent } from '../../lib/activity.js';
-import { sanitizeCsvCell } from '../../lib/csv.js';
+import { createContact } from '../../lib/contacts.js';
+import { parseCsv, sanitizeCsvCell, sendCsv } from '../../lib/csv.js';
+import { leadHappened } from '../workflows/events.js';
 import { realtimeBus } from '../../lib/realtime.js';
 import { notifyMembers } from '../notifications/notify.js';
 import { enrichLeadCompany } from './enrichment.service.js';
@@ -44,6 +47,14 @@ async function notifyLeadOwner(
   });
 }
 
+async function findStage(workspaceId: string, stageId: string) {
+  const stage = await prisma.pipelineStage.findFirst({
+    where: { id: stageId, pipeline: { workspaceId } },
+  });
+  if (!stage) throw new NotFoundError('PipelineStage');
+  return stage;
+}
+
 export const leadsRouter = Router();
 
 leadsRouter.use(requireAuth, requireTenantContext);
@@ -67,7 +78,7 @@ const createLeadSchema = z.object({
   expectedCloseDate: z.string().datetime().optional().nullable(),
   notes: z.string().max(4000).optional().nullable(),
   tags: z.array(z.string().trim().min(1)).optional(),
-  customFields: z.record(z.unknown()).optional(),
+  customFields: z.record(z.string(), z.unknown()).optional(),
 });
 
 const updateLeadSchema = z.object({
@@ -81,7 +92,7 @@ const updateLeadSchema = z.object({
   lostReason: z.string().max(500).nullable().optional(),
   nextFollowUpAt: z.string().datetime().nullable().optional(),
   notes: z.string().max(4000).nullable().optional(),
-  customFields: z.record(z.unknown()).optional(),
+  customFields: z.record(z.string(), z.unknown()).optional(),
   contact: z
     .object({
       firstName: z.string().trim().min(1).optional(),
@@ -186,6 +197,8 @@ leadsRouter.post(
       const input = createLeadSchema.parse(req.body);
       if (!input.email && !input.phone) throw new ValidationError('Email or phone is required');
       const phoneE164 = toE164(input.phone);
+      await assertOwnerIsMember(req.tenant!.organizationId, input.ownerId);
+      const chosenStage = input.stageId ? await findStage(workspaceId, input.stageId) : null;
 
       // Find or create Contact in this workspace: by email, or by normalized phone when there is no email.
       let contact = input.email
@@ -197,28 +210,26 @@ leadsRouter.post(
             })
           : null;
       if (!contact) {
-        contact = await prisma.contact.create({
-          data: {
-            organizationId: req.tenant!.organizationId,
-            workspaceId,
-            firstName: input.firstName,
-            lastName: input.lastName ?? null,
-            email: input.email ?? null,
-            phone: input.phone ?? null,
-            phoneE164,
-            company: input.company ?? null,
-            website: input.website ?? null,
-            jobTitle: input.jobTitle ?? null,
-            country: input.country ?? null,
-            industry: input.industry ?? null,
-            source: input.source,
-          },
+        contact = await createContact({
+          organizationId: req.tenant!.organizationId,
+          workspaceId,
+          firstName: input.firstName,
+          lastName: input.lastName ?? null,
+          email: input.email ?? null,
+          phone: input.phone ?? null,
+          phoneE164,
+          company: input.company ?? null,
+          website: input.website ?? null,
+          jobTitle: input.jobTitle ?? null,
+          country: input.country ?? null,
+          industry: input.industry ?? null,
+          source: input.source,
         });
       }
 
       // Resolve default stage if not provided
-      let stageId = input.stageId ?? null;
-      let status = input.status;
+      let stageId = chosenStage?.id ?? null;
+      let status = chosenStage?.name ?? input.status;
       if (!stageId) {
         const defaultPipeline = await prisma.pipeline.findFirst({
           where: { workspaceId, isDefault: true },
@@ -287,6 +298,7 @@ leadsRouter.post(
         { leadId: lead.id, status: lead.status },
         workspaceId
       );
+      void leadHappened(lead.id, 'lead.created');
 
       res.status(201).json({ success: true, data: lead });
     } catch (err) {
@@ -308,6 +320,8 @@ leadsRouter.post(
           status: z.string().trim().min(1).optional(),
         })
         .parse(req.body);
+
+      await assertOwnerIsMember(req.tenant!.organizationId, input.ownerId);
 
       const data: Prisma.LeadUncheckedUpdateManyInput = {};
       if (input.ownerId !== undefined) data.ownerId = input.ownerId;
@@ -347,23 +361,27 @@ leadsRouter.get(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const workspaceId = await resolveWorkspaceId(req);
-      const leads = await prisma.lead.findMany({
-        where: {
-          organizationId: req.tenant!.organizationId,
-          workspaceId,
-          deletedAt: null,
-          mergedIntoId: null,
-        },
-        include: { contact: true, owner: { select: { email: true } }, stage: true },
-        orderBy: { createdAt: 'desc' },
-      });
-
       const header =
         'firstName,lastName,email,phone,company,jobTitle,source,score,status,dealValueUsd,ownerEmail';
       const esc = sanitizeCsvCell;
 
-      const rows = leads.map((l) =>
-        [
+      await sendCsv(
+        res,
+        'neqtra-leads.csv',
+        header,
+        (page) =>
+          prisma.lead.findMany({
+            where: {
+              organizationId: req.tenant!.organizationId,
+              workspaceId,
+              deletedAt: null,
+              mergedIntoId: null,
+            },
+            include: { contact: true, owner: { select: { email: true } }, stage: true },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            ...page,
+          }),
+        (l) => [
           esc(l.contact.firstName),
           esc(l.contact.lastName),
           esc(l.contact.email),
@@ -375,12 +393,8 @@ leadsRouter.get(
           esc(l.stage?.name ?? l.status),
           esc((l.dealValueCents / 100).toFixed(2)),
           esc(l.owner?.email),
-        ].join(',')
+        ]
       );
-
-      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', 'attachment; filename="neqtra-leads.csv"');
-      res.send([header, ...rows].join('\n'));
     } catch (err) {
       next(err);
     }
@@ -394,15 +408,12 @@ leadsRouter.post(
     try {
       const workspaceId = await resolveWorkspaceId(req);
       const body = z.object({ csv: z.string().min(1) }).parse(req.body);
-      const lines = body.csv
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter(Boolean);
+      const lines = parseCsv(body.csv);
       if (lines.length < 2) {
         throw new ValidationError('CSV must contain a header row and at least one lead row');
       }
 
-      const headers = lines[0].split(',').map((h) => h.replace(/^"|"$/g, '').trim().toLowerCase());
+      const headers = lines[0].map((h) => h.toLowerCase());
       const emailIdx = headers.indexOf('email');
       if (emailIdx === -1) {
         throw new ValidationError('CSV must include an "email" column');
@@ -419,7 +430,7 @@ leadsRouter.post(
       const errors: string[] = [];
 
       for (let i = 1; i < lines.length; i++) {
-        const cols = lines[i].split(',').map((c) => c.replace(/^"|"$/g, '').trim());
+        const cols = lines[i];
         const email = cols[emailIdx]?.toLowerCase();
         if (!email || !email.includes('@')) {
           errors.push(`Row ${i + 1}: invalid email`);
@@ -443,19 +454,17 @@ leadsRouter.post(
             continue;
           }
         } else {
-          contact = await prisma.contact.create({
-            data: {
-              organizationId: req.tenant!.organizationId,
-              workspaceId,
-              firstName: getCol('firstname') ?? getCol('first_name') ?? email.split('@')[0],
-              lastName: getCol('lastname') ?? getCol('last_name'),
-              email,
-              phone: getCol('phone'),
-              phoneE164: toE164(getCol('phone')),
-              company: getCol('company'),
-              jobTitle: getCol('jobtitle') ?? getCol('job_title'),
-              source: getCol('source') ?? 'csv_import',
-            },
+          contact = await createContact({
+            organizationId: req.tenant!.organizationId,
+            workspaceId,
+            firstName: getCol('firstname') ?? getCol('first_name') ?? email.split('@')[0],
+            lastName: getCol('lastname') ?? getCol('last_name'),
+            email,
+            phone: getCol('phone'),
+            phoneE164: toE164(getCol('phone')),
+            company: getCol('company'),
+            jobTitle: getCol('jobtitle') ?? getCol('job_title'),
+            source: getCol('source') ?? 'csv_import',
           });
         }
 
@@ -752,6 +761,13 @@ leadsRouter.patch(
         include: { stage: true },
       });
       if (!existing) throw new NotFoundError('Lead');
+      const targetStage =
+        input.stageId && input.stageId !== existing.stageId
+          ? await findStage(existing.workspaceId, input.stageId)
+          : null;
+      if (input.ownerId !== existing.ownerId) {
+        await assertOwnerIsMember(req.tenant!.organizationId, input.ownerId);
+      }
 
       if (input.contact) {
         if (input.contact.phone === null) {
@@ -767,24 +783,13 @@ leadsRouter.patch(
         });
       }
 
-      let nextStatus = input.status;
-      if (input.stageId && input.stageId !== existing.stageId) {
-        const targetStage = await prisma.pipelineStage.findFirst({
-          where: {
-            id: input.stageId,
-            pipeline: { organizationId: req.tenant!.organizationId },
-          },
-        });
-        if (!targetStage) throw new NotFoundError('PipelineStage');
-        nextStatus = targetStage.name;
-      }
 
       const updated = await prisma.lead.update({
         where: { id: existing.id },
         data: {
           source: input.source,
           score: input.score,
-          status: nextStatus,
+          status: targetStage?.name ?? input.status,
           stageId: input.stageId,
           ownerId: input.ownerId,
           dealValueCents: input.dealValueCents,
@@ -854,6 +859,8 @@ leadsRouter.patch(
         { leadId: updated.id, status: updated.status },
         existing.workspaceId
       );
+      void leadHappened(updated.id, 'lead.updated');
+      if (updated.stageId !== existing.stageId) void leadHappened(updated.id, 'lead.stage_changed');
 
       res.json({ success: true, data: updated });
     } catch (err) {

@@ -1,5 +1,5 @@
 import type { CallLifecycleStatus } from '@neqtra/database';
-import { assertVoiceOutboundEnabled } from '../../lib/voice-guard.js';
+import { assertOutboundCallsNotStopped, assertVoiceOutboundEnabled } from '../../lib/voice-guard.js';
 import { asteriskAri, type AsteriskAriAdapter } from './asterisk-ari.adapter.js';
 import { normalizeAriEvent } from './asterisk-ari.events.js';
 
@@ -79,6 +79,7 @@ export class ByoSipTrunkAdapter implements TelephonyProviderAdapter {
 
   async initiateCall(input: ProviderInitiateCallInput): Promise<{ providerCallId: string }> {
     assertVoiceOutboundEnabled();
+    await assertOutboundCallsNotStopped();
     const targetEndpoint = input.trunkName
       ? `PJSIP/${input.toNumber}@${input.trunkName}`
       : input.sipEndpoint

@@ -121,6 +121,8 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
       BILLING_ALERT_FROM_EMAIL: ${BILLING_ALERT_FROM_EMAIL:-}
+      # Alerts when the background jobs or the voice server stop, see docs/BACKUPS_AND_ALERTS.md
+      HEARTBEAT_URL: ${HEARTBEAT_URL:-}
       OUTBOUND_OUTBOX_ENABLED: ${OUTBOUND_OUTBOX_ENABLED:-false}
       # AI Providers
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
@@ -186,7 +188,34 @@ services:
     expose:
       - "80"
 
+  # Daily database backup, see docs/BACKUPS_AND_ALERTS.md
+  backup:
+    build:
+      context: ./infra/backup
+      args:
+        PG_VERSION: "16"
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-neqtra}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-neqtra_ai}
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:-}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      BACKUP_S3_REGION: ${BACKUP_S3_REGION:-us-east-1}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_ACCESS_KEY: ${BACKUP_S3_ACCESS_KEY:-}
+      BACKUP_S3_SECRET_KEY: ${BACKUP_S3_SECRET_KEY:-}
+      BACKUP_HEARTBEAT_URL: ${BACKUP_HEARTBEAT_URL:-}
+    volumes:
+      - neqtra_backups:/backups
+
 volumes:
+  neqtra_backups:
   neqtra_pgdata:
   neqtra_redisdata:
   asterisk_recordings:

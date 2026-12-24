@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma, Prisma } from '@neqtra/database';
 import { isTimezone, zonedToUtc } from '@neqtra/integrations';
+import { meetingHappened } from '../workflows/events.js';
 import { recordActivityEvent } from '../../lib/activity.js';
 import { AppError, ConflictError, NotFoundError, slugify, ValidationError } from '@neqtra/shared';
 import {
@@ -530,6 +531,7 @@ meetingsRouter.post(
         eventType: 'MEETING_NO_SHOW',
         title: `Marked meeting no-show: ${existing.title}`,
       });
+      void meetingHappened(existing.id, 'meeting.no_show');
       await draftMeetingFollowUp(existing, 'noShow');
       res.json({ success: true, data: updated });
     } catch (err) {

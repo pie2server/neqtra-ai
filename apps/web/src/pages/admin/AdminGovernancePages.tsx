@@ -183,10 +183,25 @@ export function AdminSecurityPage() {
   );
 }
 
+interface TicketRow {
+  id: string;
+  subject: string;
+  description: string;
+  severity: string;
+  status: string;
+  createdAt: string;
+  resolutionNotes: string | null;
+  organization: { id: string; name: string };
+  assignedAdmin?: { email: string } | null;
+}
+
 export function AdminSupportPage() {
   const qc = useQueryClient();
   const pushToast = useToastStore((s) => s.push);
 
+  const [page, setPage] = useState(1);
+  const [openTicket, setOpenTicket] = useState<TicketRow | null>(null);
+  const [answer, setAnswer] = useState('');
   const [newTicketOpen, setNewTicketOpen] = useState(false);
   const [ticketForm, setTicketForm] = useState({
     organizationId: '',
@@ -197,24 +212,13 @@ export function AdminSupportPage() {
 
   const orgsQuery = useQuery({
     queryKey: ['admin-support-orgs'],
-    queryFn: () => api.get<Array<{ id: string; name: string }>>('/admin/tenants'),
+    queryFn: () => api.get<Array<{ id: string; name: string }>>('/admin/tenants?limit=500'),
   });
 
   const ticketsQuery = useQuery({
-    queryKey: ['admin-support-tickets'],
+    queryKey: ['admin-support-tickets', page],
     queryFn: () =>
-      api.get<
-        Array<{
-          id: string;
-          subject: string;
-          description: string;
-          severity: string;
-          status: string;
-          createdAt: string;
-          organization: { id: string; name: string };
-          assignedAdmin?: { email: string } | null;
-        }>
-      >('/admin/support/tickets'),
+      api.getPage<TicketRow>(`/admin/support/tickets?page=${page}&limit=50`),
   });
 
   const createTicketMutation = useMutation({
@@ -230,9 +234,13 @@ export function AdminSupportPage() {
   });
 
   const resolveTicketMutation = useMutation({
-    mutationFn: (id: string) => api.patch(`/admin/support/tickets/${id}`, { status: 'RESOLVED' }),
+    mutationFn: ({ id, status }: { id: string; status: 'RESOLVED' | 'WAITING_CUSTOMER' }) =>
+      api.patch(`/admin/support/tickets/${id}`, { status, resolutionNotes: answer.trim() || undefined }),
+    onError: (e) =>
+      pushToast({ title: e instanceof ApiClientError ? e.message : 'Ticket was not saved', variant: 'error' }),
     onSuccess: () => {
-      pushToast({ title: 'Ticket marked resolved', variant: 'success' });
+      pushToast({ title: 'Customer notified', variant: 'success' });
+      setOpenTicket(null);
       void qc.invalidateQueries({ queryKey: ['admin-support-tickets'] });
     },
   });
@@ -254,7 +262,11 @@ export function AdminSupportPage() {
       </div>
 
       <AdminDataTable
-        rows={ticketsQuery.data ?? []}
+        rows={ticketsQuery.data?.data ?? []}
+        page={page}
+        totalPages={ticketsQuery.data?.meta.totalPages}
+        total={ticketsQuery.data?.meta.total}
+        onPageChange={setPage}
         rowKey={(t) => t.id}
         loading={ticketsQuery.isLoading}
         error={ticketsQuery.isError ? 'Failed to load tickets' : null}
@@ -280,17 +292,61 @@ export function AdminSupportPage() {
             key: 'act',
             header: 'Actions',
             align: 'right',
-            render: (t) =>
-              t.status !== 'RESOLVED' ? (
-                <Button size="sm" variant="secondary" onClick={() => resolveTicketMutation.mutate(t.id)}>
-                  Resolve
-                </Button>
-              ) : (
-                <span className="text-xs text-[#6B7280]">Resolved</span>
-              ),
+            render: (t) => (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setAnswer(t.resolutionNotes ?? '');
+                  setOpenTicket(t);
+                }}
+              >
+                Open
+              </Button>
+            ),
           },
         ]}
       />
+
+      <Modal
+        open={Boolean(openTicket)}
+        onClose={() => setOpenTicket(null)}
+        title={openTicket?.subject}
+        description={openTicket?.organization.name}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={!answer.trim() || resolveTicketMutation.isPending}
+              onClick={() => resolveTicketMutation.mutate({ id: openTicket!.id, status: 'WAITING_CUSTOMER' })}
+            >
+              Send answer
+            </Button>
+            <Button
+              size="sm"
+              disabled={resolveTicketMutation.isPending}
+              onClick={() => resolveTicketMutation.mutate({ id: openTicket!.id, status: 'RESOLVED' })}
+            >
+              Resolve
+            </Button>
+          </>
+        }
+      >
+        <p className="text-xs text-[#374151] whitespace-pre-wrap break-words max-h-60 overflow-y-auto">
+          {openTicket?.description}
+        </p>
+        <label className="block mt-4 text-xs font-medium text-[#111827]">
+          Answer (the customer sees this)
+          <textarea
+            rows={4}
+            maxLength={4000}
+            value={answer}
+            onChange={(e) => setAnswer(e.target.value)}
+            className="w-full mt-1 p-2.5 rounded-lg border border-[#E5E7EB] text-xs font-normal"
+          />
+        </label>
+      </Modal>
 
       <Modal
         open={newTicketOpen}

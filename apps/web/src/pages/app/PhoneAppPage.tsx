@@ -22,6 +22,7 @@ import { useToastStore } from '../../store/toast';
 
 const TYPES = [
   ['EMAIL', 'New customer emails', 'Not newsletters, promotions or spam.'],
+  ['CALL', 'Calls', 'Calls that your AI receptionist answered.'],
   ['APPROVAL', 'Approvals', 'AI replies and workflow steps waiting for your OK.'],
   ['MEETING', 'Bookings', 'New, moved and cancelled meetings.'],
   ['TEAM', 'Team', 'Work assigned to you, and new team members.'],
