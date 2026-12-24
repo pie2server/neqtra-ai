@@ -26,8 +26,7 @@ const LegalPage = lazyNamed(() => import('./pages/public/MarketingPages'), 'Lega
 const McpPublicPage = lazyNamed(() => import('./pages/public/MarketingPages'), 'McpPublicPage');
 const PricingPage = lazyNamed(() => import('./pages/public/MarketingPages'), 'PricingPage');
 const RoadmapPage = lazyNamed(() => import('./pages/public/MarketingPages'), 'RoadmapPage');
-const LoginPage = lazyNamed(() => import('./pages/public/LoginPage'), 'LoginPage');
-const RegisterPage = lazyNamed(() => import('./pages/public/RegisterPage'), 'RegisterPage');
+const AuthPage = lazyNamed(() => import('./pages/public/AuthPage'), 'AuthPage');
 const ForgotPasswordPage = lazyNamed(() => import('./pages/public/PasswordPages'), 'ForgotPasswordPage');
 const InvitePage = lazyNamed(() => import('./pages/public/InvitePage'), 'InvitePage');
 const NotFoundPage = lazyNamed(() => import('./pages/NotFoundPage'), 'NotFoundPage');
@@ -186,9 +185,11 @@ export function App() {
           <Route path="*" element={<NotFoundPage />} />
         </Route>
 
-        {/* Full-Page Split-Screen Auth Routes */}
-        <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
-        <Route path="/register" element={<GuestRoute><RegisterPage /></GuestRoute>} />
+        {/* One element for both, so that switching between them animates instead of reloading */}
+        <Route element={<GuestRoute><AuthPage /></GuestRoute>}>
+          <Route path="/login" element={null} />
+          <Route path="/register" element={null} />
+        </Route>
 
         {/* Customers book here without an account */}
         <Route path="/get-app" element={<GetAppPage />} />

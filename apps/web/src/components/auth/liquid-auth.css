@@ -1,0 +1,197 @@
+/* Sizes follow the card's width (cqw), so the card keeps the reference's proportions at any size. */
+.liquid-auth {
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+  overflow-x: clip;
+  color: #141414;
+  font-family: Inter, system-ui, sans-serif;
+  background:
+    radial-gradient(38% 34% at 0% 8%, rgba(214, 255, 92, 0.5), transparent 72%),
+    radial-gradient(34% 40% at 100% 62%, rgba(206, 255, 50, 0.45), transparent 72%),
+    radial-gradient(40% 34% at 0% 100%, rgba(214, 255, 92, 0.42), transparent 72%),
+    radial-gradient(46% 40% at 62% 12%, rgba(226, 222, 250, 0.55), transparent 74%),
+    radial-gradient(50% 44% at 78% 100%, rgba(224, 226, 236, 0.7), transparent 74%),
+    #f8f8fb;
+}
+.liquid-auth::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(#dcf58f, #dcf58f) 86% 11% / 10px 10px,
+    linear-gradient(#e0f59c, #e0f59c) 93% 55% / 10px 10px,
+    linear-gradient(#e2f5a4, #e2f5a4) 8% 88% / 10px 10px,
+    radial-gradient(circle, #c9cbd2 1.5px, transparent 2px) 5% 58% / 5px 5px,
+    radial-gradient(circle, #c9cbd2 1.5px, transparent 2px) 95% 22% / 5px 5px,
+    radial-gradient(circle, #c9cbd2 1.5px, transparent 2px) 80% 95% / 5px 5px;
+  background-repeat: no-repeat;
+}
+.la-page {
+  width: min(780px, 100% - 32px, max(640px, (100dvh - 258px) * 1.178));
+  margin: 0 auto;
+  padding: clamp(18px, 3dvh, 36px) 0 16px;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.la-header { container-type: inline-size; }
+.la-brand { display: flex; align-items: center; justify-content: space-between; }
+.la-brand a { display: inline-flex; align-items: center; min-height: 40px; border-radius: 8px; }
+.la-brand img { height: clamp(22px, 3.7cqw, 29px); width: auto; filter: brightness(0); }
+.la-pill {
+  padding: 0.62em 1.7em;
+  border: 1.5px solid #e3e3e6;
+  border-radius: 99px;
+  background: #fff;
+  font-size: clamp(12px, 1.9cqw, 15px);
+  font-weight: 600;
+  line-height: 1.2;
+}
+/* Google serves Inter as a variable font, so the reference's extra-bold weight needs no new download */
+.liquid-auth h1, .liquid-auth h2, .la-welcome-title {
+  font-family: Inter, system-ui, sans-serif;
+  font-weight: 700;
+  font-variation-settings: 'wght' 800;
+  letter-spacing: -0.035em;
+}
+.liquid-auth h1 { margin: 2px 0 0; font-size: clamp(40px, 9.5cqw, 74px); line-height: 1.1; letter-spacing: -0.022em; }
+.la-header p { margin: 0 0 20px; color: #6d6d72; font-size: clamp(15px, 2.9cqw, 22px); line-height: 1.35; }
+
+.la-card-shadow {
+  border-radius: 34px;
+  box-shadow: 0 7px 0 -1px rgba(60, 70, 40, 0.13), 0 18px 34px -14px rgba(40, 48, 20, 0.2), 0 0 0 1px #dcdde1;
+}
+.la-card {
+  container-type: inline-size;
+  position: relative;
+  /* Without this, aspect-ratio widens the card when an error makes it taller */
+  width: 100%;
+  overflow: hidden;
+  border-radius: 34px;
+  background: #fff;
+  /* Until the first measurement */
+  aspect-ratio: 1.178;
+}
+.la-form { position: absolute; inset: 0; }
+.la-form-inner { width: 50%; padding: 13.6cqw 5.1cqw 4cqw 5.9cqw; }
+.la-form-register .la-form-inner { padding: 8.4cqw 5.9cqw 4cqw 5.1cqw; }
+.la-form-login .la-form-inner { margin-left: 50%; }
+.la-liquid { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+.la-welcome { position: absolute; top: 0; left: 0; width: 50%; padding: 6cqw 5.1cqw; pointer-events: none; }
+.la-welcome-register { left: 50.6%; }
+.la-welcome img { height: 3.7cqw; width: auto; filter: brightness(0); }
+.la-welcome-title { margin: 15.6cqw 0 0; font-size: 7.4cqw; line-height: 0.98; color: #0d1a08; }
+.la-welcome-text { margin: 2.2cqw 0 0; font-size: 2.2cqw; font-weight: 600; color: #3c5608; }
+.la-welcome hr { width: 34.5cqw; margin: 8.2cqw 0 0; border: 0; border-top: 1.5px solid rgba(74, 104, 0, 0.45); }
+
+.la-form h2 { margin: 0; font-size: clamp(26px, 4.8cqw, 38px); line-height: 1.12; outline: none; }
+.la-sub { margin: 1.1cqw 0 2.5cqw; color: #77777c; font-size: clamp(14px, 2.15cqw, 17px); line-height: 1.35; }
+.la-form form { display: flex; flex-direction: column; }
+.la-field { margin-bottom: 1.95cqw; }
+.la-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.la-field label {
+  display: block;
+  margin-bottom: 0.8cqw;
+  color: #55555a;
+  font-size: clamp(11px, 1.7cqw, 13px);
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.la-control { position: relative; }
+.la-control input {
+  display: block;
+  width: 100%;
+  height: clamp(46px, 6.8cqw, 54px);
+  padding: 0 16px;
+  border: 1.5px solid #e6e6e9;
+  border-radius: 12px;
+  background: #f6f5f6;
+  color: #141414;
+  font-size: 16px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.la-form-register .la-control input { height: clamp(44px, 6.2cqw, 49px); }
+.la-control input::placeholder { color: #75757a; }
+.la-control input:hover { border-color: #d2d2d7; }
+.la-control input:focus { outline: none; border-color: #141414; box-shadow: 0 0 0 4px rgba(200, 255, 0, 0.55); }
+.la-control input[aria-invalid='true'] { border-color: #d11f2f; }
+.la-control input[type='password'], .la-control input.la-has-eye { padding-right: 46px; }
+.la-eye {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  color: #75757a;
+}
+.la-eye:hover { color: #141414; }
+.la-error, .la-hint { margin: 5px 0 0; font-size: 12.5px; line-height: 1.35; }
+.la-error { color: #b91c1c; }
+.la-hint { color: #6d6d72; }
+.la-alert {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 1.7cqw;
+  padding: 10px 12px;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.la-links { display: flex; justify-content: space-between; margin: -2px 0 4.4cqw; font-size: 12.5px; }
+.la-links a { padding: 5px 0; color: #6d6d72; }
+.la-links a:hover, .la-legal a:hover { color: #141414; text-decoration: underline; }
+.la-form .la-submit {
+  position: relative;
+  width: 100%;
+  height: clamp(50px, 7.7cqw, 60px);
+  border-radius: 14px;
+  background: #181a17;
+  color: #fff;
+  font-size: clamp(16px, 2.3cqw, 18px);
+}
+.la-form-register .la-submit { margin-top: 1.6cqw; height: clamp(50px, 7.1cqw, 55px); }
+.la-form .la-submit:hover { background: #000; opacity: 1; }
+.la-submit > svg:last-child:not(.animate-spin) { position: absolute; right: 22px; transition: transform 0.2s; }
+.la-submit:hover > svg:last-child:not(.animate-spin) { transform: translateX(3px); }
+.la-switch { margin: 3.4cqw 0 0; text-align: center; color: #77777c; font-size: clamp(14px, 1.95cqw, 15px); line-height: 1.3; }
+.la-form-register .la-switch { margin-top: 2.4cqw; }
+.la-switch a { display: inline-block; padding: 5px 12px 8px; color: #141414; font-size: clamp(15px, 2.05cqw, 16px); font-weight: 700; }
+.la-switch a:hover { text-decoration: underline; }
+.la-legal { display: flex; justify-content: center; gap: 20px; margin-top: 20px; font-size: 12.5px; }
+.la-legal a { padding: 4px; color: #6d6d72; }
+.liquid-auth :is(a, button):focus-visible { outline: 3px solid #141414; outline-offset: 2px; box-shadow: none; }
+
+@media (max-width: 699.98px) {
+  .la-page { width: min(480px, 100% - 32px); justify-content: flex-start; }
+  .liquid-auth h1 { font-size: clamp(38px, 12cqw, 56px); }
+  .la-card, .la-card-shadow { border-radius: 26px; }
+  .la-card { scroll-margin-top: 12px; aspect-ratio: auto; }
+  /* The green panel (208px) is above the sign-in form and below the sign-up form */
+  .la-form .la-form-inner { width: 100%; margin: 0; padding: 46px 22px 22px; }
+  .la-form.la-form-login .la-form-inner { margin-top: 208px; }
+  .la-form-register .la-form-inner { padding: 26px 22px 44px; }
+  .la-sub { margin: 4px 0 16px; }
+  .la-field { margin-bottom: 13px; }
+  .la-field label { margin-bottom: 6px; font-size: 12px; }
+  .la-form .la-control input { height: 48px; }
+  .la-links { margin: -6px 0 10px; }
+  .la-links a { padding: 12px 0; }
+  .la-form .la-submit { height: 54px; }
+  .la-form .la-switch { margin-top: 14px; }
+  .la-switch a { padding: 12px 20px; }
+  .la-legal a { padding: 12px 8px; }
+  .la-welcome { width: 100%; left: 0; padding: 22px; }
+  .la-welcome-register { top: auto; bottom: 0; height: 176px; padding-top: 14px; }
+  .la-welcome img { height: 20px; }
+  .la-welcome-title { margin-top: 22px; font-size: 34px; }
+  .la-welcome-text { margin-top: 8px; font-size: 14px; }
+  .la-welcome hr { display: none; }
+}

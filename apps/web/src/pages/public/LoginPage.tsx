@@ -3,14 +3,12 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
+import { AlertCircle, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import type { AuthUserDTO } from '@neqtra/types';
 import { api, ApiClientError } from '../../lib/api';
 import { useAuthStore } from '../../store/auth';
 import { useToastStore } from '../../store/toast';
 import { Button } from '../../components/ui/Button';
-import { AuthLayout } from '../../components/auth/AuthLayout';
-import { cn } from '../../lib/cn';
 
 const loginSchema = z.object({
   email: z
@@ -31,7 +29,8 @@ export function safeNextPath(next: string | null): string | null {
   return next;
 }
 
-export function LoginPage() {
+/** `active` is false while the sign-up form is shown on the same card. */
+export function LoginForm({ active }: { active: boolean }) {
   const navigate = useNavigate();
   /** The page someone wanted to open before signing in. */
   const { user, accessToken, setSession } = useAuthStore();
@@ -67,116 +66,77 @@ export function LoginPage() {
     }
   };
 
-  if (user && accessToken && next) return <Navigate to={next} replace />;
+  if (active && user && accessToken && next) return <Navigate to={next} replace />;
 
   return (
-    <AuthLayout
-      mode="login"
-      title="Welcome back"
-      subtitle="Login to access your AI sales agents, inbox, and approvals."
-      footer={
-        <span>
-          New to Neqtra AI?{' '}
-          <Link to="/register" className="text-[#059669] font-semibold hover:text-[#047857] hover:underline">
-            Start free
-          </Link>
-        </span>
-      }
-    >
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-3.5" noValidate>
+    <>
+      <h2 tabIndex={-1}>Welcome back.</h2>
+      <p className="la-sub">Sign in to your workspace.</p>
+      <form onSubmit={handleSubmit(onSubmit)} noValidate>
         {serverError && (
-          <div
-            role="alert"
-            className="flex items-start gap-2 p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C]"
-          >
+          <div role="alert" className="la-alert">
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
             <span>{serverError}</span>
           </div>
         )}
 
-        {/* Work Email */}
-        <div className="space-y-1">
-          <label htmlFor="login-email" className="block text-xs font-semibold text-[#374151]">
-            Work Email or User ID
-          </label>
-          <div className="relative">
-            <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#9CA3AF]" />
+        <div className="la-field">
+          <label htmlFor="login-email">Email address</label>
+          <div className="la-control">
             <input
               id="login-email"
               type="text"
+              inputMode="email"
+              autoCapitalize="none"
               autoComplete="username"
-              placeholder="alex@company.com or admin"
+              placeholder="hello@example.com"
               aria-invalid={Boolean(errors.email)}
-              className={cn(
-                'block w-full h-10 rounded-xl border bg-[#F8FAFC] focus:bg-white pl-10 pr-3.5 text-sm text-[#0F172A] placeholder:text-[#94A3B8] transition-all focus:outline-none focus:ring-2 focus:ring-[#10B981]/20 focus:border-[#10B981]',
-                errors.email
-                  ? 'border-[#DC2626] focus:border-[#DC2626] focus:ring-[#DC2626]/15'
-                  : 'border-[#E2E8F0] hover:border-[#CBD5E1]'
-              )}
+              aria-describedby={errors.email ? 'login-email-error' : undefined}
               {...register('email')}
             />
           </div>
-          {errors.email && <p className="text-[11px] text-[#DC2626]">{errors.email.message}</p>}
+          {errors.email && <p id="login-email-error" className="la-error">{errors.email.message}</p>}
         </div>
 
-        {/* Password */}
-        <div className="space-y-1">
-          <div className="flex items-center justify-between">
-            <label htmlFor="login-password" className="block text-xs font-semibold text-[#374151]">
-              Password
-            </label>
-            <Link
-              to="/contact"
-              className="text-[11px] font-medium text-[#6B7280] hover:text-[#111827] transition-colors"
-            >
-              Need help?
-            </Link>
-          </div>
-          <div className="relative">
-            <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#9CA3AF]" />
+        <div className="la-field">
+          <label htmlFor="login-password">Password</label>
+          <div className="la-control">
             <input
               id="login-password"
               type={showPassword ? 'text' : 'password'}
+              className="la-has-eye"
               autoComplete="current-password"
-              placeholder="Enter your password"
+              placeholder="••••••••••"
               aria-invalid={Boolean(errors.password)}
-              className={cn(
-                'block w-full h-10 rounded-xl border bg-[#F8FAFC] focus:bg-white pl-10 pr-10 text-sm text-[#0F172A] placeholder:text-[#94A3B8] transition-all focus:outline-none focus:ring-2 focus:ring-[#10B981]/20 focus:border-[#10B981]',
-                errors.password
-                  ? 'border-[#DC2626] focus:border-[#DC2626] focus:ring-[#DC2626]/15'
-                  : 'border-[#E2E8F0] hover:border-[#CBD5E1]'
-              )}
+              aria-describedby={errors.password ? 'login-password-error' : undefined}
               {...register('password')}
             />
             <button
               type="button"
+              className="la-eye"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
-              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#9CA3AF] hover:text-[#374151] transition-colors"
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
-          {errors.password && (
-            <p className="text-[11px] text-[#DC2626]">{errors.password.message}</p>
-          )}
+          {errors.password && <p id="login-password-error" className="la-error">{errors.password.message}</p>}
         </div>
-        <div className="-mt-2 text-right">
-          <Link to="/forgot-password" className="text-xs text-[#6B7280] hover:text-[#111827] hover:underline">
-            Forgot password?
-          </Link>
+        <div className="la-links">
+          <Link to="/forgot-password">Forgot password?</Link>
+          <Link to="/contact">Need help?</Link>
         </div>
 
-        <Button
-          type="submit"
-          size="lg"
-          loading={isSubmitting}
-          className="w-full h-10 rounded-xl mt-1 bg-[#10B981] hover:bg-[#059669] text-white shadow-[0_8px_20px_-6px_rgba(16,185,129,0.45)]"
-        >
-          <span>Login</span>
-          {!isSubmitting && <ArrowRight className="h-4 w-4" />}
+        <Button type="submit" size="lg" loading={isSubmitting} className="la-submit">
+          <span>Sign in</span>
+          {!isSubmitting && <ArrowRight className="h-5 w-5" />}
         </Button>
       </form>
-    </AuthLayout>
+      <p className="la-switch">
+        New to Neqtra?
+        <br />
+        <Link to="/register">Create an account</Link>
+      </p>
+    </>
   );
 }
