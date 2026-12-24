@@ -1,0 +1,49 @@
+name: CI
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npm run typecheck
+      - run: for w in web integrations ai-engine; do npm --workspace=@neqtra/$w run test || exit 1; done
+
+  api-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: neqtra, POSTGRES_PASSWORD: test, POSTGRES_DB: neqtra_test }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U neqtra" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://neqtra:test@localhost:5432/neqtra_test?schema=public
+      REDIS_URL: redis://localhost:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --include=dev
+      - run: for w in types shared database integrations ai-engine; do npm --workspace=@neqtra/$w run build || exit 1; done
+      - run: npm run db:deploy && npm run db:seed
+      - run: npx vitest run --no-file-parallelism --shard=${{ matrix.shard }}/4
+        working-directory: apps/api

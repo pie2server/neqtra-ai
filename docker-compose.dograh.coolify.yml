@@ -4,6 +4,9 @@
 # Assign domains in Coolify:
 #   - ui  (port 3010) -> https://voice.neqtra.com
 #   - api (port 8000) -> https://voice-api.neqtra.com
+# Existing install: Postgres keeps the password it was created with, so change it there
+# (ALTER USER postgres PASSWORD ...) before setting a new POSTGRES_PASSWORD.
+# ENABLE_SIGNUP=true is only needed while you create the first account.
 # ==============================================================================
 
 services:
@@ -12,7 +15,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-postgres}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in Coolify env}"
       POSTGRES_DB: postgres
     volumes:
       - dograh_postgres_data:/var/lib/postgresql/data
@@ -26,11 +29,11 @@ services:
     image: redis:7
     restart: unless-stopped
     command: >
-      --requirepass ${REDIS_PASSWORD:-redissecret}
+      --requirepass ${REDIS_PASSWORD:?Set REDIS_PASSWORD in Coolify env}
     volumes:
       - dograh_redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-redissecret}", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in Coolify env}", "ping"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -40,8 +43,8 @@ services:
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: "${MINIO_ROOT_USER:-minioadmin}"
-      MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD:-minioadmin}"
+      MINIO_ROOT_USER: "${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in Coolify env}"
+      MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in Coolify env}"
       MINIO_API_CORS_ALLOW_ORIGIN: "*"
     volumes:
       - dograh_minio_data:/data
@@ -60,17 +63,17 @@ services:
       SERVICE_FQDN_API_8000: "https://voice-api.neqtra.com"
       ENVIRONMENT: "${ENVIRONMENT:-production}"
       LOG_LEVEL: "INFO"
-      ENABLE_SIGNUP: "${ENABLE_SIGNUP:-true}"
+      ENABLE_SIGNUP: "${ENABLE_SIGNUP:-false}"
       PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-https://voice-api.neqtra.com}"
       PUBLIC_HOST: "${PUBLIC_HOST:-voice-api.neqtra.com}"
       BACKEND_API_ENDPOINT: "${BACKEND_API_ENDPOINT:-https://voice-api.neqtra.com}"
-      DATABASE_URL: "postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/postgres"
-      REDIS_URL: "redis://:${REDIS_PASSWORD:-redissecret}@redis:6379"
+      DATABASE_URL: "postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in Coolify env}@postgres:5432/postgres"
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in Coolify env}@redis:6379"
       ENABLE_AWS_S3: "${ENABLE_AWS_S3:-false}"
       MINIO_ENDPOINT: "minio:9000"
       MINIO_PUBLIC_ENDPOINT: "${MINIO_PUBLIC_ENDPOINT:-https://voice-api.neqtra.com}"
-      MINIO_ACCESS_KEY: "${MINIO_ROOT_USER:-minioadmin}"
-      MINIO_SECRET_KEY: "${MINIO_ROOT_PASSWORD:-minioadmin}"
+      MINIO_ACCESS_KEY: "${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in Coolify env}"
+      MINIO_SECRET_KEY: "${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in Coolify env}"
       MINIO_BUCKET: "voice-audio"
       MINIO_SECURE: "false"
       FASTAPI_WORKERS: "${FASTAPI_WORKERS:-1}"
@@ -78,7 +81,7 @@ services:
       ENABLE_CAMPAIGN_ORCHESTRATOR: "${ENABLE_CAMPAIGN_ORCHESTRATOR:-true}"
       FORWARDED_ALLOW_IPS: "*"
       ENABLE_COTURN: "${ENABLE_COTURN:-true}"
-      TURN_HOST: "${TURN_HOST:-72.62.245.196}"
+      TURN_HOST: "${TURN_HOST:?Set TURN_HOST to your VPS public IPv4}"
       TURN_SECRET: "${TURN_SECRET:-}"
       FORCE_TURN_RELAY: "${FORCE_TURN_RELAY:-false}"
       OSS_JWT_SECRET: "${OSS_JWT_SECRET:?OSS_JWT_SECRET must be set to a strong secret}"

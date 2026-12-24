@@ -548,7 +548,7 @@ adminStudioRouter.get(
         take: 100,
         include: { createdBy: { select: { email: true, fullName: true } } },
       });
-      const storageConfigured = Boolean(process.env.S3_BUCKET && process.env.S3_ACCESS_KEY_ID);
+      const storageConfigured = Boolean(process.env.S3_BUCKET && process.env.S3_ACCESS_KEY);
       res.json({ success: true, data: { assets, storageConfigured } });
     } catch (err) {
       next(err);
@@ -572,11 +572,11 @@ adminStudioRouter.post(
         })
         .parse(req.body);
 
-      if (input.mode === 's3_upload' && !(process.env.S3_BUCKET && process.env.S3_ACCESS_KEY_ID)) {
+      if (input.mode === 's3_upload' && !(process.env.S3_BUCKET && process.env.S3_ACCESS_KEY)) {
         throw new AppError(
           503,
           'STORAGE_UNCONFIGURED',
-          'S3-compatible object storage credentials (S3_BUCKET, S3_ACCESS_KEY_ID) are not configured. Register a verified HTTPS asset URL instead.'
+          'S3-compatible object storage credentials (S3_BUCKET, S3_ACCESS_KEY) are not configured. Register a verified HTTPS asset URL instead.'
         );
       }
 
