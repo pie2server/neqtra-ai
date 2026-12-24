@@ -68,5 +68,5 @@ Status: **Code-Complete & Hardened (Stages 1–9)** — Live PSTN/Production Cut
 - `SUPER_ADMIN_CONTROLS.md`
 - `LOCAL_DEPLOYMENT.md`
 - `COOLIFY_DEPLOYMENT.md`
-- `UI_REGRESSION_REPORT.md`
+- `docs/reports/UI_REGRESSION_REPORT.md`
 - `PRODUCTION_VERIFICATION.md`

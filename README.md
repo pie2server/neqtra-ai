@@ -79,8 +79,8 @@ npm run test
 - **[CLAUDE_HANDOVER.md](CLAUDE_HANDOVER.md)** — Executive summary, changed files inventory, acceptance matrix & next phase engineering tasks
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** — System boundaries, auth/API-key security, multi-tenancy, SSE & MCP architecture
 - **[DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)** — Tokens, typography (`DM Sans`, `Gloock`, `Inter`, `Newsreader`, `JetBrains Mono`), palettes & UI primitives
-- **[REFERENCE_AUDIT.md](REFERENCE_AUDIT.md)** — Observed reference inventory (`www.underfive.ai`, `app.underfive.ai`, `docs.underfive.ai`) & inaccessible areas
-- **[REFERENCE_FIDELITY_REPORT.md](REFERENCE_FIDELITY_REPORT.md)** — Pixel/behavior parity comparison across desktop, tablet & mobile viewports
+- **[REFERENCE_AUDIT.md](docs/reports/REFERENCE_AUDIT.md)** — Observed reference inventory (`www.underfive.ai`, `app.underfive.ai`, `docs.underfive.ai`) & inaccessible areas
+- **[REFERENCE_FIDELITY_REPORT.md](docs/reports/REFERENCE_FIDELITY_REPORT.md)** — Pixel/behavior parity comparison across desktop, tablet & mobile viewports
 - **[API_REFERENCE.md](API_REFERENCE.md)** — Internal (`/api/v1/*`), External (`/api/external/v1/*`) & MCP (`/api/mcp`) endpoint contracts
 - **[DATABASE.md](DATABASE.md)** — Multi-tenant Prisma models, workspace profile storage & migration notes
 - **[INTEGRATIONS.md](INTEGRATIONS.md)** — 23-provider integration catalog, credential storage & honest configuration states

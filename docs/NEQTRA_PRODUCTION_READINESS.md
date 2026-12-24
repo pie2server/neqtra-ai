@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-20 (revision 2).
 - **Scope:** the customer application (`/app/*`, sign-in, registration, password and invite pages) plus shared `/pricing` live DB hydration.
-- **Builds on:** `docs/PLAYWRIGHT_QA_REMEDIATION_PLAN.md` (findings D1–D24), `docs/NEQTRA_NEXT_IMPLEMENTATION_MILESTONES.md` (M1, M2, M1b, and B-1–B-4 production remediation), `PLAYWRIGHT_BROWSER_QA_REPORT.md`.
+- **Builds on:** `docs/PLAYWRIGHT_QA_REMEDIATION_PLAN.md` (findings D1–D24), `docs/NEQTRA_NEXT_IMPLEMENTATION_MILESTONES.md` (M1, M2, M1b, and B-1–B-4 production remediation), `docs/reports/PLAYWRIGHT_BROWSER_QA_REPORT.md`.
 - **State:** nothing is committed. No real external email, payment, LLM inference, or OAuth call was executed; existing `guna` Gmail rows/configuration were not touched.
 
 ## 1. Verdict

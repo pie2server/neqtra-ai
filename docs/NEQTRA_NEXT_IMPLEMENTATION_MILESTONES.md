@@ -3,7 +3,7 @@
 - **Date:** 2026-12-18 (revision 3).
 - **Status:** M1b (A-16), M1 and M2 are implemented and **accepted, subject to production validation** (2026-12-18). Nothing is committed. Remaining milestones are plan only. Open items found during M1 and M2 are in [Open items after M1 and M2](#open-items-after-m1-and-m2).
 - **Inputs:**
-  - `PLAYWRIGHT_BROWSER_QA_REPORT.md`
+  - `docs/reports/PLAYWRIGHT_BROWSER_QA_REPORT.md`
   - `docs/PLAYWRIGHT_QA_REMEDIATION_PLAN.md`
   - `docs/GMAIL_OAUTH_SECURITY_REVIEW.md` (revision 3)
   - `docs/GMAIL_OAUTH_TEST_SETUP.md` (revision 3)
