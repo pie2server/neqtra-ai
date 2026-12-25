@@ -76,11 +76,30 @@ export function PixelDust({ className }: { className?: string }) {
   return <canvas ref={ref} aria-hidden="true" className={className} />;
 }
 
-/** Cards with the class `panel` light up along their edge, where the cursor is. */
-export function lightPanel(event: React.PointerEvent) {
-  const panel = (event.target as Element).closest<HTMLElement>('.panel');
-  if (!panel) return;
-  const box = panel.getBoundingClientRect();
-  panel.style.setProperty('--mx', `${event.clientX - box.left}px`);
-  panel.style.setProperty('--my', `${event.clientY - box.top}px`);
+/** The same grid and drifting pixels behind the dashboard and the admin area. Only in Night. */
+export function DashboardBackdrop() {
+  useEffect(() => {
+    document.addEventListener('pointermove', lightPanel);
+    return () => document.removeEventListener('pointermove', lightPanel);
+  }, []);
+  return (
+    <div aria-hidden="true" className="dash-backdrop fixed inset-0 -z-10 pointer-events-none">
+      <div className="site-floor absolute inset-0" />
+      <PixelDust className="absolute inset-0 h-full w-full opacity-70" />
+    </div>
+  );
+}
+
+const PANELS = '.panel, .cb-pane, .cb-tile, .border.bg-surface';
+
+/** Cards light up along their edge, where the cursor is. */
+export function lightPanel(event: PointerEvent | React.PointerEvent) {
+  if (!(event.target instanceof Element)) return;
+  let panel = event.target.closest<HTMLElement>(PANELS);
+  while (panel) {
+    const box = panel.getBoundingClientRect();
+    panel.style.setProperty('--mx', `${event.clientX - box.left}px`);
+    panel.style.setProperty('--my', `${event.clientY - box.top}px`);
+    panel = panel.parentElement?.closest<HTMLElement>(PANELS) ?? null;
+  }
 }

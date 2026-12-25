@@ -1,5 +1,6 @@
 @import './styles/tokens.css';
 @import './styles/corbel-theme.css';
+@import './styles/dashboard-night.css';
 
 @tailwind base;
 @tailwind components;
