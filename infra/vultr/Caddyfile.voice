@@ -1,0 +1,17 @@
+# While the first account is created, SETUP_IP is the only address that can open the screens or sign up
+{$VOICE_UI_DOMAIN} {
+	@stranger not remote_ip {$SETUP_IP}
+	respond @stranger 403
+	reverse_proxy ui:3010
+}
+
+{$VOICE_API_DOMAIN} {
+	@stranger_signup {
+		path /api/v1/auth/signup*
+		not remote_ip {$SETUP_IP}
+	}
+	respond @stranger_signup 403
+	# Recordings: the storage itself refuses every link that isn't signed
+	reverse_proxy /voice-audio/* minio:9000
+	reverse_proxy api:8000
+}

@@ -15,6 +15,7 @@ import {
   selectExecutionAgent,
   statusAfterCustomerReply,
 } from './reply-policy.js';
+import { mustAskFirst } from './reply.service.js';
 import { leadHappened, messageArrived } from '../workflows/events.js';
 import { recordActivityEvent } from '../../lib/activity.js';
 import { realtimeBus } from '../../lib/realtime.js';
@@ -460,6 +461,7 @@ export async function processIncomingMessageLifecycle(input: ProcessIncomingInpu
     safety.safeToAutoSend &&
     grounding.ok &&
     !matchedEscalationKeyword &&
+    !mustAskFirst(agent, classification.intent) &&
     withinWorkingHours &&
     !contact.optedOut &&
     classification.intent !== 'OUT_OF_OFFICE' &&

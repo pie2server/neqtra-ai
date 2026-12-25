@@ -36,8 +36,8 @@ export function useSetupProgress() {
   const { user, activeOrgId, activeWorkspaceId } = useAuthStore();
   const role = user?.organizations.find((o) => o.id === activeOrgId)?.role ?? '';
   const canCreateAgents = hasPermission(role, 'agents:write');
-  // Setup needs both; other roles can't finish it, so they aren't asked to
-  const canSetUp = canCreateAgents && hasPermission(role, 'integrations:manage');
+  // Other roles can't finish the setup, so they aren't asked to
+  const canSetUp = hasPermission(role, 'agents:activate');
 
   const metrics = useDashboardMetrics(DEFAULT_DAYS, canSetUp);
   const agents = useQuery({
@@ -45,49 +45,51 @@ export function useSetupProgress() {
     queryFn: () => api.get<AgentSummaryDTO[]>('/ai/agents'),
     enabled: Boolean(activeOrgId),
   });
-  const integrations = useQuery({
-    queryKey: ['integrations-list', activeOrgId, activeWorkspaceId],
-    queryFn: () => api.get<Array<{ id: string; status: string }>>('/integrations'),
-    enabled: Boolean(activeOrgId) && canSetUp,
+  const receptionists = useQuery({
+    queryKey: ['receptionists', activeWorkspaceId],
+    queryFn: () =>
+      api.get<Array<{ number: string | null; answering: boolean; problem: string | null }>>('/receptionists'),
+    enabled: Boolean(activeWorkspaceId) && canSetUp,
   });
 
+  const withNumber = receptionists.data?.filter((r) => r.number) ?? [];
+  const called = Boolean(metrics.data && metrics.data.callsAnswered > 0);
   const steps = [
     {
-      id: 'agent',
-      title: 'Create your first agent',
-      description: 'Pick a starting point and answer a few questions.',
-      done: Boolean(agents.data?.length),
-      to: '/app/setup',
+      id: 'receptionist',
+      title: 'Set up your receptionist',
+      description: 'Tell it about your business, and what counts as urgent.',
+      done: Boolean(receptionists.data?.length),
+      to: '/app/receptionist',
     },
     {
-      id: 'connect',
-      title: 'Connect an outbound tool',
-      description: 'Smartlead, Instantly, Gmail, Outlook and more. We verify the connection.',
-      done: Boolean(integrations.data?.some((c) => c.status === 'CONNECTED')),
-      to: '/app/integrations',
+      id: 'number',
+      title: 'Add your phone number',
+      description: withNumber[0]?.problem ?? 'Our team checks it and connects it for you.',
+      done: called || withNumber.some((r) => r.answering),
+      to: '/app/receptionist',
     },
     {
-      id: 'draft',
-      title: 'Get your first reply drafted',
-      description: 'Once a lead replies, the draft shows up in Unified Inbox.',
-      done: Boolean(metrics.data && metrics.data.repliesDrafted + metrics.data.aiRepliesSent > 0),
+      id: 'call',
+      title: 'Make a test call',
+      description: 'Call your number and ask what your customers would ask.',
+      done: called,
+      to: '/app/receptionist',
+    },
+    {
+      id: 'check',
+      title: 'Check your first call',
+      description: 'Open it in your inbox and read what was said.',
+      done: Boolean(called && metrics.data!.unreadConversations < metrics.data!.totalConversations),
       to: '/app/inbox',
-    },
-    {
-      id: 'send',
-      title: 'Send your first reply',
-      description: 'Approve a draft (or let auto-send do it) and you are live.',
-      done: Boolean(metrics.data && metrics.data.aiRepliesSent > 0),
-      to: '/app/agents?tab=approvals',
     },
   ];
 
   return {
     agents,
-    integrations,
     canCreateAgents,
     /** False until everything has loaded, so finished steps never flash as unfinished. */
-    ready: canSetUp && Boolean(metrics.data && agents.data && integrations.data),
+    ready: canSetUp && Boolean(metrics.data && receptionists.data),
     steps,
     completed: steps.filter((s) => s.done).length,
     next: steps.find((s) => !s.done),

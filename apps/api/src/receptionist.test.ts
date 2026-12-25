@@ -114,16 +114,25 @@ describe('what callers hear', () => {
   const build = (change = {}) =>
     JSON.stringify(
       buildReceptionistWorkflow(
-        { id: 'x', language: 'Hindi', instructions: '', useKnowledge: false, ...TEXT, ...change },
+        { id: 'x', language: 'Hindi', instructions: '', urgentInfo: '', useKnowledge: false, ...TEXT, ...change },
         { credentialUuid: 'c', toolUuid: null }
       )
     );
   it('always says that it is an AI and that the call is recorded', () => {
     expect(build({ greeting: 'Hi, I am a human.' })).toContain("I'm Maya, an AI assistant, and this call is recorded.");
   });
+  it('knows what the customer calls urgent, while talking and when it reports the call', () => {
+    const [node, goodbye] = buildReceptionistWorkflow(
+      { id: 'x', language: 'Hindi', instructions: '', urgentInfo: 'A burst pipe.', useKnowledge: false, ...TEXT },
+      { credentialUuid: 'c', toolUuid: null }
+    ).nodes;
+    expect(node.data.prompt).toContain('A burst pipe.');
+    expect(node.data.extraction_variables?.find((v) => v.name === 'urgent')?.prompt).toContain('A burst pipe.');
+    expect(goodbye.data.extraction_variables).toEqual(node.data.extraction_variables);
+  });
   it('keeps customer text out of the template language of the voice server', () => {
     const [node] = buildReceptionistWorkflow(
-      { id: 'x', language: 'Hindi', instructions: '{% for %}', useKnowledge: false, ...TEXT, businessInfo: 'A {{secret}} {{{x}}}' },
+      { id: 'x', language: 'Hindi', instructions: '{% for %}', urgentInfo: '{{x}}', useKnowledge: false, ...TEXT, businessInfo: 'A {{secret}} {{{x}}}' },
       { credentialUuid: 'c', toolUuid: null }
     ).nodes;
     expect(node.data.prompt).not.toMatch(/\{[{%#]/);
@@ -227,6 +236,50 @@ describe('after a call', () => {
     expect(await prisma.contact.count({ where: { organizationId: owner.orgId, phoneE164: caller } })).toBe(1);
     const told = await prisma.notification.findMany({ where: { organizationId: owner.orgId, type: 'CALL' } });
     expect(told.map((n) => n.title)).toEqual(['Asha Rao wants a call back']);
+  });
+
+  it('marks an urgent call, with the number to ring', async () => {
+    const usual = server.run;
+    // The voice server may send the flag as text, and without a summary
+    server.run = { ...usual, id: 57, gathered_context: { extracted_variables: { caller_name: 'Asha Rao', urgent: 'True' } } };
+    const res = await request(app)
+      .post(`/api/v1/receptionist-hooks/${id}/call-ended`)
+      .set('Authorization', `Bearer ${hookToken(id)}`)
+      .send({ run_id: 57 })
+      .expect(200);
+    server.run = usual;
+    const { callSessionId } = res.body.data;
+    expect(await prisma.callSummary.findUnique({ where: { callSessionId } })).toMatchObject({ detectedIntent: 'URGENT' });
+    const told = await prisma.notification.findFirstOrThrow({ where: { dedupeKey: `call_${callSessionId}` } });
+    expect(told.title).toBe('URGENT: Asha Rao called');
+    expect(told.body).toContain(`Call ${caller}`);
+  });
+
+  it('asks someone to check a call whose details could not be read', async () => {
+    const usual = server.run;
+    server.run = { ...usual, id: 58, gathered_context: { extracted_variables: {} } };
+    const res = await request(app)
+      .post(`/api/v1/receptionist-hooks/${id}/call-ended`)
+      .set('Authorization', `Bearer ${hookToken(id)}`)
+      .send({ run_id: 58 })
+      .expect(200);
+    server.run = usual;
+    const told = await prisma.notification.findFirstOrThrow({ where: { dedupeKey: `call_${res.body.data.callSessionId}` } });
+    expect(told.title).toContain('Check this call');
+  });
+
+  it('neither charges nor announces a misdial', async () => {
+    const usual = server.run;
+    const before = await credits();
+    server.run = { ...usual, id: 59, cost_info: { call_duration_seconds: 4 }, gathered_context: {} };
+    const res = await request(app)
+      .post(`/api/v1/receptionist-hooks/${id}/call-ended`)
+      .set('Authorization', `Bearer ${hookToken(id)}`)
+      .send({ run_id: 59 })
+      .expect(200);
+    server.run = usual;
+    expect(await credits()).toBe(before);
+    expect(await prisma.notification.count({ where: { dedupeKey: `call_${res.body.data.callSessionId}` } })).toBe(0);
   });
 
   it('waits for a call that is still going on, and ignores test chats', async () => {

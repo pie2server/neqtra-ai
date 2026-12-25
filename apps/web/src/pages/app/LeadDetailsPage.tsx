@@ -216,14 +216,6 @@ export function LeadDetailsPage() {
                 <span className="flex items-center gap-2">
                   <Phone className="h-3.5 w-3.5 text-[#6B7280]" /> {lead.contact.phone ?? '—'}
                 </span>
-                {lead.contact.phone && (
-                  <Link
-                    to={`/app/smart-dialer?dial=${encodeURIComponent(lead.contact.phone)}&contactId=${encodeURIComponent(lead.contact.id)}&leadId=${encodeURIComponent(lead.id)}`}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-[#059669] bg-[#ECFDF5] hover:bg-[#D1FAE5] transition-colors"
-                  >
-                    <Phone className="h-3 w-3" /> Call
-                  </Link>
-                )}
               </p>
               <p className="flex items-center gap-2 text-[#111827]">
                 <Building2 className="h-3.5 w-3.5 text-[#6B7280]" /> {lead.contact.company ?? '—'}

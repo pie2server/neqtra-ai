@@ -163,7 +163,7 @@ inboxRouter.put(
       if (mode !== 'OFF') {
         const status = await getAutoReplyStatus(workspaceId);
         const missing = [
-          ...(status.mailbox ? [] : ['a connected Gmail or Outlook mailbox']),
+          ...(status.mailbox ? [] : ['a connected mailbox (Gmail, Outlook) or HeyReach account']),
           ...(status.aiReady ? [] : ['an AI provider key']),
           ...(mode === 'SEND' && !status.agent ? ['an active AI agent'] : []),
           ...(mode === 'SEND' && status.agent && !status.agentMaySend

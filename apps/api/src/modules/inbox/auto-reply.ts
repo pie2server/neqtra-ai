@@ -1,7 +1,7 @@
 import { prisma, type Meeting } from '@neqtra/database';
 import { detectEscalationKeyword } from '@neqtra/ai-engine';
 import { AppError } from '@neqtra/shared';
-import { getChannelAdapter } from '../../lib/adapters.js';
+import { getChannelAdapter, recipientOf } from '../../lib/adapters.js';
 import { recordActivityEvent } from '../../lib/activity.js';
 import { logger } from '../../lib/logger.js';
 import { realtimeBus } from '../../lib/realtime.js';
@@ -9,6 +9,7 @@ import { resolveProviderRuntimeConfig } from '../ai/ai.runtime.js';
 import {
   composeReply,
   expirePendingDrafts,
+  mustAskFirst,
   pickAgent,
   queueForApproval,
 } from '../ai/reply.service.js';
@@ -16,6 +17,7 @@ import { markDetailsSent, meetingDetails } from '../meetings/details.js';
 import { bookProposal, describeProposal, mayBookUnattended } from '../meetings/booking.service.js';
 import { notifyMembers, oncePerDay } from '../notifications/notify.js';
 import type { IngestedEmail } from './ingest.js';
+import { INBOX_PROVIDERS } from './sync.js';
 
 const MAX_PER_CONVERSATION_PER_DAY = 3;
 const DEFAULT_MAX_PER_WORKSPACE_PER_DAY = 50;
@@ -30,17 +32,22 @@ const NO_REPLY_INTENTS = new Set(['OUT_OF_OFFICE', 'UNSUBSCRIBE', 'NOT_INTERESTE
 export type AutoReplyOutcome = 'sent' | 'failed' | 'needs_approval' | 'skipped';
 
 export async function getAutoReplyStatus(workspaceId: string) {
-  const [workspace, mailbox, agent] = await Promise.all([
+  const [workspace, accounts] = await Promise.all([
     prisma.workspace.findUniqueOrThrow({
       where: { id: workspaceId },
       select: { organizationId: true, autoReplyMode: true, autoReplySince: true },
     }),
-    prisma.integration.findFirst({
-      where: { workspaceId, provider: { in: ['GMAIL', 'OUTLOOK'] }, status: 'CONNECTED' },
-      select: { displayName: true },
+    prisma.integration.findMany({
+      where: { workspaceId, provider: { in: INBOX_PROVIDERS }, status: 'CONNECTED' },
+      select: { displayName: true, provider: true },
+      orderBy: { createdAt: 'asc' },
     }),
-    pickAgent(workspaceId, 'email', true),
   ]);
+  const linkedIn = accounts.some((a) => a.provider === 'HEYREACH');
+  const email = accounts.some((a) => a.provider !== 'HEYREACH');
+  const agent =
+    (email || !linkedIn ? await pickAgent(workspaceId, 'email', true) : null) ??
+    (linkedIn ? await pickAgent(workspaceId, 'linkedin', true) : null);
   const runtime = await resolveProviderRuntimeConfig({
     organizationId: workspace.organizationId,
     providerId: agent?.model?.providerId,
@@ -50,7 +57,7 @@ export async function getAutoReplyStatus(workspaceId: string) {
   return {
     mode: workspace.autoReplyMode,
     since: workspace.autoReplySince,
-    mailbox: mailbox?.displayName ?? null,
+    mailbox: accounts.map((a) => a.displayName).join(', ') || null,
     agent: agent?.name ?? null,
     /** The agent's own setting: only "Send automatically" lets replies go out unreviewed. */
     agentMaySend: agent?.executionMode === 'AUTONOMOUS',
@@ -122,14 +129,14 @@ export async function autoReplyTo(email: IngestedEmail): Promise<AutoReplyOutcom
     return 'skipped';
   }
 
-  const { conversation, agent, safety, generated } = await composeReply({
+  const { conversation, agent, classification, safety, generated } = await composeReply({
     organizationId,
     conversationId,
     userId: null,
     activeAgentOnly: true,
     skipReply: (r) => r.safety.optOutDetected || NO_REPLY_INTENTS.has(r.classification.intent),
   });
-  const recipient = conversation.contact.email;
+  const recipient = recipientOf(conversation);
   if (!generated?.reply || !recipient) return 'skipped';
   const { recordExecution, proposal } = generated;
   let { reply } = generated;
@@ -166,6 +173,7 @@ export async function autoReplyTo(email: IngestedEmail): Promise<AutoReplyOutcom
     agent?.executionMode === 'AUTONOMOUS' &&
     safety.safeToAutoSend &&
     !held &&
+    !mustAskFirst(agent, classification.intent) &&
     withinLimits &&
     (!proposal || (await mayBookUnattended(workspaceId)));
   if (maySend && proposal) {
@@ -227,10 +235,10 @@ export async function autoReplyTo(email: IngestedEmail): Promise<AutoReplyOutcom
       idempotencyKey: KEY_PREFIX + email.messageId,
     },
   });
-  const dispatch = await getChannelAdapter('email').sendMessage({
+  const dispatch = await getChannelAdapter(conversation.channel).sendMessage({
     organizationId,
     workspaceId,
-    channel: 'email',
+    channel: conversation.channel,
     recipientAddress: recipient,
     subject: conversation.subject ?? undefined,
     bodyText: reply,
@@ -269,7 +277,7 @@ export async function autoReplyTo(email: IngestedEmail): Promise<AutoReplyOutcom
       permission: 'inbox:reply',
       type: 'PROBLEM',
       title: `Reply to ${conversation.contact.firstName} was not sent`,
-      body: dispatch.errorMessage ?? 'Your email provider did not accept it.',
+      body: dispatch.errorMessage ?? 'The message was not accepted.',
       linkUrl: `/app/inbox?conversation=${conversationId}`,
       tag: conversationId,
     });
@@ -307,7 +315,7 @@ export async function autoReplyToAll(emails: IngestedEmail[]): Promise<void> {
         workspaceId,
         permission: 'agents:write',
         type: 'PROBLEM',
-        title: 'Auto-reply could not answer an email',
+        title: 'Auto-reply could not answer a message',
         body:
           err instanceof AppError
             ? err.message

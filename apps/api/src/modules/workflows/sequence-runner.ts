@@ -292,7 +292,7 @@ export async function processDueSequenceSteps(input: {
         continue;
       }
     } else if (step.channel === 'voice_call') {
-      // Create Smart Dialer CallbackTask if a DialerLead exists, plus FollowUp/Notification
+      // Only in sequences from before the dialer was removed: remind the team to call
       const dialerLead = await prisma.dialerLead.findFirst({
         where: {
           organizationId: input.organizationId,
@@ -323,7 +323,7 @@ export async function processDueSequenceSteps(input: {
         contactId: contact.id,
         leadId: enrollment.leadId,
         eventType: 'FOLLOW_UP_CREATED',
-        title: `Smart Dialer call queued (${enrollment.sequence.name})`,
+        title: `Call reminder (${enrollment.sequence.name})`,
         description: renderedBody.slice(0, 160),
       });
 
@@ -333,7 +333,7 @@ export async function processDueSequenceSteps(input: {
         type: 'WORKFLOW_ALERT',
         title: `Sequence call due: ${contact.firstName} ${contact.lastName ?? ''}`.trim(),
         body: renderedBody.slice(0, 140),
-        linkUrl: '/app/smart-dialer',
+        linkUrl: '/app/contacts',
         dedupeKey: `seq-call-${enrollment.id}-${step.stepOrder}-${crypto.randomBytes(3).toString('hex')}`,
       }).catch(() => {});
 

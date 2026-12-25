@@ -3,30 +3,25 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import {
-  Users,
   Inbox,
-  Bot,
   CalendarCheck,
   Clock,
-  TrendingUp,
   AlertCircle,
   AlertTriangle,
   RefreshCw,
   ArrowUpRight,
   ArrowRight,
-  ArrowDownLeft,
-  BarChart2,
   Check,
   X,
   Plus,
-  Plug,
-  PencilLine,
-  Send,
   Mail,
   MessageSquare,
   Sparkles,
-  Phone,
   ShieldAlert,
+  Headset,
+  Phone,
+  PhoneIncoming,
+  PhoneOutgoing,
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { DEFAULT_DAYS, useDashboardMetrics, useSetupProgress } from '../../hooks/useDashboard';
@@ -38,17 +33,13 @@ import { Button } from '../../components/ui/Button';
 import {
   CorbelCount,
   CorbelDonut,
-  CorbelEqualiser,
   CorbelGauge,
   CorbelHatchedBarChart,
-  CorbelMiniBars,
-  CorbelMiniRing,
   CorbelSegmented,
-  CorbelSpark,
 } from '../../components/charts/CorbelCharts';
 import { useCorbelPalette } from '../../styles/corbel-shell-theme';
 
-const STEP_ICONS = { agent: MessageSquare, connect: Plug, draft: PencilLine, send: Send };
+const STEP_ICONS = { receptionist: Headset, number: Phone, call: PhoneIncoming, check: MessageSquare };
 const EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 const readable = (value: string) => {
@@ -69,11 +60,6 @@ const GRID_BG_STYLE = {
   backgroundImage:
     'linear-gradient(to right, rgba(17,24,39,0.03) 1px, transparent 1px), linear-gradient(to bottom, rgba(17,24,39,0.03) 1px, transparent 1px)',
   backgroundSize: '20px 20px',
-};
-
-const HATCHED_SQUARE_STYLE = {
-  backgroundImage:
-    'repeating-linear-gradient(-45deg, rgba(42,111,154,0.18) 0px, rgba(42,111,154,0.18) 2px, transparent 2px, transparent 5px)',
 };
 
 /** Interactive donut + message outcome summary built from real DashboardMetricsDTO. */
@@ -176,7 +162,9 @@ export function OverviewPage() {
   const { data, isLoading, isError, error, refetch, isFetching } = useDashboardMetrics(days);
   const setup = useSetupProgress();
 
-  const tenantReady = Boolean(activeOrgId && activeWorkspaceId);
+  // The email and sales sections only matter to a workspace that uses them
+  const usesReplies = Boolean(data && data.totalLeads + data.repliesDrafted > 0);
+  const tenantReady = Boolean(activeOrgId && activeWorkspaceId) && usesReplies;
   const slaQuery = useQuery({
     queryKey: ['overview-sla', activeOrgId, activeWorkspaceId],
     queryFn: () =>
@@ -261,6 +249,7 @@ export function OverviewPage() {
     !isLoading &&
     !isError &&
     data !== undefined &&
+    data.callsAnswered === 0 &&
     data.totalLeads === 0 &&
     data.totalConversations === 0;
 
@@ -296,10 +285,7 @@ export function OverviewPage() {
     return Math.min(100, Math.round(pos + conv + activeBonus + replyBonus));
   }, [data]);
 
-  const leadSpark = activityData.slice(-4).map((d) => d.leads);
-  const replySpark = activityData.slice(-8).map((d) => d.aiReplies);
-  const activityEq = activityData.slice(-9).map((d) => d.primary || 0.2);
-
+  
   return (
     <div data-palette={palette} className="cb-scope space-y-5 pb-4">
       {/* ==================== SETUP HERO BANNER (NEW USERS) ==================== */}
@@ -311,7 +297,7 @@ export function OverviewPage() {
                 Setup
               </p>
               <h1 className="text-xl sm:text-2xl font-display font-bold text-[var(--cb-text)] mt-1">
-                {dashboard?.setupHeroTitle || 'Get your first agent live'}
+                {dashboard?.setupHeroTitle || 'Get your calls answered'}
               </h1>
               <p className="text-xs text-[var(--cb-muted)] mt-1 flex flex-wrap items-center gap-2">
                 <span>
@@ -427,69 +413,24 @@ export function OverviewPage() {
                 How Neqtra AI works
               </p>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                <div className="flex items-start gap-3">
-                  <div className="h-8 w-8 rounded-lg border border-[var(--cb-line)] bg-white flex items-center justify-center text-[var(--cb-text)] shrink-0">
-                    <Mail className="h-4 w-4" />
+                {[
+                  { icon: PhoneIncoming, title: 'A customer calls', text: 'Your receptionist picks up day and night, and says that it is an AI and that the call is recorded.' },
+                  { icon: MessageSquare, title: 'It answers or takes a message', text: 'It uses only what you told it about your business. It never guesses prices or promises a booking.' },
+                  { icon: AlertTriangle, title: 'You get the summary', text: 'Every call has a summary and everything that was said. Urgent calls are marked, so you can call back first.' },
+                ].map(({ icon: Icon, title, text }, i) => (
+                  <div key={title} className="flex items-start gap-3">
+                    <div className="h-8 w-8 rounded-lg border border-[var(--cb-line)] bg-white flex items-center justify-center text-[var(--cb-text)] shrink-0">
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-[var(--cb-text)]">
+                        <span className="opacity-40 mr-1.5">{i + 1}</span>
+                        {title}
+                      </p>
+                      <p className="text-xs text-[var(--cb-muted)] mt-1 leading-relaxed">{text}</p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-xs font-semibold text-[var(--cb-text)]">
-                      <span className="opacity-40 mr-1.5">1</span>A lead replies
-                    </p>
-                    <p className="text-xs text-[var(--cb-muted)] mt-1 leading-relaxed">
-                      Your sequencer (Smartlead, Instantly, Gmail and others) passes every reply to
-                      Neqtra AI.
-                    </p>
-                    <Link
-                      to="/app/integrations"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--cb-text)] hover:underline mt-2"
-                    >
-                      Connected tools <ArrowRight className="h-3 w-3" />
-                    </Link>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-3">
-                  <div className="h-8 w-8 rounded-lg border border-[var(--cb-line)] bg-white flex items-center justify-center text-[var(--cb-text)] shrink-0">
-                    <MessageSquare className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-[var(--cb-text)]">
-                      <span className="opacity-40 mr-1.5">2</span>Your agent drafts an answer
-                    </p>
-                    <p className="text-xs text-[var(--cb-muted)] mt-1 leading-relaxed">
-                      It reads the thread, your company context and your calendar, sorts the lead,
-                      and writes the reply.
-                    </p>
-                    <Link
-                      to="/app/agents"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--cb-text)] hover:underline mt-2"
-                    >
-                      Your agents <ArrowRight className="h-3 w-3" />
-                    </Link>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-3">
-                  <div className="h-8 w-8 rounded-lg border border-[var(--cb-line)] bg-white flex items-center justify-center text-[var(--cb-text)] shrink-0">
-                    <Send className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-[var(--cb-text)]">
-                      <span className="opacity-40 mr-1.5">3</span>You approve, or it sends
-                      itself
-                    </p>
-                    <p className="text-xs text-[var(--cb-muted)] mt-1 leading-relaxed">
-                      Manual agents wait for your OK; auto-send agents reply straight away.
-                      Anything unusual is escalated to you.
-                    </p>
-                    <Link
-                      to="/app/inbox"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--cb-text)] hover:underline mt-2"
-                    >
-                      Unified Inbox <ArrowRight className="h-3 w-3" />
-                    </Link>
-                  </div>
-                </div>
+                ))}
               </div>
             </div>
           )}
@@ -528,59 +469,21 @@ export function OverviewPage() {
                   Your results
                 </p>
                 <h2 className="text-lg sm:text-xl font-display font-bold text-[var(--cb-text)] mt-1">
-                  Here&apos;s what you&apos;ll see once leads reply
+                  Here&apos;s what you&apos;ll see once customers call
                 </h2>
                 <p className="text-xs text-[var(--cb-muted)] mt-1">
-                  Nothing to count yet. As soon as your first lead replies, this fills in on its own.
+                  Nothing to count yet. This fills in on its own after the first call.
                 </p>
               </div>
 
-              <div className="space-y-2">
-                <div
-                  className="grid gap-1 max-w-md"
-                  style={{ gridTemplateColumns: 'repeat(20, minmax(0, 1fr))' }}
-                >
-                  {Array.from({ length: 80 }).map((_, idx) => {
-                    const col = idx % 20;
-                    if (col < 8) {
-                      return (
-                        <div
-                          key={idx}
-                          className="aspect-square rounded-[4px]"
-                          style={{ background: 'var(--cb-mint)' }}
-                        />
-                      );
-                    }
-                    if (col < 13) {
-                      return (
-                        <div
-                          key={idx}
-                          className="aspect-square rounded-[4px] border border-[var(--cb-line)]"
-                          style={HATCHED_SQUARE_STYLE}
-                        />
-                      );
-                    }
-                    return (
-                      <div
-                        key={idx}
-                        className="aspect-square rounded-[4px]"
-                        style={{ background: 'var(--cb-coral)' }}
-                      />
-                    );
-                  })}
-                </div>
-                <p className="text-[11px] text-[var(--cb-faint)]">
-                  Sample: each square represents a slice of your leads
-                </p>
-              </div>
             </div>
 
             <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               {[
-                { icon: Users, title: 'Leads', text: 'Every person who replies, sorted into positive, other, and negative.' },
-                { icon: ArrowDownLeft, title: 'Received from leads', text: 'All replies that came in, with out-of-office split out cleanly.' },
-                { icon: ArrowUpRight, title: 'Sent by your agents', text: 'Replies sent automatically or after your approval.' },
-                { icon: BarChart2, title: 'Leads per day', text: 'Daily hatched bars so you can spot peaks and quiet days.' },
+                { icon: PhoneIncoming, title: 'Calls answered', text: 'How many customers your receptionist talked to.' },
+                { icon: AlertTriangle, title: 'Urgent calls', text: 'Calls that could not wait. You also get an alert.' },
+                { icon: PhoneOutgoing, title: 'Callbacks requested', text: 'Customers who expect a call from your team.' },
+                { icon: MessageSquare, title: 'What was said', text: 'A summary and the full conversation of every call.' },
               ].map((item) => {
                 const Icon = item.icon;
                 return (
@@ -615,12 +518,12 @@ export function OverviewPage() {
                 Overview
               </h1>
               <p className="text-xs text-[var(--cb-muted)] mt-0.5 truncate">
-                Live workspace totals and daily AI sales performance.
+                Every call your receptionist answered.
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <CorbelSegmented
+              {usesReplies && <CorbelSegmented
                 small
                 label="Date range"
                 items={[
@@ -631,7 +534,7 @@ export function OverviewPage() {
                 ]}
                 value={String(days)}
                 onChange={(v) => setDays(Number(v))}
-              />
+              />}
               <button
                 type="button"
                 disabled={isFetching}
@@ -658,41 +561,43 @@ export function OverviewPage() {
               ))
             ) : (
               <>
-                <motion.article
-                  initial={{ opacity: 0, y: 14 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.55, ease: EXPO, delay: 0.04 }}
-                  whileHover={{ y: -3 }}
-                  className="cb-tile cb-sky p-5 flex flex-col justify-between gap-3"
-                >
-                  <div className="flex items-center justify-between text-xs font-semibold opacity-80">
-                    <span className="flex items-center gap-1.5">
-                      <Users className="h-3.5 w-3.5" /> Total Leads
+                {[
+                  { icon: PhoneIncoming, title: 'Calls Answered', value: data.callsAnswered, note: `${data.callsToday} today`, tone: 'cb-mint' },
+                  { icon: AlertTriangle, title: 'Urgent Calls', value: data.urgentCalls, note: 'Marked by your receptionist', tone: 'cb-coral' },
+                  { icon: PhoneOutgoing, title: 'Callbacks Requested', value: data.callbacksRequested, note: 'Asked for a call back', tone: 'cb-lemon' },
+                ].map(({ icon: Icon, title, value, note, tone }, i) => (
+                  <motion.article
+                    key={title}
+                    initial={{ opacity: 0, y: 14 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.55, ease: EXPO, delay: 0.04 + i * 0.06 }}
+                    whileHover={{ y: -3 }}
+                    className={`cb-tile ${tone} p-5 flex flex-col justify-between gap-3`}
+                  >
+                    <span className="flex items-center gap-1.5 text-xs font-semibold opacity-80">
+                      <Icon className="h-3.5 w-3.5" /> {title}
                     </span>
-                  </div>
-                  <div className="flex items-end justify-between gap-3">
                     <div>
                       <p className="text-[30px] font-bold leading-none tracking-[-0.03em]">
-                        <CorbelCount value={data.totalLeads} />
+                        <CorbelCount value={value} />
                       </p>
-                      <p className="text-[12px] mt-1.5 opacity-75">+{data.newLeadsToday} today</p>
+                      <p className="text-[12px] mt-1.5 opacity-75">{note}</p>
                     </div>
-                    <CorbelMiniBars values={leadSpark} />
-                  </div>
-                  <Link
-                    to="/app/leads"
-                    className="text-[12px] font-semibold border-t border-dashed border-[var(--cb-line-2)] pt-2.5 inline-flex items-center gap-1 opacity-85 hover:opacity-100"
-                  >
-                    See leads <ArrowRight className="h-3 w-3" />
-                  </Link>
-                </motion.article>
+                    <Link
+                      to="/app/receptionist"
+                      className="text-[12px] font-semibold border-t border-dashed border-[var(--cb-line-2)] pt-2.5 inline-flex items-center gap-1 opacity-85 hover:opacity-100"
+                    >
+                      See calls <ArrowRight className="h-3 w-3" />
+                    </Link>
+                  </motion.article>
+                ))}
 
                 <motion.article
                   initial={{ opacity: 0, y: 14 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.55, ease: EXPO, delay: 0.1 }}
+                  transition={{ duration: 0.55, ease: EXPO, delay: 0.22 }}
                   whileHover={{ y: -3 }}
-                  className="cb-tile cb-mint p-5 flex flex-col justify-between gap-3"
+                  className="cb-tile cb-sky p-5 flex flex-col justify-between gap-3"
                 >
                   <div className="flex items-center justify-between text-xs font-semibold opacity-80">
                     <span className="flex items-center gap-1.5">
@@ -708,7 +613,6 @@ export function OverviewPage() {
                         {data.unreadConversations} unread in inbox
                       </p>
                     </div>
-                    <CorbelSpark values={replySpark} />
                   </div>
                   <Link
                     to="/app/inbox?folder=all"
@@ -717,74 +621,12 @@ export function OverviewPage() {
                     Open inbox <ArrowRight className="h-3 w-3" />
                   </Link>
                 </motion.article>
-
-                <motion.article
-                  initial={{ opacity: 0, y: 14 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.55, ease: EXPO, delay: 0.16 }}
-                  whileHover={{ y: -3 }}
-                  className="cb-tile cb-lemon p-5 flex flex-col justify-between gap-3"
-                >
-                  <div className="flex items-center justify-between text-xs font-semibold opacity-80">
-                    <span className="flex items-center gap-1.5">
-                      <Bot className="h-3.5 w-3.5" /> AI Replies Sent
-                    </span>
-                  </div>
-                  <div className="flex items-end justify-between gap-3">
-                    <div>
-                      <p className="text-[30px] font-bold leading-none tracking-[-0.03em]">
-                        <CorbelCount value={data.aiRepliesSent} />
-                      </p>
-                      <p className="text-[12px] mt-1.5 opacity-75">
-                        {data.activeAgents} active {data.activeAgents === 1 ? 'agent' : 'agents'}
-                      </p>
-                    </div>
-                    <CorbelMiniRing share={Math.min(1, (data.positiveRate ?? 0) / 100)} />
-                  </div>
-                  <Link
-                    to="/app/inbox?folder=sent"
-                    className="text-[12px] font-semibold border-t border-dashed border-[var(--cb-line-2)] pt-2.5 inline-flex items-center gap-1 opacity-85 hover:opacity-100"
-                  >
-                    View sent replies <ArrowRight className="h-3 w-3" />
-                  </Link>
-                </motion.article>
-
-                <motion.article
-                  initial={{ opacity: 0, y: 14 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.55, ease: EXPO, delay: 0.22 }}
-                  whileHover={{ y: -3 }}
-                  className="cb-tile cb-coral p-5 flex flex-col justify-between gap-3"
-                >
-                  <div className="flex items-center justify-between text-xs font-semibold opacity-80">
-                    <span className="flex items-center gap-1.5">
-                      <TrendingUp className="h-3.5 w-3.5" /> Conversion Rate
-                    </span>
-                  </div>
-                  <div className="flex items-end justify-between gap-3">
-                    <div>
-                      <p className="text-[30px] font-bold leading-none tracking-[-0.03em]">
-                        <CorbelCount value={data.conversionRate} format={(n) => `${n.toFixed(1)}%`} />
-                      </p>
-                      <p className="text-[12px] mt-1.5 opacity-75">
-                        {data.meetingsBooked} {data.meetingsBooked === 1 ? 'meeting' : 'meetings'} booked
-                      </p>
-                    </div>
-                    <CorbelEqualiser values={activityEq} />
-                  </div>
-                  <Link
-                    to="/app/analytics"
-                    className="text-[12px] font-semibold border-t border-dashed border-[var(--cb-line-2)] pt-2.5 inline-flex items-center gap-1 opacity-85 hover:opacity-100"
-                  >
-                    Open analytics <ArrowRight className="h-3 w-3" />
-                  </Link>
-                </motion.article>
               </>
             )}
           </div>
 
           {/* Compact Secondary KPI Strip (preserves Awaiting Approval & Qualified Leads) */}
-          {shows('kpi_strip') && data && (
+          {usesReplies && shows('kpi_strip') && data && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <Link
                 to="/app/agents?tab=approvals"
@@ -823,6 +665,7 @@ export function OverviewPage() {
             </div>
           )}
 
+          {usesReplies && (<>
           {/* Live Command Center Action Strip (SLA, Ghosted Leads, At-Risk Deals, Mailbox Pool) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
             <Link
@@ -920,7 +763,7 @@ export function OverviewPage() {
             </Link>
           </div>
 
-          {/* AI ROI & Smart Dialer Pulse Strip */}
+          {/* AI ROI Pulse Strip */}
           {roiQuery.data && (
             <div className="cb-pane px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
               <div className="flex flex-wrap items-center gap-6">
@@ -954,12 +797,6 @@ export function OverviewPage() {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <Link
-                  to="/app/smart-dialer"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--cb-line)] bg-white/80 px-3 py-1.5 text-xs font-semibold text-[var(--cb-text)] hover:bg-white transition-colors"
-                >
-                  <Phone className="h-3.5 w-3.5 text-emerald-600" /> Smart Dialer
-                </Link>
                 <Link
                   to="/app/analytics"
                   className="inline-flex items-center gap-1 rounded-full bg-[var(--cb-pill)] px-3 py-1.5 text-xs font-semibold text-[var(--cb-on-pill)] hover:opacity-90 transition-opacity"
@@ -1035,6 +872,8 @@ export function OverviewPage() {
           {/* Reply Breakdown Donut + Messages */}
           {shows('reply_funnel') && data?.intentBreakdown && <CorbelReplyBreakdown data={data} />}
 
+          </>)}
+
           {/* Recent Conversations */}
           <div className={shows('recent_conversations') ? 'cb-pane p-5' : 'hidden'}>
             <div className="flex items-center justify-between gap-2 mb-3">
@@ -1062,14 +901,7 @@ export function OverviewPage() {
               <EmptyState
                 icon={<Inbox className="h-5 w-5" />}
                 title="No conversations yet"
-                description="Once channels are connected or leads reply, conversations appear here in real time."
-                action={
-                  <Link to="/app/integrations">
-                    <Button variant="secondary" size="sm">
-                      Connect Channels
-                    </Button>
-                  </Link>
-                }
+                description="Every caller gets a conversation here, with a summary of the call."
               />
             ) : (
               <div className="divide-y divide-[var(--cb-line)]">
@@ -1089,7 +921,7 @@ export function OverviewPage() {
                         {c.contactName}
                       </span>
                       <span className="block text-[11px] text-[var(--cb-faint)] truncate">
-                        {c.contactEmail}
+                        {c.contactEmail ?? c.company}
                       </span>
                     </span>
                     <span className="flex flex-col items-end gap-1 shrink-0">
@@ -1109,7 +941,7 @@ export function OverviewPage() {
       )}
 
       {/* ==================== BOTTOM SECTION: INBOX AGENTS ==================== */}
-      <section className={shows('inbox_agents_summary') ? 'space-y-3 pt-1' : 'hidden'}>
+      <section className={usesReplies && shows('inbox_agents_summary') ? 'space-y-3 pt-1' : 'hidden'}>
         <div className="flex items-start sm:items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-base font-display font-bold text-[var(--cb-text)]">Inbox agents</h2>

@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
+import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { prisma } from '@neqtra/database';
+import { createApp } from './app.js';
 import type { AsteriskAriAdapter } from './modules/dialer/asterisk-ari.adapter.js';
 import { ByoSipTrunkAdapter } from './modules/dialer/telephony-provider.adapter.js';
 import { DograhAdapter } from './modules/dialer/dograh.adapter.js';
@@ -30,6 +32,24 @@ describe('the outbound voice kill switch covers the Smart Dialer', () => {
     expect(originateCall).toHaveBeenCalledOnce();
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
+});
+
+it('gives out no browser phone login while outbound calls are off', async () => {
+  vi.stubEnv('VOICE_OUTBOUND_ENABLED', 'false');
+  const email = `softphone-${crypto.randomBytes(4).toString('hex')}@neqtra-test.com`;
+  const app = createApp();
+  const reg = await request(app)
+    .post('/api/v1/auth/register')
+    .send({ email, password: 'StrongPassword123!', fullName: 'Owner', organizationName: email });
+  const { accessToken, user } = reg.body.data;
+  const res = await request(app)
+    .get('/api/v1/dialer/sip-credentials')
+    .set('Authorization', `Bearer ${accessToken}`)
+    .set('X-Organization-Id', user.organizations[0].id)
+    .set('X-Workspace-Id', user.organizations[0].workspaces[0].id);
+  expect(res.body.error?.code).toBe('VOICE_OUTBOUND_DISABLED');
+  await prisma.organization.delete({ where: { id: user.organizations[0].id } });
+  await prisma.user.delete({ where: { id: user.id } });
 });
 
 describe('sequences with a phone-only contact', () => {

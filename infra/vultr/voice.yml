@@ -1,0 +1,50 @@
+# Dograh on a plain server (no Coolify). Used on top of docker-compose.dograh.coolify.yml, see README.md here.
+services:
+  # Dograh's own MinIO mode lets anyone read, change and delete recordings. Its S3 mode uses signed links.
+  api:
+    environment:
+      ENABLE_AWS_S3: "true"
+      S3_BUCKET: voice-audio
+      S3_ENDPOINT_URL: https://${PUBLIC_HOST}
+      S3_SIGNATURE_VERSION: s3v4
+      S3_ADDRESSING_STYLE: path
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      VOICE_UI_DOMAIN: ${VOICE_UI_DOMAIN:?Set VOICE_UI_DOMAIN}
+      VOICE_API_DOMAIN: ${PUBLIC_HOST:?Set PUBLIC_HOST}
+      SETUP_IP: ${SETUP_IP:-0.0.0.0/0}
+    volumes:
+      - ./infra/vultr/Caddyfile.voice:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [api, ui]
+  # Relays the sound of test calls made in the browser. Phone lines don't use it.
+  coturn:
+    image: coturn/coturn:4.6.2
+    restart: unless-stopped
+    command:
+      - -n
+      - --log-file=stdout
+      - --realm=${PUBLIC_HOST}
+      - --external-ip=${TURN_HOST}
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET:?Set TURN_SECRET}
+      - --listening-port=3478
+      - --min-port=49152
+      - --max-port=49200
+      - --no-tcp-relay
+      - --no-cli
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --denied-peer-ip=169.254.0.0-169.254.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+    ports:
+      - "3478:3478/udp"
+      - "3478:3478/tcp"
+      - "49152-49200:49152-49200/udp"
+volumes:
+  caddy_data:

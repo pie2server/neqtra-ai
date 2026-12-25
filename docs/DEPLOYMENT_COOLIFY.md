@@ -89,7 +89,4 @@ Then update `DOGRAH_API_URL=https://voice-api.yourdomain.com` and `DOGRAH_UI_URL
 
 - [ ] `https://app.yourdomain.com/api/v1/health` returns `{"status":"healthy"}`
 - [ ] Login works with your migrated account and workspaces
-- [ ] **Smart Dialer → Softphone** connects cleanly over `wss://app.yourdomain.com/ws` (works on desktop **and** mobile!)
-- [ ] Dial `*43` verifies two-way audio + echo
-- [ ] Dial `+91...` routes through `vobiz-trunk` with ringback tone and two-way audio
-- [ ] **Smart Dialer → Settings** shows green **Dograh** badge and **Test in Browser** works
+- [ ] **AI Receptionist** shows “Answering calls”, and calling its number gets an answer

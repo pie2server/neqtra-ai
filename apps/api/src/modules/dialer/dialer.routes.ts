@@ -16,6 +16,7 @@ import { env } from '../../config/env.js';
 import { enumFilter } from '../../lib/enum-filter.js';
 import { assertOwnerIsMember } from '../../lib/members.js';
 import { realtimeBus } from '../../lib/realtime.js';
+import { assertVoiceOutboundEnabled } from '../../lib/voice-guard.js';
 import {
   requireAuth,
   requirePermission,
@@ -176,6 +177,8 @@ dialerRouter.get(
   requirePermission('leads:write'),
   async (req: AuthenticatedRequest, res, next) => {
     try {
+      // The browser phone dials without passing through the call routes
+      assertVoiceOutboundEnabled();
       const requestedExt = String(req.query.extension || '1001');
       const extension = requestedExt === '1002' ? '1002' : '1001';
       const password =

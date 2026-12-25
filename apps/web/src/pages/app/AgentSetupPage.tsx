@@ -18,6 +18,7 @@ import {
   Link2,
 } from 'lucide-react';
 import { api, ApiClientError } from '../../lib/api';
+import { AskFirstPicker } from '../../components/agents/AskFirstPicker';
 import { useAuthStore } from '../../store/auth';
 import { useToastStore } from '../../store/toast';
 import { useCorbelPalette } from '../../styles/corbel-shell-theme';
@@ -55,6 +56,7 @@ interface AgentWizardDraft {
   timezone: string;
   // Step 5 only informs; step 6: Approvals
   executionMode: 'APPROVAL_REQUIRED' | 'SUGGEST_ONLY' | 'AUTONOMOUS';
+  askFor: string[];
   maxDailyActions: number;
   dailyBudgetUsd: number;
 }
@@ -82,6 +84,7 @@ const DEFAULT_DRAFT: AgentWizardDraft = {
   meetingDurationMins: 30,
   timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
   executionMode: 'APPROVAL_REQUIRED',
+  askFor: [],
   maxDailyActions: 100,
   dailyBudgetUsd: 10,
 };
@@ -303,6 +306,7 @@ export function AgentSetupPage() {
         category: 'sales',
         type: objectiveCfg.type,
         executionMode: draft.executionMode,
+        approvalSettings: { askFor: draft.askFor },
         modelId: draft.modelId || null,
         businessPurpose: `${draft.mainObjective} for ${draft.companyName || 'workspace'}`,
         systemInstructions: compiledInstructions,
@@ -460,7 +464,7 @@ export function AgentSetupPage() {
   };
 
   const mailboxes = (integrationsQuery.data ?? []).filter((c) =>
-    ['GMAIL', 'OUTLOOK'].includes(c.provider)
+    ['GMAIL', 'OUTLOOK', 'HEYREACH'].includes(c.provider)
   );
   const allModels = (providersQuery.data ?? [])
     .filter((p) => p.ready)
@@ -880,8 +884,8 @@ export function AgentSetupPage() {
                     },
                     {
                       key: 'linkedin',
-                      label: 'LinkedIn (Authorized Partner)',
-                      desc: 'Drafts on request only; no auto-reply yet',
+                      label: 'LinkedIn (HeyReach)',
+                      desc: 'Drafts on request, plus auto-reply when you switch it on',
                     },
                   ].map((ch) => {
                     const selected = draft.connectedChannels.includes(ch.key);
@@ -935,8 +939,8 @@ export function AgentSetupPage() {
                     <p className="text-xs text-[#6B7280]">Checking connected accounts...</p>
                   ) : mailboxes.length === 0 ? (
                     <p className="text-xs text-[#6B7280]">
-                      No mailbox is connected yet. You can finish creating this agent now and connect
-                      Gmail or Outlook later in Integrations.
+                      No account is connected yet. You can finish creating this agent now and connect
+                      Gmail, Outlook or HeyReach later in Integrations.
                     </p>
                   ) : (
                     <div className="flex flex-wrap gap-2">
@@ -1253,7 +1257,7 @@ export function AgentSetupPage() {
                       mode: 'AUTONOMOUS' as const,
                       title: 'Send automatically',
                       badge: null,
-                      desc: 'New emails get a reply without you checking it first, once auto-reply is also on in Unified Inbox.',
+                      desc: 'New messages get a reply without you checking it first, once auto-reply is also on in Unified Inbox.',
                     },
                   ].map((opt) => {
                     const selected = draft.executionMode === opt.mode;
@@ -1285,6 +1289,10 @@ export function AgentSetupPage() {
                     );
                   })}
                 </div>
+
+                {draft.executionMode === 'AUTONOMOUS' && (
+                  <AskFirstPicker value={draft.askFor} onChange={(v) => updateDraft('askFor', v)} />
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>

@@ -79,3 +79,15 @@ async function renew(token: {
   });
   return renewed.accessToken;
 }
+
+/** The API key of an account that is connected with one. */
+export async function getStoredApiKey(integrationId: string): Promise<string> {
+  const saved = await prisma.integrationCredential.findFirst({
+    where: { integrationId },
+    orderBy: { createdAt: 'desc' },
+  });
+  const apiKey =
+    saved && (JSON.parse(decryptSecret(saved.encryptedPayload, env.ENCRYPTION_KEY)) as { apiKey?: string }).apiKey;
+  if (!apiKey) throw new AppError(422, 'INTEGRATION_NOT_AUTHORIZED', 'This connection has no saved API key.');
+  return apiKey;
+}

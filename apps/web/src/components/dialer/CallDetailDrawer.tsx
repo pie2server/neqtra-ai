@@ -531,7 +531,9 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
 
                 <div className="flex flex-wrap gap-1.5">
                   {call.summary.detectedIntent && (
-                    <Badge variant="brand">{words(call.summary.detectedIntent)}</Badge>
+                    <Badge variant={call.summary.detectedIntent === 'URGENT' ? 'danger' : 'brand'}>
+                      {words(call.summary.detectedIntent)}
+                    </Badge>
                   )}
                   {call.summary.leadInterest && (
                     <Badge variant="neutral">Interest: {call.summary.leadInterest}</Badge>

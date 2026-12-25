@@ -90,6 +90,22 @@ describe('Workspace dashboard', () => {
     });
   });
 
+  it('counts the calls the receptionist answered, without misdials or other workspaces', async () => {
+    const answered = async (durationSec: number, summary?: { detectedIntent: string; callbackRequested: boolean }, data = {}) => {
+      const scope = { organizationId: org, workspaceId: ws };
+      const made = await prisma.callSession.create({
+        data: { ...scope, direction: 'INBOUND', mode: 'AI_VOICE', fromNumber: '+911', toNumber: '+912', providerName: 'DOGRAH_AI', providerCallId: `d-${++n}-${runId}`, startedAt: new Date(), durationSec, ...data },
+      });
+      if (summary) await prisma.callSummary.create({ data: { ...scope, callSessionId: made.id, summaryText: 'x', ...summary } });
+    };
+    await answered(60, { detectedIntent: 'URGENT', callbackRequested: true });
+    await answered(30, { detectedIntent: 'INFORMATION', callbackRequested: false }, { startedAt: new Date(Date.now() - 3 * DAY) });
+    await answered(1);
+    await answered(60, undefined, { workspaceId: otherWs });
+    await answered(60, undefined, { direction: 'OUTBOUND' });
+    expect(await dashboard()).toMatchObject({ callsAnswered: 2, callsToday: 1, urgentCalls: 1, callbacksRequested: 1 });
+  });
+
   it('counts leads, qualified leads, meetings and conversion', async () => {
     await lead();
     await lead({ status: 'Qualified' });

@@ -52,6 +52,15 @@ export interface ConnectionTestResult {
   metadata?: Record<string, unknown>;
 }
 
+/** Who wrote a LinkedIn message. LinkedIn does not reveal their email address. */
+export interface LinkedInPerson {
+  profileUrl?: string;
+  firstName: string;
+  lastName?: string;
+  company?: string;
+  jobTitle?: string;
+}
+
 export interface NormalizedEmailMessage {
   externalMessageId: string;
   externalThreadId: string;
@@ -76,6 +85,8 @@ export interface NormalizedEmailMessage {
   isAutomated?: boolean;
   /** Receiving server reported a DMARC failure. */
   authFailed?: boolean;
+  /** Set when this is a LinkedIn message, which has no addresses and no subject. */
+  linkedIn?: LinkedInPerson;
 }
 
 type HeaderLookup = (name: string) => string;

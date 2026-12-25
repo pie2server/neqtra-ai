@@ -27,6 +27,7 @@ import { logger } from '../../lib/logger.js';
 import { recordActivityEvent } from '../../lib/activity.js';
 import { realtimeBus } from '../../lib/realtime.js';
 import { assertSafeExternalUrl } from '../../lib/ssrf.js';
+import { INBOX_PROVIDERS } from '../inbox/sync.js';
 import { runIntegrationSync, SyncInProgressError } from './sync.service.js';
 import { statusAfterCustomerReply } from '../ai/reply-policy.js';
 import {
@@ -895,7 +896,7 @@ integrationsRouter.post(
       });
       if (!integration) throw new NotFoundError('Integration');
       const adapter = getProviderAdapter(integration.provider);
-      if (!adapter?.listMessages && !adapter?.listContacts) {
+      if (!adapter?.listMessages && !adapter?.listContacts && !INBOX_PROVIDERS.includes(integration.provider as never)) {
         throw new AppError(
           422,
           'SYNC_NOT_SUPPORTED',

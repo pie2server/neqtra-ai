@@ -19,6 +19,7 @@ interface Receptionist {
   greeting: string;
   businessInfo: string;
   instructions: string;
+  urgentInfo: string;
   language: string;
   useKnowledge: boolean;
   enabled: boolean;
@@ -99,6 +100,7 @@ export function ReceptionistPage() {
         greeting: `Thanks for calling ${org?.name ?? 'us'}.`,
         businessInfo: '',
         instructions: '',
+        urgentInfo: '',
         language: 'English',
         useKnowledge: false,
         enabled: true,
@@ -218,6 +220,7 @@ export function ReceptionistPage() {
                 >
                   <span className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-[#111827]">{c.fromNumber}</span>
+                    {c.summary?.detectedIntent === 'URGENT' && <Badge variant="danger">Urgent</Badge>}
                     {c.summary?.detectedIntent === 'CALLBACK_REQUEST' && (
                       <Badge variant="warning">Wants a call back</Badge>
                     )}
@@ -288,6 +291,17 @@ function ReceptionistForm({ id, initial, onClose }: { id: string | null; initial
       set({ phoneNumberId: n.id });
     },
   });
+  const [removing, setRemoving] = useState(false);
+  const chosen = numbersQuery.data?.find((n) => n.id === form.phoneNumberId);
+  const removeNumberMutation = useMutation({
+    mutationFn: (numberId: string) => api.delete(`/dialer/numbers/${numberId}`),
+    onSuccess: () => {
+      setRemoving(false);
+      set({ phoneNumberId: null });
+      void queryClient.invalidateQueries({ queryKey: ['dialer-numbers'] });
+      void queryClient.invalidateQueries({ queryKey: ['receptionists'] });
+    },
+  });
   const saveMutation = useMutation({
     meta: { quiet: true },
     mutationFn: () =>
@@ -343,6 +357,21 @@ function ReceptionistForm({ id, initial, onClose }: { id: string | null; initial
         </label>
 
         <label className={labelClass}>
+          Urgent calls (optional)
+          <textarea
+            maxLength={2000}
+            rows={3}
+            value={form.urgentInfo}
+            placeholder="For example: heavy bleeding or a knocked-out tooth is urgent. Tell them to press a clean cloth on it."
+            onChange={(e) => set({ urgentInfo: e.target.value })}
+            className={fieldClass}
+          />
+          <span className="mt-1 block font-normal text-[#6B7280]">
+            Say what counts as urgent and what callers should hear. Your team gets an alert marked URGENT when the call ends.
+          </span>
+        </label>
+
+        <label className={labelClass}>
           Extra instructions (optional)
           <textarea
             maxLength={4000}
@@ -368,22 +397,33 @@ function ReceptionistForm({ id, initial, onClose }: { id: string | null; initial
         </label>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className={labelClass}>
-            Phone number it answers
-            <select
-              value={form.phoneNumberId ?? ''}
-              onChange={(e) => set({ phoneNumberId: e.target.value || null })}
-              className={fieldClass}
-            >
-              <option value="">Choose later</option>
-              {(numbersQuery.data ?? []).map((n) => (
-                <option key={n.id} value={n.id}>
-                  {n.e164Number} · {n.friendlyName}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="flex items-end gap-2">
+          <div>
+            <label className={labelClass}>
+              Phone number it answers
+              <select
+                value={form.phoneNumberId ?? ''}
+                onChange={(e) => set({ phoneNumberId: e.target.value || null })}
+                className={fieldClass}
+              >
+                <option value="">Choose later</option>
+                {(numbersQuery.data ?? []).map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.e164Number} · {n.friendlyName}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {chosen && (
+              <button
+                type="button"
+                onClick={() => setRemoving(true)}
+                className="mt-1 min-h-8 text-xs font-medium text-[#B91C1C] hover:underline"
+              >
+                Remove {chosen.e164Number}
+              </button>
+            )}
+          </div>
+          <div className="flex items-end gap-2 self-start">
             <div className="flex-1">
               <Input
                 label="Or add a number"
@@ -425,6 +465,29 @@ function ReceptionistForm({ id, initial, onClose }: { id: string | null; initial
           </Button>
         </div>
       </form>
+      <Modal
+        open={removing && Boolean(chosen)}
+        onClose={() => setRemoving(false)}
+        title={`Remove ${chosen?.e164Number}?`}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setRemoving(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              loading={removeNumberMutation.isPending}
+              onClick={() => removeNumberMutation.mutate(chosen!.id)}
+            >
+              Remove
+            </Button>
+          </>
+        }
+      >
+        <p className="text-xs text-[#4B5563]">
+          The AI stops answering this number right away. To use it again, add it and our team checks it again.
+        </p>
+      </Modal>
     </Card>
   );
 }

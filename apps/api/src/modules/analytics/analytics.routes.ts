@@ -8,6 +8,7 @@ import {
   type AuthenticatedRequest,
 } from '../../middleware/auth.js';
 import { folderWhere } from '../inbox/folders.js';
+import { MIN_CALL_SECONDS } from '../receptionist/receptionist.service.js';
 
 export const analyticsRouter = Router();
 
@@ -79,7 +80,18 @@ analyticsRouter.get(
         status: { notIn: ['CANCELLED', 'NO_SHOW'] },
       };
 
+      const calls: Prisma.CallSessionWhereInput = {
+        ...scope,
+        direction: 'INBOUND',
+        mode: 'AI_VOICE',
+        durationSec: { gte: MIN_CALL_SECONDS },
+      };
+
       const [
+        callsAnswered,
+        urgentCalls,
+        callbacksRequested,
+        recentCalls,
         totalLeads,
         totalConversations,
         unreadConversations,
@@ -99,6 +111,14 @@ analyticsRouter.get(
         aiRepliesInRange,
         meetingsInRange,
       ] = await Promise.all([
+        prisma.callSession.count({ where: calls }),
+        prisma.callSession.count({ where: { ...calls, summary: { detectedIntent: 'URGENT' } } }),
+        prisma.callSession.count({ where: { ...calls, summary: { callbackRequested: true } } }),
+        // Two days hold "today" in every time zone
+        prisma.callSession.findMany({
+          where: { ...calls, startedAt: { gte: new Date(Date.now() - 48 * 60 * 60 * 1000) } },
+          select: { startedAt: true },
+        }),
         prisma.lead.count({ where: leads }),
         prisma.conversation.count({ where: conversations }),
         prisma.conversation.count({
@@ -207,6 +227,10 @@ analyticsRouter.get(
       tally(meetingsInRange.map((m) => m.createdAt), 'meetings');
 
       const data: DashboardMetricsDTO = {
+        callsAnswered,
+        callsToday: recentCalls.filter((c) => c.startedAt && dayOf(c.startedAt) === today).length,
+        urgentCalls,
+        callbacksRequested,
         totalLeads,
         newLeadsToday: daily.get(today)?.leads ?? 0,
         totalConversations,

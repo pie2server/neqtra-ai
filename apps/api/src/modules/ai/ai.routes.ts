@@ -34,12 +34,12 @@ import {
   startPlanSignIn,
   usesChatgptPlan,
 } from './chatgpt-plan.js';
-import { getChannelAdapter } from '../../lib/adapters.js';
+import { getChannelAdapter, recipientOf } from '../../lib/adapters.js';
 import { recordActivityEvent } from '../../lib/activity.js';
 import { realtimeBus } from '../../lib/realtime.js';
 import { resolveNotifications } from '../notifications/notify.js';
 import { announceThreadChange, approveReply, reopenIfReviewed } from './approvals.js';
-import { composeReply, expirePendingDrafts, queueForApproval } from './reply.service.js';
+import { composeReply, expirePendingDrafts, mustAskFirst, queueForApproval } from './reply.service.js';
 import { processIncomingMessageLifecycle } from './agent-lifecycle.service.js';
 import { enforcePlanQuota } from '../../lib/plan-limits.js';
 
@@ -1286,13 +1286,14 @@ aiRouter.post(
         select: { status: true, assignedToId: true },
       });
       // Someone is looking at this draft, so a booking always waits for their OK
-      const recipient = conversation.contact.email;
+      const recipient = recipientOf(conversation);
       const mayAutoSend =
         !proposal &&
         now?.status !== 'CLOSED' &&
         !now?.assignedToId &&
         mode === 'AUTONOMOUS' &&
         safety.safeToAutoSend &&
+        !mustAskFirst(agent, classification.intent) &&
         Boolean(agent?.policies[0]?.allowlistedTools.includes('send_email')) &&
         !conversation.contact.optedOut;
       if (mayAutoSend && recipient) {

@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { DialogOverlay } from '../../components/ui/Modal';
-import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Upload, Download, Users, Trash2, Phone } from 'lucide-react';
+import { Plus, Upload, Download, Users, Trash2 } from 'lucide-react';
 import { api, ApiClientError } from '../../lib/api';
 import { useAuthStore } from '../../store/auth';
 import { useToastStore } from '../../store/toast';
@@ -210,22 +209,7 @@ export function ContactsPage() {
               {
                 key: 'phone',
                 header: 'Phone',
-                render: (c) =>
-                  c.phone ? (
-                    <span className="inline-flex items-center gap-1.5">
-                      <span>{c.phone}</span>
-                      <Link
-                        to={`/app/smart-dialer?dial=${encodeURIComponent(c.phone)}&contactId=${encodeURIComponent(c.id)}`}
-                        className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[#059669] hover:bg-[#ECFDF5] transition-colors"
-                        title={`Call ${c.phone} in Smart Dialer`}
-                        aria-label={`Call ${c.firstName}`}
-                      >
-                        <Phone className="h-3 w-3" />
-                      </Link>
-                    </span>
-                  ) : (
-                    '—'
-                  ),
+                render: (c) => c.phone ?? '—',
               },
               {
                 key: 'source',

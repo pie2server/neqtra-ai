@@ -6,6 +6,7 @@ export * from './core/catalog.js';
 export * from './core/oauth.js';
 export * from './providers/gmail.js';
 export * from './providers/outlook.js';
+export * from './providers/heyreach.js';
 export * from './providers/tier-adapters.js';
 export * from './providers/connectors.js';
 export * from './core/time.js';

@@ -1,5 +1,5 @@
 import { prisma, type Integration } from '@neqtra/database';
-import type { NormalizedEmailMessage } from '@neqtra/integrations';
+import type { LinkedInPerson, NormalizedEmailMessage } from '@neqtra/integrations';
 import { messageArrived } from '../workflows/events.js';
 import { decideFolder, refileThread } from './folders.js';
 
@@ -15,6 +15,63 @@ export interface IngestedEmail {
 }
 
 const squash = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 100);
+
+/** The `/in/<name>` part, however the address was typed. */
+const profileOf = (url?: string | null) =>
+  /linkedin\.com\/in\/([^/?#\s]+)/i.exec(url ?? '')?.[1].toLowerCase();
+
+async function linkedInContact(
+  { organizationId, workspaceId, provider }: Pick<Integration, 'organizationId' | 'workspaceId' | 'provider'>,
+  person: LinkedInPerson
+) {
+  const profile = profileOf(person.profileUrl);
+  const known = profile
+    ? await prisma.contact.findMany({
+        where: {
+          workspaceId,
+          deletedAt: null,
+          linkedinUrl: { contains: `/in/${profile}`, mode: 'insensitive' },
+        },
+        orderBy: { createdAt: 'asc' },
+      })
+    : [];
+  return (
+    known.find((c) => profileOf(c.linkedinUrl) === profile) ??
+    prisma.contact.create({
+      data: {
+        organizationId,
+        workspaceId,
+        firstName: person.firstName,
+        lastName: person.lastName,
+        company: person.company,
+        jobTitle: person.jobTitle,
+        linkedinUrl: person.profileUrl,
+        source: provider.toLowerCase(),
+      },
+    })
+  );
+}
+
+const ADDRESS = /[^\s<>"',;:()]+@[^\s<>"',;:()]+\.[a-z]{2,}/gi;
+
+/** Saves the email address someone gives after being asked for it. An invitation needs one. */
+async function saveGivenEmail(conversationId: string, bodyText: string) {
+  const [address, ...others] = bodyText.match(ADDRESS) ?? [];
+  if (!address || others.length) return;
+  const conversation = await prisma.conversation.findUniqueOrThrow({
+    where: { id: conversationId },
+    select: {
+      workspaceId: true,
+      contact: { select: { id: true, email: true } },
+      messages: { where: { direction: 'OUTBOUND' }, orderBy: { sentAt: 'desc' }, take: 1, select: { bodyText: true } },
+    },
+  });
+  if (conversation.contact.email || !/mail/i.test(conversation.messages[0]?.bodyText ?? '')) return;
+  const email = address.toLowerCase();
+  const { workspaceId, contact } = conversation;
+  if (await prisma.contact.count({ where: { workspaceId, email } })) return;
+  await prisma.contact.update({ where: { id: contact.id }, data: { email } });
+}
 
 /**
  * Stores one synced email in its thread and files it in the right folder.
@@ -65,7 +122,8 @@ export async function ingestEmail(
     select: { id: true },
   });
   if (alreadyStored) return null;
-  if (!conv && !counterpart) return null;
+  const { linkedIn } = msg;
+  if (!conv && !counterpart && !linkedIn) return null;
 
   if (conv && outbound && !msg.isDraft) {
     // Outlook doesn't say which id a sent email gets, so recognise our own copy by its text
@@ -104,8 +162,9 @@ export async function ingestEmail(
   const unread = !outbound && msg.isUnread !== false;
 
   if (!conv) {
-    const contact =
-      (await prisma.contact.findUnique({
+    const contact = linkedIn
+      ? await linkedInContact(integration, linkedIn)
+      : (await prisma.contact.findUnique({
         where: { workspaceId_email: { workspaceId, email: counterpart } },
       })) ??
       (await prisma.contact.create({
@@ -118,7 +177,9 @@ export async function ingestEmail(
         },
       }));
     const decision =
-      outbound && !providerRemoved
+      linkedIn
+        ? { folder: 'INBOX' as const, reason: null }
+        : outbound && !providerRemoved
         ? { folder: 'INBOX' as const, reason: 'Conversation you started' }
         : await decideFolder(workspaceId, contact.id, signals);
 
@@ -127,9 +188,9 @@ export async function ingestEmail(
         organizationId,
         workspaceId,
         contactId: contact.id,
-        channel: 'email',
+        channel: linkedIn ? 'linkedin' : 'email',
         externalThreadId: msg.externalThreadId,
-        subject: msg.subject,
+        subject: linkedIn ? null : msg.subject,
         status: msg.isArchived ? 'ARCHIVED' : outbound && !msg.isDraft ? 'WAITING_FOR_CUSTOMER' : 'OPEN',
         unreadCount: unread ? 1 : 0,
         lastMessageAt: at,
@@ -151,7 +212,7 @@ export async function ingestEmail(
       });
     }
     const isLatest = !conv.lastMessageAt || at >= conv.lastMessageAt;
-    const refile = !outbound && isLatest ? await refileThread(conv, signals) : {};
+    const refile = !outbound && isLatest && !linkedIn ? await refileThread(conv, signals) : {};
     await prisma.conversation.update({
       where: { id: conv.id },
       data: {
@@ -188,6 +249,7 @@ export async function ingestEmail(
   });
 
   await recordMapping(saved.id);
+  if (linkedIn && !outbound) await saveGivenEmail(conv.id, msg.bodyText);
   if (!outbound && !msg.isDraft && !msg.isBulk && !msg.isAutomated) {
     void messageArrived(saved.id, integration.createdAt);
   }

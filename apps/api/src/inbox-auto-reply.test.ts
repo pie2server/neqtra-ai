@@ -328,7 +328,7 @@ describe('Auto-reply and deleting', () => {
     await autoReplyToAll([await mail()]);
     setAITransportForTests(new MockAIProviderTransport());
     const told = await prisma.notification.findMany({
-      where: { userId, title: 'Auto-reply could not answer an email' },
+      where: { userId, title: 'Auto-reply could not answer a message' },
     });
     expect(told).toHaveLength(1);
     expect(told[0].body).toContain('rejected the API key');

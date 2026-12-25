@@ -2,14 +2,17 @@ import { prisma, type Integration } from '@neqtra/database';
 import {
   downloadGmailMessages,
   fetchGmailChanges,
+  fetchHeyReachThread,
+  fetchHeyReachThreads,
   fetchGmailMessages,
   fetchOutlookMessages,
   getGmailCursor,
+  ProviderHttpError,
   type GmailChanges,
   type NormalizedEmailMessage,
 } from '@neqtra/integrations';
 import { logger } from '../../lib/logger.js';
-import { getAccessToken } from '../../lib/integration-auth.js';
+import { getAccessToken, getStoredApiKey } from '../../lib/integration-auth.js';
 import { realtimeBus } from '../../lib/realtime.js';
 import { notifyMembers, notifyNewEmails, resolveNotifications } from '../notifications/notify.js';
 import { autoReplyToAll } from './auto-reply.js';
@@ -19,7 +22,10 @@ import { ingestEmail, type IngestedEmail } from './ingest.js';
 
 const SYNC_SIZE = 50;
 /** Gmail only reports what changed, so it can be asked often. Outlook sends its latest emails. */
-const CHECK_EVERY_MS = { GMAIL: 5_000, OUTLOOK: 30_000 };
+const CHECK_EVERY_MS = { GMAIL: 5_000, OUTLOOK: 30_000, HEYREACH: 60_000 };
+/** Accounts whose conversations are kept up to date here. */
+export const INBOX_PROVIDERS = Object.keys(CHECK_EVERY_MS) as Array<keyof typeof CHECK_EVERY_MS>;
+const HEYREACH_FIRST_IMPORT_MS = 7 * 24 * 60 * 60_000;
 const MAX_BACKOFF_MS = 60_000;
 /** With the growing pauses in between, this is about ten minutes without mail. */
 const FAILURES_BEFORE_ALERT = 10;
@@ -50,13 +56,15 @@ export function syncMailbox(integrationId: string): Promise<SyncResult> {
 async function doSync(integrationId: string): Promise<SyncResult> {
   const integration = await prisma.integration.findUniqueOrThrow({ where: { id: integrationId } });
   const result: SyncResult = { syncedCount: 0, inbound: [] };
-  if (integration.provider !== 'GMAIL' && integration.provider !== 'OUTLOOK') return result;
+  if (!INBOX_PROVIDERS.includes(integration.provider as never)) return result;
 
-  const accessToken = await getAccessToken(integration.id);
+  const linkedIn = integration.provider === 'HEYREACH';
+  const accessToken = linkedIn ? '' : await getAccessToken(integration.id);
   // First, so that Gmail's older state can't undo something that was just done here
   await flushGmailChanges(integration.id);
-  const { messages, cursor, changes } =
-    integration.provider === 'GMAIL'
+  const { messages, cursor, changes } = linkedIn
+    ? await readHeyReach(integration)
+    : integration.provider === 'GMAIL'
       ? await readGmail(integration, accessToken)
       : {
           messages: await fetchOutlookMessages(accessToken, SYNC_SIZE),
@@ -79,8 +87,12 @@ async function doSync(integrationId: string): Promise<SyncResult> {
     const ingested = await ingestEmail(integration, msg);
     if (!ingested) continue;
     result.syncedCount += 1;
-    if (!msg.isOutbound) result.inbound.push(ingested);
-    else if (!msg.isDraft) await dropAnsweredDrafts(ingested);
+    if (!msg.isOutbound) {
+      // The first LinkedIn import covers days of messages. Those are shown, not answered.
+      if (!linkedIn || ingested.receivedAt.getTime() > integration.createdAt.getTime() - LATE_MAIL_MS) {
+        result.inbound.push(ingested);
+      }
+    } else if (!msg.isDraft) await dropAnsweredDrafts(ingested);
   }
   const mirrored = changes ? await mirrorGmailThreads(integration, accessToken, changes) : 0;
 
@@ -120,6 +132,51 @@ async function doSync(integrationId: string): Promise<SyncResult> {
     );
   }
   return result;
+}
+
+async function readHeyReach(integration: Integration) {
+  const { id: integrationId, workspaceId } = integration;
+  const apiKey = await getStoredApiKey(integrationId);
+  const state = await prisma.integrationSyncState.findUnique({
+    where: { integrationId_resourceType: { integrationId, resourceType: 'messages' } },
+  });
+  const startedAt = Date.now();
+  const from = state?.cursor ? Date.parse(state.cursor) : startedAt - HEYREACH_FIRST_IMPORT_MS;
+  const messages: NormalizedEmailMessage[] = [];
+  try {
+    for (const thread of await fetchHeyReachThreads(apiKey, new Date(from))) {
+      const known = await prisma.conversation.findFirst({
+        where: { workspaceId, externalThreadId: thread.threadId },
+        select: { _count: { select: { messages: { where: { deliveryStatus: { not: 'FAILED' } } } } } },
+      });
+      // Outreach nobody answered would only fill the inbox
+      if (!known && thread.onlyOurs) continue;
+      const complete =
+        thread.messages.length >= thread.total || (known?._count.messages ?? 0) >= thread.total;
+      messages.push(...(complete ? thread : await fetchHeyReachThread(apiKey, thread.threadId)).messages);
+    }
+  } catch (err) {
+    if (err instanceof ProviderHttpError && err.status === 401) await keyRefused(integration);
+    throw err;
+  }
+  return { messages, cursor: new Date(startedAt - LATE_MAIL_MS).toISOString(), changes: null };
+}
+
+async function keyRefused({ id, organizationId, workspaceId, displayName }: Integration) {
+  await prisma.integration.update({
+    where: { id },
+    data: { status: 'ERROR', lastError: 'The API key was refused. Connect again with a new key.' },
+  });
+  await notifyMembers({
+    organizationId,
+    workspaceId,
+    permission: 'integrations:manage',
+    type: 'PROBLEM',
+    title: `${displayName} needs to be connected again`,
+    body: 'The API key was refused, so new replies do not arrive.',
+    linkUrl: '/app/integrations',
+    dedupeKey: `mailbox_${id}`,
+  });
 }
 
 async function readGmail(
@@ -181,7 +238,7 @@ async function dropAnsweredDrafts(sent: IngestedEmail) {
 export async function pollMailboxes({ onlyDue = false } = {}): Promise<void> {
   const mailboxes = await prisma.integration.findMany({
     where: {
-      provider: { in: ['GMAIL', 'OUTLOOK'] },
+      provider: { in: INBOX_PROVIDERS },
       status: 'CONNECTED',
       workspace: {
         deletedAt: null,
@@ -217,8 +274,8 @@ export async function pollMailboxes({ onlyDue = false } = {}): Promise<void> {
             ...owner,
             permission: 'integrations:manage',
             type: 'PROBLEM',
-            title: `No new email from ${displayName}`,
-            body: 'Neqtra has not been able to reach this mailbox for about ten minutes. It keeps trying.',
+            title: `No new messages from ${displayName}`,
+            body: 'Neqtra has not been able to reach this account for about ten minutes. It keeps trying.',
             linkUrl: '/app/inbox',
             dedupeKey: `mailbox_${id}`,
           });

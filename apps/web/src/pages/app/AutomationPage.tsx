@@ -197,7 +197,7 @@ export function AutomationPage() {
   const [seqSteps, setSeqSteps] = useState<
     Array<{
       delayDays: number;
-      channel: 'email' | 'linkedin' | 'voice_call' | 'whatsapp';
+      channel: 'email' | 'linkedin' | 'whatsapp';
       subject: string;
       bodyTemplate: string;
     }>
@@ -213,12 +213,6 @@ export function AutomationPage() {
       channel: 'linkedin',
       subject: '',
       bodyTemplate: 'Hi {{firstName}} — sent a quick note via email about {{company}}. Worth a 10-min chat?',
-    },
-    {
-      delayDays: 4,
-      channel: 'voice_call',
-      subject: '',
-      bodyTemplate: 'Call {{firstName}} at {{company}} to follow up on email + LinkedIn touchpoints.',
     },
   ]);
   const [enrollSeqId, setEnrollSeqId] = useState<string | null>(null);
@@ -1156,7 +1150,7 @@ export function AutomationPage() {
                 </Badge>
               )}
               <span className="text-[#6B7280]">
-                Supports Email (auto-rotated), LinkedIn, Smart Dialer Voice &amp; WhatsApp with auto-stop on reply/booking.
+                Supports Email (auto-rotated), LinkedIn &amp; WhatsApp with auto-stop on reply/booking.
               </span>
             </div>
             <Button
@@ -1231,7 +1225,6 @@ export function AutomationPage() {
                         >
                           <option value="email">Email (Rotated)</option>
                           <option value="linkedin">LinkedIn</option>
-                          <option value="voice_call">Smart Dialer Call</option>
                           <option value="whatsapp">WhatsApp</option>
                         </select>
                         <div className="flex items-center gap-1 text-xs text-[#6B7280]">
@@ -1278,11 +1271,7 @@ export function AutomationPage() {
                     )}
                     <textarea
                       rows={2}
-                      placeholder={
-                        step.channel === 'voice_call'
-                          ? 'Call script / talking points for SDR...'
-                          : 'Message template...'
-                      }
+                      placeholder="Message template..."
                       value={step.bodyTemplate}
                       onChange={(e) =>
                         setSeqSteps((prev) =>
@@ -1331,7 +1320,7 @@ export function AutomationPage() {
                 <EmptyState
                   icon={<Rocket className="h-5 w-5" />}
                   title="No omnichannel sequences yet"
-                  description="Create your first Email + LinkedIn + Smart Dialer sequence on the left."
+                  description="Create your first Email + LinkedIn sequence on the left."
                 />
               )}
               {sequencesQuery.data?.map((seq) => (

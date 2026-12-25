@@ -7,7 +7,7 @@ import { resolveFreshOAuthAccessToken } from '../../lib/oauth-refresh.js';
 import { messageArrived } from '../workflows/events.js';
 import { realtimeBus } from '../../lib/realtime.js';
 import { autoReplyToAll } from '../inbox/auto-reply.js';
-import { syncMailbox } from '../inbox/sync.js';
+import { INBOX_PROVIDERS, syncMailbox } from '../inbox/sync.js';
 import { statusAfterCustomerReply } from '../ai/reply-policy.js';
 
 // shortcut: in-process lock; with several API instances, two may sync one mailbox at once — move to a DB/Redis lock before scaling out.
@@ -50,7 +50,7 @@ async function syncOnce(integration: IntegrationWithSecrets) {
   let syncedCount = 0;
   let syncedContacts = 0;
   try {
-    if (integration.provider === 'GMAIL' || integration.provider === 'OUTLOOK') {
+    if (INBOX_PROVIDERS.includes(integration.provider as never)) {
       const result = await syncMailbox(integration.id);
       syncedCount = result.syncedCount;
       // Writing replies can take a while, so don't hold up the sync response

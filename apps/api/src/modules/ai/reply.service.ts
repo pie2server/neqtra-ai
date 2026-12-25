@@ -37,6 +37,11 @@ const NO_BOOKING_INTENTS = new Set([
   'COMPLAINT',
 ]);
 
+const LINKEDIN_STYLE =
+  'This is a LinkedIn chat, not an email: one to three short sentences, without subject, greeting line or signature.';
+const ASK_FOR_EMAIL =
+  ' You do not have their email address, and a meeting invitation needs one. When they want a call, ask for the best email address for the invitation. Never say that a call is booked before you have it.';
+
 const agentInclude = { configuration: true, model: true, policies: true } as const;
 
 /**
@@ -244,6 +249,8 @@ export async function composeReply(input: ComposeReplyInput) {
         'You are a helpful B2B sales specialist. Only use approved company knowledge.',
       briefContext,
       booking?.instructions,
+      conversation.channel === 'linkedin' &&
+        LINKEDIN_STYLE + (conversation.contact.email ? '' : ASK_FOR_EMAIL),
       input.extraInstructions,
     ]
       .filter(Boolean)
@@ -305,6 +312,18 @@ export async function composeReply(input: ComposeReplyInput) {
 
   const proposal = booking?.proposal ?? null;
   return { ...base, generated: { reply, draft, citations, recordExecution, proposal } };
+}
+
+/**
+ * Types of reply the agent's owner wants to see first. What the AI could not place always waits,
+ * and so does everything when the setting is damaged.
+ */
+export function mustAskFirst(
+  agent: { configuration: { approvalSettings: Prisma.JsonValue } | null } | null,
+  intent: string
+): boolean {
+  const askFor = (agent?.configuration?.approvalSettings as { askFor?: unknown } | null)?.askFor ?? [];
+  return intent === 'UNKNOWN' || !Array.isArray(askFor) || askFor.includes(intent);
 }
 
 /** Drops drafts that still wait for approval, so one thread never gets two answers. */

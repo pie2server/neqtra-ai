@@ -132,7 +132,7 @@ export function SetupChecklistWidget({ onNavigate }: SetupChecklistWidgetProps) 
           <div className="px-4 pt-4 pb-3 border-b border-[#F1F3F6]">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-[#111827]">
-                Get your first agent live
+                Get your calls answered
               </h3>
               <span className="text-xs font-medium text-[#6B7280]">
                 {completedCount}/{items.length}

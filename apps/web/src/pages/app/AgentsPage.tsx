@@ -33,6 +33,8 @@ import { useToastStore } from '../../store/toast';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Badge, Card, EmptyState, Skeleton } from '../../components/ui/Primitives';
+import { AskFirstPicker } from '../../components/agents/AskFirstPicker';
+import { ChannelPicker } from '../../components/agents/ChannelPicker';
 import { CorbelCount } from '../../components/charts/CorbelCharts';
 import { CORBEL_SHELL_THEMES, useCorbelPalette } from '../../styles/corbel-shell-theme';
 
@@ -99,6 +101,8 @@ interface AgentDTO {
     temperature: number;
     maxOutputTokens: number;
     maxDailyActions: number;
+    connectedChannels: string[];
+    approvalSettings: { askFor?: string[] } | null;
   } | null;
   _count: { executions: number; approvals: number; versions: number };
 }
@@ -196,6 +200,8 @@ export function AgentsPage() {
     modelId: string;
     maxDailyActions: string;
     dailyBudgetUsd: string;
+    connectedChannels: string[];
+    askFor: string[];
   } | null>(null);
 
   // Playground state
@@ -297,10 +303,11 @@ export function AgentsPage() {
   });
 
   const editAgentMutation = useMutation({
-    mutationFn: ({ id, modelId, ...form }: NonNullable<typeof editing>) =>
+    mutationFn: ({ id, modelId, askFor, ...form }: NonNullable<typeof editing>) =>
       api.patch(`/ai/agents/${id}`, {
         ...form,
         tone: form.communicationStyle,
+        approvalSettings: { askFor },
         modelId: modelId || null,
         maxDailyActions: Number(form.maxDailyActions),
         dailyBudgetUsd: Number(form.dailyBudgetUsd),
@@ -577,6 +584,11 @@ export function AgentsPage() {
       modelId: agent.modelId ?? '',
       maxDailyActions: String(agent.configuration?.maxDailyActions ?? 100),
       dailyBudgetUsd: String(agent.dailyBudgetUsd),
+      // None saved means all of them
+      connectedChannels: agent.configuration?.connectedChannels.length
+        ? agent.configuration.connectedChannels
+        : ['email', 'linkedin', 'whatsapp'],
+      askFor: agent.configuration?.approvalSettings?.askFor ?? [],
     });
   // Links such as /app/agents?edit=<id> open that agent's settings
   const editId = searchParams.get('edit');
@@ -1758,6 +1770,16 @@ export function AgentsPage() {
                 </select>
               </label>
             </div>
+            <ChannelPicker
+              value={editing.connectedChannels}
+              onChange={(connectedChannels) => setEditing({ ...editing, connectedChannels })}
+            />
+            {editing.executionMode === 'AUTONOMOUS' && (
+              <AskFirstPicker
+                value={editing.askFor}
+                onChange={(askFor) => setEditing({ ...editing, askFor })}
+              />
+            )}
             <label className="block text-xs font-medium text-[#374151]">
               AI model
               <select

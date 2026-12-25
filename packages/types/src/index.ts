@@ -293,6 +293,11 @@ export interface AuthUserDTO {
 }
 
 export interface DashboardMetricsDTO {
+  /** Incoming calls the AI talked on; misdials don't count. */
+  callsAnswered: number;
+  callsToday: number;
+  urgentCalls: number;
+  callbacksRequested: number;
   totalLeads: number;
   newLeadsToday: number;
   totalConversations: number;

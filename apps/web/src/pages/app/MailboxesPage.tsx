@@ -848,10 +848,10 @@ export function MailboxesPage() {
                 <Linkedin className="h-4 w-4 text-[#0A66C2]" />
               </div>
               <div>
-                <h2 className="text-sm font-semibold text-[#111827]">LinkedIn senders</h2>
+                <h2 className="text-sm font-semibold text-[#111827]">LinkedIn accounts</h2>
                 <p className="text-xs text-[#6B7280] mt-0.5">
-                  Profiles pulled from authorized LinkedIn partner integrations. Edit them in the
-                  tool; Neqtra AI only reads this list.
+                  Replies from HeyReach arrive in your inbox, and answers go out from the same LinkedIn
+                  profile.
                 </p>
               </div>
             </div>
@@ -875,11 +875,10 @@ export function MailboxesPage() {
               <div className="py-16 flex flex-col items-center justify-center text-center">
                 <Linkedin className="h-8 w-8 text-[#0A66C2] mb-3.5" />
                 <h3 className="text-sm font-semibold text-[#111827]">
-                  No LinkedIn integration senders yet
+                  No LinkedIn tool connected yet
                 </h3>
                 <p className="text-xs text-[#6B7280] mt-1.5 max-w-sm leading-relaxed">
-                  Connect an authorized LinkedIn tool under Integrations, or refresh to pull
-                  sender profiles from the API.
+                  Connect HeyReach under Integrations to read and answer LinkedIn replies here.
                 </p>
                 <div className="mt-5 flex items-center gap-2.5">
                   <button

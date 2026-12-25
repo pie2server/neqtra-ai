@@ -213,6 +213,7 @@ interface ConversationDetail {
     id: string;
     firstName: string;
     lastName: string | null;
+    linkedinUrl: string | null;
     email: string | null;
     phone: string | null;
     company: string | null;
@@ -2066,7 +2067,7 @@ export function InboxPage() {
                           )}
                         </h2>
                         <p className="text-[11px] text-[#64748B] truncate mt-0.5">
-                          {detail.contact.email ?? detail.contact.phone ?? 'No email'} · {detail.channel.toUpperCase()}
+                          {detail.contact.email ?? detail.contact.phone ?? (detail.channel === 'linkedin' ? (detail.contact.company ?? '') : 'No email')} · {detail.channel.toUpperCase()}
                           {detail.folderReason ? ` · ${detail.folderReason}` : ''}
                         </p>
                       </div>
@@ -2465,6 +2466,16 @@ export function InboxPage() {
                         {detail.contact.firstName} {detail.contact.lastName ?? ''}
                       </p>
                       <p className="text-[11px] text-[#6B7280]">{detail.contact.email ?? detail.contact.phone ?? '—'}</p>
+                      {detail.contact.linkedinUrl?.startsWith('https://') && (
+                        <a
+                          href={detail.contact.linkedinUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[11px] font-medium text-[#0A66C2] hover:underline"
+                        >
+                          LinkedIn profile
+                        </a>
+                      )}
                       {detail.contact.company && (
                         <p className="text-[11px] text-[#4B5563] mt-1">
                           {detail.contact.jobTitle ? `${detail.contact.jobTitle} · ` : ''}
@@ -2573,8 +2584,8 @@ export function InboxPage() {
               {[
                 {
                   ok: Boolean(autoReply.mailbox),
-                  done: `Mailbox: ${autoReply.mailbox}`,
-                  todo: 'Connect Gmail or Outlook',
+                  done: `Connected: ${autoReply.mailbox}`,
+                  todo: 'Connect Gmail, Outlook or HeyReach',
                   to: '/app/integrations',
                 },
                 {
@@ -2627,7 +2638,7 @@ export function InboxPage() {
                   {
                     mode: 'SEND',
                     title: 'Send replies automatically',
-                    text: 'Customers get a reply without you checking it first. Complaints and unclear emails still wait for you.',
+                    text: 'Customers get a reply without you checking it first. Complaints, unclear messages and the types you chose for the agent still wait for you.',
                     ready: Boolean(autoReply.mailbox && autoReply.agentMaySend) && autoReply.aiReady,
                   },
                 ] as const
@@ -2645,7 +2656,7 @@ export function InboxPage() {
               ))}
             </div>
             <p className="text-[11px] text-[#6B7280]">
-              Only new emails in your Inbox folder are answered. Newsletters, no-reply addresses, other
+              Only new messages in your Inbox folder are answered. Newsletters, no-reply addresses, other
               auto-replies and people who opted out are skipped.
             </p>
           </Card>

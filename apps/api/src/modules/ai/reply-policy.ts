@@ -1,6 +1,6 @@
 import { prisma, type Prisma, type AgentExecutionMode } from '@neqtra/database';
 import { AppError, NotFoundError } from '@neqtra/shared';
-import { type OutboundMessageResult } from '../../lib/adapters.js';
+import { recipientOf, type OutboundMessageResult } from '../../lib/adapters.js';
 import { OUTBOUND_DISABLED_CODE, OUTBOUND_DISABLED_MESSAGE } from '../../lib/outbound-guard.js';
 import { sendThroughOutbox, type BlockedCode } from '../messaging/outbox.service.js';
 
@@ -187,7 +187,7 @@ async function deliverReplyViaOutbox(input: Parameters<typeof deliverReplyGuarde
     approvalRequestId: input.approval?.id ?? null,
     senderUserId: input.senderUserId ?? null,
     channel: conversation.channel,
-    recipientAddress: conversation.contact.email ?? '',
+    recipientAddress: recipientOf(conversation),
     subject: conversation.subject,
     bodyText: input.bodyText,
     threadId: conversation.externalThreadId,

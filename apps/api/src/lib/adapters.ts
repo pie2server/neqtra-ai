@@ -105,7 +105,10 @@ class BaseChannelAdapter implements MessagingProviderAdapter {
     if (!active) {
       return {
         connected: false,
-        message: `No connected ${this.channel} integration found. Connect a provider (${this.supportedProviders.join(', ')}) in Integrations before sending live outbound messages.`,
+        message:
+          this.channel === 'linkedin'
+            ? 'LinkedIn is not connected. Connect HeyReach in Integrations to answer from here.'
+            : `No connected ${this.channel} integration found. Connect a provider (${this.supportedProviders.join(', ')}) in Integrations before sending live outbound messages.`,
       };
     }
 
@@ -128,6 +131,34 @@ class BaseChannelAdapter implements MessagingProviderAdapter {
       },
       include: connectionInclude,
       orderBy: [{ lastTestedAt: 'desc' }, { updatedAt: 'desc' }],
+    });
+  }
+
+  /** The connection this conversation came in through, even if it needs to be reconnected. */
+  protected async connectionOfThread(req: OutboundMessageRequest): Promise<Connection | null> {
+    if (!req.conversationId) return null;
+    const messages = await prisma.message.findMany({
+      where: { conversationId: req.conversationId },
+      select: { id: true },
+    });
+    const mapping = await prisma.externalRecordMapping.findFirst({
+      where: {
+        workspaceId: req.workspaceId,
+        entityType: 'message',
+        internalId: { in: messages.map((m) => m.id) },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { integrationId: true },
+    });
+    if (!mapping) return null;
+    return prisma.integration.findFirst({
+      where: {
+        id: mapping.integrationId,
+        organizationId: req.organizationId,
+        workspaceId: req.workspaceId,
+        provider: { in: this.supportedProviders },
+      },
+      include: connectionInclude,
     });
   }
 
@@ -402,7 +433,10 @@ class BaseChannelAdapter implements MessagingProviderAdapter {
     if (!providerResult.delivered) {
       // A throttle answered with 403 (Gmail) is not a credentials problem: never disconnect for it.
       const isAuthError =
-        (providerResult.httpStatus === 401 || providerResult.httpStatus === 403) && !providerResult.rateLimited;
+        (providerResult.httpStatus === 401 ||
+          // HeyReach answers 403 when one LinkedIn profile can't write; its key still works
+          (providerResult.httpStatus === 403 && active.provider !== 'HEYREACH')) &&
+        !providerResult.rateLimited;
       if (isAuthError) {
         await prisma.integration.update({
           where: { id: active.id },
@@ -472,36 +506,18 @@ const MAILBOX_PROVIDERS: IntegrationProvider[] = ['GMAIL', 'OUTLOOK'];
 /** Answers from the mailbox, and in the thread, that the customer wrote to. */
 class EmailChannelAdapter extends BaseChannelAdapter {
   protected async findConnection(req: OutboundMessageRequest) {
-    const inMailboxOf = (where: Prisma.IntegrationWhereInput) =>
-      prisma.integration.findFirst({
-        where: { organizationId: req.organizationId, workspaceId: req.workspaceId, ...where },
+    return (
+      (await this.connectionOfThread(req)) ??
+      (await prisma.integration.findFirst({
+        where: {
+          organizationId: req.organizationId,
+          workspaceId: req.workspaceId,
+          provider: { in: MAILBOX_PROVIDERS },
+          status: 'CONNECTED',
+        },
         include: connectionInclude,
         orderBy: { createdAt: 'asc' },
-      });
-    if (req.conversationId) {
-      const messages = await prisma.message.findMany({
-        where: { conversationId: req.conversationId },
-        select: { id: true },
-      });
-      const mapping = await prisma.externalRecordMapping.findFirst({
-        where: {
-          workspaceId: req.workspaceId,
-          entityType: 'message',
-          internalId: { in: messages.map((m) => m.id) },
-        },
-        orderBy: { createdAt: 'desc' },
-        select: { integrationId: true },
-      });
-      const origin =
-        mapping &&
-        (await inMailboxOf({
-          id: mapping.integrationId,
-          provider: { in: this.supportedProviders },
-        }));
-      if (origin) return origin;
-    }
-    return (
-      (await inMailboxOf({ provider: { in: MAILBOX_PROVIDERS }, status: 'CONNECTED' })) ??
+      })) ??
       super.findConnection(req)
     );
   }
@@ -539,6 +555,19 @@ class EmailChannelAdapter extends BaseChannelAdapter {
   }
 }
 
+/** Answers from the LinkedIn profile that the person wrote to. */
+class LinkedInChannelAdapter extends BaseChannelAdapter {
+  protected async findConnection(req: OutboundMessageRequest) {
+    return (await this.connectionOfThread(req)) ?? super.findConnection(req);
+  }
+}
+
+/** Where a reply in this conversation goes. */
+export const recipientOf = (c: {
+  channel: string;
+  contact: { email: string | null; linkedinUrl: string | null };
+}): string => (c.channel === 'linkedin' ? (c.contact.linkedinUrl ?? 'LinkedIn') : (c.contact.email ?? ''));
+
 export const channelAdapters: Record<string, MessagingProviderAdapter> = {
   email: new EmailChannelAdapter('email', [
     'GMAIL',
@@ -550,12 +579,8 @@ export const channelAdapters: Record<string, MessagingProviderAdapter> = {
     'PLUSVIBE',
     'SMTP_IMAP',
   ]),
-  linkedin: new BaseChannelAdapter('linkedin', [
-    'LINKEDIN_PARTNER',
+  linkedin: new LinkedInChannelAdapter('linkedin', [
     'HEYREACH',
-    'EXPANDI',
-    'AIMFOX',
-    'GETSALES',
   ]),
   whatsapp: new BaseChannelAdapter('whatsapp', ['WHATSAPP_BUSINESS']),
   webhook: new BaseChannelAdapter('webhook', ['WEBHOOK']),

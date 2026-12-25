@@ -507,7 +507,7 @@ workflowsRouter.post(
             .array(
               z.object({
                 delayDays: z.coerce.number().int().min(0).max(90),
-                channel: z.enum(['email', 'linkedin', 'voice_call', 'whatsapp']).default('email'),
+                channel: z.enum(['email', 'linkedin', 'whatsapp']).default('email'),
                 subject: z.string().optional(),
                 bodyTemplate: z.string().min(5),
               })

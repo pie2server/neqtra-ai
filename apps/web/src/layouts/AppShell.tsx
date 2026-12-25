@@ -35,7 +35,6 @@ import {
   Kanban,
   Users,
   BookOpen,
-  PhoneCall,
   PhoneIncoming,
 } from 'lucide-react';
 import { useMutation } from '@tanstack/react-query';
@@ -626,20 +625,6 @@ export function AppShell() {
             {!collapsed && <span className="truncate">AI Receptionist</span>}
           </span>
         </NavLink>
-
-        {navVisible('/app/smart-dialer') && (
-          <NavLink
-            to="/app/smart-dialer"
-            onClick={() => setMobileMenuOpen(false)}
-            className={navLinkClass}
-            title={collapsed ? navLabel('/app/smart-dialer', 'Smart Dialer') : undefined}
-          >
-            <span className="flex items-center gap-2.5 min-w-0">
-              <PhoneCall className="h-4 w-4 text-[#374151] shrink-0" />
-              {!collapsed && <span className="truncate">{navLabel('/app/smart-dialer', 'Smart Dialer')}</span>}
-            </span>
-          </NavLink>
-        )}
 
         {/* Leads Expandable Group */}
         <div className="pt-0.5">

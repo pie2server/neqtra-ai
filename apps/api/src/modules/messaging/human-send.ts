@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { prisma, type Prisma } from '@neqtra/database';
 import { AppError, NotFoundError } from '@neqtra/shared';
-import { type OutboundMessageResult } from '../../lib/adapters.js';
+import { recipientOf, type OutboundMessageResult } from '../../lib/adapters.js';
 import { recordActivityEvent } from '../../lib/activity.js';
 import { OUTBOUND_DISABLED_CODE, OUTBOUND_DISABLED_MESSAGE } from '../../lib/outbound-guard.js';
 import { realtimeBus } from '../../lib/realtime.js';
@@ -150,7 +150,7 @@ async function viaOutbox(input: HumanSendInput, conversation: ConversationWithCo
     conversationId: conversation.id,
     senderUserId: input.senderUserId,
     channel: conversation.channel,
-    recipientAddress: conversation.contact.email ?? '',
+    recipientAddress: recipientOf(conversation),
     subject: conversation.subject,
     bodyText: input.bodyText,
     bodyHtml: input.bodyHtml ?? null,

@@ -3261,6 +3261,8 @@ model Receptionist {
   greeting       String
   businessInfo   String
   instructions   String   @default("")
+  /// What the customer calls urgent, and what callers should hear then
+  urgentInfo     String   @default("")
   language       String   @default("English")
   useKnowledge   Boolean  @default(false)
   enabled        Boolean  @default(false)

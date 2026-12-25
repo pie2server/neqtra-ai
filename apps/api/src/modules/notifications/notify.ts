@@ -145,7 +145,7 @@ export async function notifyNewEmails(emails: IngestedEmail[]): Promise<void> {
   if (conversations.length > MAX_SEPARATE_EMAILS) {
     await notifyMembers({
       ...base,
-      title: `${conversations.length} new emails`,
+      title: `${conversations.length} new ${conversations.every((c) => c.channel === 'email') ? 'emails' : 'messages'}`,
       body: conversations.map((c) => c.contact.firstName).join(', '),
       linkUrl: '/app/inbox',
       tag: 'new-emails',
@@ -156,7 +156,7 @@ export async function notifyNewEmails(emails: IngestedEmail[]): Promise<void> {
     await notifyMembers({
       ...base,
       title: `${c.contact.firstName} ${c.contact.lastName ?? ''}`.trim(),
-      body: c.subject || 'New email',
+      body: c.subject || (c.channel === 'linkedin' ? 'New LinkedIn message' : 'New email'),
       linkUrl: `/app/inbox?conversation=${c.id}`,
       userIds: c.assignedToId ? [c.assignedToId] : undefined,
       tag: c.id,
