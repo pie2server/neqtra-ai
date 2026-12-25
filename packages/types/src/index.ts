@@ -1,3 +1,5 @@
+export * from './inbox-search.js';
+
 export enum OrganizationRole {
   ORG_OWNER = 'ORG_OWNER',
   AGENCY_ADMIN = 'AGENCY_ADMIN',
@@ -34,6 +36,12 @@ export type Permission =
   | 'meetings:read'
   | 'meetings:write'
   | 'analytics:read'
+  | 'voice:read'
+  | 'voice:calls:control'
+  | 'voice:numbers:manage'
+  | 'voice:consent:manage'
+  | 'voice:campaigns:write'
+  | 'voice:settings:manage'
   | 'apikeys:manage'
   | 'platform:admin';
 
@@ -66,6 +74,7 @@ export const ROLE_PERMISSIONS: Record<OrganizationRole, Permission[]> = {
     'meetings:read',
     'meetings:write',
     'analytics:read',
+    'voice:read', 'voice:calls:control', 'voice:numbers:manage', 'voice:consent:manage', 'voice:campaigns:write', 'voice:settings:manage',
     'apikeys:manage',
   ],
   [OrganizationRole.AGENCY_ADMIN]: [
@@ -94,6 +103,7 @@ export const ROLE_PERMISSIONS: Record<OrganizationRole, Permission[]> = {
     'meetings:read',
     'meetings:write',
     'analytics:read',
+    'voice:read', 'voice:calls:control', 'voice:numbers:manage', 'voice:consent:manage', 'voice:campaigns:write', 'voice:settings:manage',
   ],
   [OrganizationRole.SALES_MANAGER]: [
     'org:read',
@@ -114,6 +124,7 @@ export const ROLE_PERMISSIONS: Record<OrganizationRole, Permission[]> = {
     'meetings:read',
     'meetings:write',
     'analytics:read',
+    'voice:read', 'voice:calls:control',
   ],
   [OrganizationRole.SALES_REP]: [
     'org:read',
@@ -127,6 +138,7 @@ export const ROLE_PERMISSIONS: Record<OrganizationRole, Permission[]> = {
     'meetings:read',
     'meetings:write',
     'analytics:read',
+    'voice:read',
   ],
   [OrganizationRole.VIEWER]: [
     'org:read',
@@ -253,8 +265,15 @@ export interface AuthUserDTO {
   email: string;
   fullName: string;
   avatarUrl: string | null;
+  /** Shown to customers of meetings this person is assigned to. */
+  jobTitle: string | null;
+  phone: string | null;
   isPlatformAdmin: boolean;
   adminPermissions?: string[];
+  emailVerified?: boolean;
+  twoFactorEnabled?: boolean;
+  /** For platform admins: the console only opens with two-step sign-in. */
+  adminTwoFactorRequired?: boolean;
   impersonation?: AuthImpersonationDTO | null;
   organizations: Array<{
     id: string;
@@ -262,6 +281,8 @@ export interface AuthUserDTO {
     slug: string;
     role: OrganizationRole;
     status: string;
+    /** Members need two-step sign-in to open it. */
+    requireTwoFactor?: boolean;
     workspaces: Array<{
       id: string;
       name: string;
@@ -272,11 +293,19 @@ export interface AuthUserDTO {
 }
 
 export interface DashboardMetricsDTO {
+  /** Incoming calls the AI talked on; misdials don't count. */
+  callsAnswered: number;
+  callsToday: number;
+  urgentCalls: number;
+  callbacksRequested: number;
   totalLeads: number;
   newLeadsToday: number;
   totalConversations: number;
   unreadConversations: number;
+  /** AI replies that really went out; failed and unsent ones don't count. */
   aiRepliesSent: number;
+  /** Every reply the AI has ever written, sent or not. */
+  repliesDrafted: number;
   repliesAwaitingApproval: number;
   qualifiedLeads: number;
   meetingsBooked: number;
@@ -322,8 +351,9 @@ export interface DashboardMetricsDTO {
   dailyActivity: Array<{ date: string; leads: number; aiReplies: number; meetings: number }>;
   recentConversations: Array<{
     id: string;
+    workspaceId: string;
     contactName: string;
-    contactEmail: string;
+    contactEmail: string | null;
     company: string | null;
     channel: string;
     status: string;

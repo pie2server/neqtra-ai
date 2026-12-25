@@ -24,28 +24,17 @@ import {
   ExternalLink,
   X,
   Mail,
-  Zap,
   ArrowLeft,
   ShieldCheck,
 } from 'lucide-react';
 import { api, ApiClientError } from '../../lib/api';
+import { startOneClickConnect, type CatalogItem } from '../../lib/integrations';
 import { useAuthStore } from '../../store/auth';
 import { useToastStore } from '../../store/toast';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Badge, Card, Skeleton } from '../../components/ui/Primitives';
 import { ProviderIcon } from '../../components/ui/ProviderIcon';
-
-interface CatalogItem {
-  provider: string;
-  name: string;
-  category: string;
-  description: string;
-  authMethod: string;
-  requiredEnvVars: string[];
-  limitations?: string;
-  setupInstructions: string;
-}
 
 interface IntegrationItem {
   id: string;
@@ -73,7 +62,7 @@ interface WebhookEndpointDTO {
   }>;
 }
 
-type HubTab = 'outbound' | 'calendar' | 'slack' | 'crm' | 'messaging' | 'automation' | 'webhooks';
+type HubTab = 'all' | 'outbound' | 'calendar' | 'slack' | 'crm' | 'messaging' | 'automation' | 'webhooks';
 
 const HUB_TABS: Array<{
   id: HubTab;
@@ -87,6 +76,18 @@ const HUB_TABS: Array<{
   ctaLabel: string;
   emptyText: string;
 }> = [
+  {
+    id: 'all',
+    label: 'All',
+    icon: LayoutGrid,
+    iconColor: 'text-[#111827]',
+    title: 'All integrations',
+    subtitle: 'Click Connect, sign in, and you are done.',
+    howItWorks:
+      'Connect opens the provider’s own sign-in page and brings you back here. Tools without a sign-in page ask for a key instead, which is checked straight away.',
+    ctaLabel: 'Connect a tool',
+    emptyText: 'Nothing connected yet.',
+  },
   {
     id: 'outbound',
     label: 'Outbound tools',
@@ -180,6 +181,7 @@ const HUB_TABS: Array<{
 function matchesTab(item: CatalogItem, tab: HubTab): boolean {
   const cat = item.category.toLowerCase();
   const prov = item.provider.toLowerCase();
+  if (tab === 'all') return Boolean(item.oauth || item.credentialFields);
   if (tab === 'outbound') return cat === 'outreach' || cat === 'email';
   if (tab === 'calendar') return cat === 'calendar';
   if (tab === 'slack') return prov === 'slack';
@@ -189,21 +191,26 @@ function matchesTab(item: CatalogItem, tab: HubTab): boolean {
   return false;
 }
 
+function connectHint(item: CatalogItem, connected: boolean): string {
+  if (connected) return 'Connected';
+  if (item.oauth?.ready) return 'One click';
+  return item.credentialFields ? 'Paste a key' : 'Needs one-time setup';
+}
+
 export function IntegrationsHubPage() {
   const queryClient = useQueryClient();
   const { activeOrgId, activeWorkspaceId } = useAuthStore();
   const pushToast = useToastStore((s) => s.push);
 
-  const [activeTab, setActiveTab] = useState<HubTab>('outbound');
+  const [activeTab, setActiveTab] = useState<HubTab>('all');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('list');
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
 
   // Provider configuration modal
   const [configTarget, setConfigTarget] = useState<CatalogItem | null>(null);
-  const [displayName, setDisplayName] = useState('');
-  const [apiKey, setApiKey] = useState('');
-  const [extraUrl, setExtraUrl] = useState('');
+  const [credentials, setCredentials] = useState<Record<string, string>>({});
+  const [copiedRedirect, setCopiedRedirect] = useState(false);
 
   // Webhook modal/form
   const [whModalOpen, setWhModalOpen] = useState(false);
@@ -235,55 +242,33 @@ export function IntegrationsHubPage() {
   });
 
   const connectOAuthMutation = useMutation({
-    mutationFn: (provider: string) =>
-      api.post<{ mode: string; authorizationUrl?: string }>(
-        `/integrations/${provider}/connect`,
-        {}
-      ),
-    onSuccess: (res) => {
-      if (res.authorizationUrl) {
-        window.open(res.authorizationUrl, '_blank', 'noopener,noreferrer');
-        pushToast({ title: 'OAuth authorization opened in new tab', variant: 'success' });
-      }
-      setPickerOpen(false);
-    },
-    onError: (err) => {
+    mutationFn: startOneClickConnect,
+    onError: (err) =>
       pushToast({
-        title: 'OAuth configuration required',
-        description: err instanceof ApiClientError ? err.message : 'Unable to start OAuth flow',
-        variant: 'warning',
-      });
-    },
+        title: 'Could not start sign-in',
+        description: err instanceof ApiClientError ? err.message : 'Please try again.',
+        variant: 'error',
+      }),
   });
 
+  const closePicker = () => {
+    setPickerOpen(false);
+    setConfigTarget(null);
+    setCredentials({});
+  };
+
   const saveCredsMutation = useMutation({
-    mutationFn: () =>
-      api.post(`/integrations/${configTarget!.provider}/connect`, {
-        displayName: displayName || configTarget!.name,
-        credentials: {
-          apiKey,
-          botToken: apiKey,
-          accessToken: apiKey,
-          ...(extraUrl ? { baseUrl: extraUrl, phoneNumberId: extraUrl } : {}),
-        },
-      }),
-    onSuccess: () => {
-      setConfigTarget(null);
-      setPickerOpen(false);
-      setApiKey('');
-      setExtraUrl('');
-      setDisplayName('');
+    mutationFn: (item: CatalogItem) =>
+      api.post(`/integrations/${item.provider}/connect`, { credentials }),
+    onSuccess: (_res, item) => {
+      closePicker();
       queryClient.invalidateQueries({ queryKey: ['integrations'] });
       queryClient.invalidateQueries({ queryKey: ['integrations-list'] });
-      pushToast({
-        title: 'Encrypted credentials saved',
-        description: 'Run "Test Connection" to verify live connectivity.',
-        variant: 'success',
-      });
+      pushToast({ title: `${item.name} connected`, variant: 'success' });
     },
     onError: (err) =>
       pushToast({
-        title: 'Save failed',
+        title: 'Could not connect',
         description: err instanceof ApiClientError ? err.message : 'Request failed',
         variant: 'error',
       }),
@@ -328,7 +313,7 @@ export function IntegrationsHubPage() {
 
   const createWebhookMutation = useMutation({
     mutationFn: () =>
-      api.post<{ id: string; secret: string }>('/webhooks', {
+      api.post<{ signingSecret: string }>('/webhooks', {
         url: whUrl,
         description: whDesc || undefined,
         subscribedEvents: ['conversation.message', 'lead.created', 'meeting.booked'],
@@ -337,7 +322,7 @@ export function IntegrationsHubPage() {
       setWhUrl('');
       setWhDesc('');
       setWhModalOpen(false);
-      setCreatedSecret(res.secret);
+      setCreatedSecret(res.signingSecret);
       queryClient.invalidateQueries({ queryKey: ['webhooks'] });
       pushToast({ title: 'Signed webhook created', variant: 'success' });
     },
@@ -373,15 +358,15 @@ export function IntegrationsHubPage() {
   const connectedCount = tabInstalled.filter((i) => i.status === 'CONNECTED').length;
 
   const handleStartConnect = (item: CatalogItem) => {
-    if (item.authMethod === 'oauth2') {
+    if (item.oauth?.ready) {
       connectOAuthMutation.mutate(item.provider);
-    } else {
-      setConfigTarget(item);
-      setDisplayName(item.name);
-      setApiKey('');
-      setExtraUrl('');
+      return;
     }
+    setConfigTarget(item);
+    setCredentials({});
+    setPickerOpen(true);
   };
+  const isLeaving = connectOAuthMutation.isPending || connectOAuthMutation.isSuccess;
 
   const handlePrimaryCta = () => {
     if (activeTab === 'webhooks') {
@@ -401,7 +386,9 @@ export function IntegrationsHubPage() {
           const isActive = activeTab === t.id;
           const count = getTabInstalled(t.id).filter((i) => i.status === 'CONNECTED').length;
           const tabIconKey =
-            t.id === 'outbound'
+            t.id === 'all'
+              ? ''
+              : t.id === 'outbound'
               ? 'outbound'
               : t.id === 'calendar'
                 ? 'calendar'
@@ -428,7 +415,11 @@ export function IntegrationsHubPage() {
                   : 'text-[#6B7280] hover:text-[#111827]'
               }`}
             >
-              <ProviderIcon provider={tabIconKey} size={15} />
+              {t.id === 'all' ? (
+                <LayoutGrid className="h-4 w-4" />
+              ) : (
+                <ProviderIcon provider={tabIconKey} size={16} />
+              )}
               <span>{t.label}</span>
               {t.showStatusBadge && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#F3F4F6] px-1.5 py-0.5 text-[10px] font-medium text-[#6B7280]">
@@ -454,6 +445,7 @@ export function IntegrationsHubPage() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <p className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-[#6B7280]">
+              {activeTab !== 'all' && (
               <ProviderIcon
                 provider={
                   activeTab === 'outbound'
@@ -472,6 +464,7 @@ export function IntegrationsHubPage() {
                 }
                 size={13}
               />
+              )}
               {activeTab === 'webhooks'
                 ? (webhooksQuery.data?.length ?? 0) > 0
                   ? `${webhooksQuery.data?.length} CONFIGURED`
@@ -528,6 +521,7 @@ export function IntegrationsHubPage() {
               </div>
             )}
 
+            {activeTab !== 'all' && (
             <button
               type="button"
               onClick={handlePrimaryCta}
@@ -540,6 +534,7 @@ export function IntegrationsHubPage() {
               )}
               {tabMeta.ctaLabel}
             </button>
+            )}
           </div>
         </div>
 
@@ -675,7 +670,8 @@ export function IntegrationsHubPage() {
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1">
-                          <AlertTriangle className="h-3 w-3" /> {conn.status}
+                          <AlertTriangle className="h-3 w-3" />{' '}
+                          {conn.status === 'ERROR' ? 'Not working' : 'Needs reconnecting'}
                         </span>
                       )}
                     </Badge>
@@ -693,6 +689,18 @@ export function IntegrationsHubPage() {
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
+                  {conn.status !== 'CONNECTED' && (
+                    <Button
+                      size="sm"
+                      disabled={isLeaving}
+                      onClick={() => {
+                        const item = catalog.find((c) => c.provider === conn.provider);
+                        if (item) handleStartConnect(item);
+                      }}
+                    >
+                      Reconnect
+                    </Button>
+                  )}
                   <Button
                     size="sm"
                     variant="secondary"
@@ -700,6 +708,7 @@ export function IntegrationsHubPage() {
                   >
                     Test
                   </Button>
+                  {(conn.provider === 'GMAIL' || conn.provider === 'OUTLOOK') && (
                   <Button
                     size="sm"
                     variant="secondary"
@@ -707,6 +716,7 @@ export function IntegrationsHubPage() {
                   >
                     <RefreshCw className="h-3.5 w-3.5" /> Sync
                   </Button>
+                  )}
                   <button
                     type="button"
                     onClick={() => disconnectMutation.mutate(conn.id)}
@@ -720,6 +730,44 @@ export function IntegrationsHubPage() {
             ))}
           </div>
         )}
+
+        {/* ==================== ONE-CLICK CARDS ==================== */}
+        {activeTab === 'all' &&
+          (catalogQuery.isLoading ? (
+            <Skeleton className="h-40 w-full" />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+              {tabCatalog.map((item) => {
+                const connected = installed.some(
+                  (i) => i.provider === item.provider && i.status === 'CONNECTED'
+                );
+                return (
+                  <div
+                    key={item.provider}
+                    className="rounded-xl border border-[#E5E7EB] p-4 flex items-center gap-3"
+                  >
+                    <span className="h-10 w-10 rounded-xl border border-[#E5E7EB] flex items-center justify-center shrink-0">
+                      <ProviderIcon provider={item.provider} size={20} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-[#111827] truncate">{item.name}</p>
+                      <p className="text-[11px] text-[#6B7280]">{connectHint(item, connected)}</p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant={connected ? 'secondary' : 'primary'}
+                      aria-label={`Connect ${item.name}`}
+                      loading={isLeaving && connectOAuthMutation.variables === item.provider}
+                      disabled={isLeaving}
+                      onClick={() => handleStartConnect(item)}
+                    >
+                      {connected ? 'Add another' : 'Connect'}
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
       </div>
 
       {/* ==================== 2-STEP ADD TOOL MODAL ==================== */}
@@ -729,7 +777,7 @@ export function IntegrationsHubPage() {
             {/* Modal Header */}
             <div className="px-6 py-4 border-b border-[#F1F3F6] flex items-center justify-between gap-4">
               <div className="flex items-center gap-2.5">
-                {configTarget && (
+                {configTarget && activeTab !== 'all' && activeTab !== 'slack' && (
                   <button
                     type="button"
                     onClick={() => setConfigTarget(null)}
@@ -740,17 +788,16 @@ export function IntegrationsHubPage() {
                   </button>
                 )}
                 <h2 className="text-base font-display font-bold text-[#111827]">
-                  {activeTab === 'calendar' && !configTarget
+                  {configTarget
+                    ? `Connect ${configTarget.name}`
+                    : activeTab === 'calendar'
                     ? 'Add calendar account'
                     : tabMeta.ctaLabel}
                 </h2>
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setPickerOpen(false);
-                  setConfigTarget(null);
-                }}
+                onClick={closePicker}
                 aria-label="Close modal"
                 className="p-1 rounded-lg text-[#6B7280] hover:text-[#111827] hover:bg-[#F3F4F6]"
               >
@@ -812,21 +859,21 @@ export function IntegrationsHubPage() {
                           key: 'cal_com',
                           icon: 'calcom',
                           title: 'Cal.com',
-                          desc: 'Connect via OAuth or API key',
+                          desc: 'Connect your Cal.com account',
                           item: findCatalog(['cal_com', 'calcom', 'cal']),
                         },
                         {
                           key: 'calendly',
                           icon: 'calendly',
                           title: 'Calendly',
-                          desc: 'Connect via Calendly OAuth app',
+                          desc: 'Connect your Calendly account',
                           item: findCatalog(['calendly']),
                         },
                         {
                           key: 'hubspot',
                           icon: 'hubspot',
                           title: 'HubSpot Meetings',
-                          desc: 'Connect via HubSpot OAuth app',
+                          desc: 'Connect your HubSpot account',
                           item: findCatalog(['hubspot']),
                         },
                       ];
@@ -954,11 +1001,7 @@ export function IntegrationsHubPage() {
                                   <button
                                     type="button"
                                     onClick={() => {
-                                      if (cal.item) {
-                                        handleStartConnect(cal.item);
-                                      } else {
-                                        connectOAuthMutation.mutate(cal.key);
-                                      }
+                                      if (cal.item) handleStartConnect(cal.item);
                                     }}
                                     className="h-8 px-4 rounded-full border border-[#E5E7EB] bg-white hover:bg-[#111827] hover:text-white hover:border-[#111827] text-xs font-medium text-[#111827] shrink-0 transition-colors"
                                   >
@@ -977,32 +1020,33 @@ export function IntegrationsHubPage() {
                         key: string;
                         backendKey: string;
                         name: string;
-                        autoSetup?: boolean;
                       }> = [
                         { key: 'smartlead', backendKey: 'smartlead', name: 'Smartlead' },
                         { key: 'instantly', backendKey: 'instantly', name: 'Instantly' },
-                        { key: 'emailbison', backendKey: 'email_bison', name: 'EmailBison', autoSetup: true },
+                        { key: 'emailbison', backendKey: 'email_bison', name: 'EmailBison' },
                         { key: 'manyreach', backendKey: 'manyreach', name: 'ManyReach' },
-                        { key: 'plusvibe', backendKey: 'plusvibe', name: 'Plusvibe', autoSetup: true },
-                        { key: 'sendkit', backendKey: 'sendkit', name: 'Sendkit', autoSetup: true },
-                        { key: 'lemlist', backendKey: 'lemlist', name: 'Lemlist', autoSetup: true },
+                        { key: 'plusvibe', backendKey: 'plusvibe', name: 'Plusvibe' },
+                        { key: 'sendkit', backendKey: 'sendkit', name: 'Sendkit' },
+                        { key: 'lemlist', backendKey: 'lemlist', name: 'Lemlist' },
                       ];
 
                       const linkedinTools: Array<{
                         key: string;
                         backendKey: string;
                         name: string;
-                        autoSetup?: boolean;
                       }> = [
-                        { key: 'heyreach', backendKey: 'heyreach', name: 'HeyReach', autoSetup: true },
+                        { key: 'heyreach', backendKey: 'heyreach', name: 'HeyReach' },
                         { key: 'prosp', backendKey: 'prosp', name: 'Prosp' },
                         { key: 'expandi', backendKey: 'expandi', name: 'Expandi' },
-                        { key: 'getsales', backendKey: 'getsales', name: 'GetSales', autoSetup: true },
-                        { key: 'aimfox', backendKey: 'aimfox', name: 'AimFox', autoSetup: true },
-                        { key: 'gelee', backendKey: 'gelee', name: 'Gelee', autoSetup: true },
+                        { key: 'getsales', backendKey: 'getsales', name: 'GetSales' },
+                        { key: 'aimfox', backendKey: 'aimfox', name: 'AimFox' },
+                        { key: 'gelee', backendKey: 'gelee', name: 'Gelee' },
                         { key: 'reactin', backendKey: 'reactin', name: 'ReactIn' },
-                        { key: 'lemlist', backendKey: 'lemlist', name: 'Lemlist', autoSetup: true },
+                        { key: 'lemlist', backendKey: 'lemlist', name: 'Lemlist' },
                       ];
+
+                      const isAvailable = (tool: { backendKey: string }) =>
+                        catalog.some((c) => c.provider.toLowerCase() === tool.backendKey);
 
                       const selectOutboundTool = (tool: {
                         key: string;
@@ -1012,22 +1056,7 @@ export function IntegrationsHubPage() {
                         const existing = catalog.find(
                           (c) => c.provider.toLowerCase() === tool.backendKey.toLowerCase()
                         );
-                        if (existing) {
-                          handleStartConnect(existing);
-                        } else {
-                          setConfigTarget({
-                            provider: tool.backendKey,
-                            name: tool.name,
-                            category: 'outreach',
-                            description: `Connect ${tool.name} via API key or webhook.`,
-                            authMethod: 'api_key',
-                            requiredEnvVars: [],
-                            setupInstructions: `Paste your ${tool.name} API key to connect campaigns and sync incoming replies.`,
-                          });
-                          setDisplayName(tool.name);
-                          setApiKey('');
-                          setExtraUrl('');
-                        }
+                        if (existing) handleStartConnect(existing);
                       };
 
                       return (
@@ -1047,8 +1076,9 @@ export function IntegrationsHubPage() {
                                 <button
                                   key={tool.key}
                                   type="button"
+                                  disabled={!isAvailable(tool)}
                                   onClick={() => selectOutboundTool(tool)}
-                                  className="flex items-center justify-between gap-2 p-3 rounded-xl border border-[#E5E7EB] hover:border-[#111827] bg-white transition-all text-left"
+                                  className="disabled:opacity-60 disabled:hover:border-[#E5E7EB] disabled:cursor-not-allowed flex items-center justify-between gap-2 p-3 rounded-xl border border-[#E5E7EB] hover:border-[#111827] bg-white transition-all text-left"
                                 >
                                   <span className="flex items-center gap-3 min-w-0">
                                     <span className="h-9 w-9 rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] flex items-center justify-center shrink-0">
@@ -1058,9 +1088,9 @@ export function IntegrationsHubPage() {
                                       {tool.name}
                                     </span>
                                   </span>
-                                  {tool.autoSetup && (
+                                  {!isAvailable(tool) && (
                                     <span className="inline-flex items-center gap-1 rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[10px] font-medium text-[#374151] shrink-0">
-                                      <Zap className="h-2.5 w-2.5" /> Auto setup
+                                      Coming soon
                                     </span>
                                   )}
                                 </button>
@@ -1083,8 +1113,9 @@ export function IntegrationsHubPage() {
                                 <button
                                   key={`li-${tool.key}`}
                                   type="button"
+                                  disabled={!isAvailable(tool)}
                                   onClick={() => selectOutboundTool(tool)}
-                                  className="flex items-center justify-between gap-2 p-3 rounded-xl border border-[#E5E7EB] hover:border-[#111827] bg-white transition-all text-left"
+                                  className="disabled:opacity-60 disabled:hover:border-[#E5E7EB] disabled:cursor-not-allowed flex items-center justify-between gap-2 p-3 rounded-xl border border-[#E5E7EB] hover:border-[#111827] bg-white transition-all text-left"
                                 >
                                   <span className="flex items-center gap-3 min-w-0">
                                     <span className="h-9 w-9 rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] flex items-center justify-center shrink-0">
@@ -1094,9 +1125,9 @@ export function IntegrationsHubPage() {
                                       {tool.name}
                                     </span>
                                   </span>
-                                  {tool.autoSetup && (
+                                  {!isAvailable(tool) && (
                                     <span className="inline-flex items-center gap-1 rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[10px] font-medium text-[#374151] shrink-0">
-                                      <Zap className="h-2.5 w-2.5" /> Auto setup
+                                      Coming soon
                                     </span>
                                   )}
                                 </button>
@@ -1129,17 +1160,17 @@ export function IntegrationsHubPage() {
                           {
                             key: 'hubspot',
                             title: 'HubSpot',
-                            desc: 'OAuth deals, contacts, and AI intent tagging',
+                            desc: 'Deals, contacts, and AI intent tagging',
                           },
                           {
                             key: 'salesforce',
                             title: 'Salesforce',
-                            desc: 'OAuth opportunities, leads, and AI intent tagging',
+                            desc: 'Opportunities, leads, and AI intent tagging',
                           },
                           {
                             key: 'pipedrive',
                             title: 'Pipedrive',
-                            desc: 'OAuth deals, people, notes, and AI intent tagging',
+                            desc: 'Deals, people, notes, and AI intent tagging',
                           },
                           {
                             key: 'close',
@@ -1179,11 +1210,7 @@ export function IntegrationsHubPage() {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  if (item) {
-                                    handleStartConnect(item);
-                                  } else {
-                                    connectOAuthMutation.mutate(crm.key);
-                                  }
+                                  if (item) handleStartConnect(item);
                                 }}
                                 className="h-8 px-4 rounded-full border border-[#E5E7EB] bg-white hover:bg-[#111827] hover:text-white hover:border-[#111827] text-xs font-medium text-[#111827] shrink-0 transition-colors"
                               >
@@ -1211,8 +1238,8 @@ export function IntegrationsHubPage() {
                               <span className="block text-xs font-semibold text-[#111827] truncate">
                                 {item.name}
                               </span>
-                              <span className="block text-[10px] text-[#6B7280] uppercase">
-                                {item.authMethod}
+                              <span className="block text-[10px] text-[#6B7280]">
+                                {connectHint(item, false)}
                               </span>
                             </span>
                           </span>
@@ -1223,69 +1250,120 @@ export function IntegrationsHubPage() {
                   )}
                 </>
               ) : (
-                /* Step 2 of 2: Credentials Configuration */
-                <div className="space-y-4">
-                  <div className="flex items-start gap-3">
-                    <span className="h-10 w-10 rounded-xl border border-[#E5E7EB] bg-[#FAFAFB] flex items-center justify-center shrink-0">
-                      <ProviderIcon provider={configTarget.provider} size={22} />
-                    </span>
-                    <div>
-                      <h3 className="text-sm font-semibold text-[#111827]">
-                        Connect {configTarget.name}
-                      </h3>
-                      <p className="text-xs text-[#6B7280] mt-0.5">
-                        Step 2 of 2: {configTarget.setupInstructions}
+                <div className="space-y-5">
+                  {configTarget.credentialFields && (
+                    <form
+                      className="space-y-3"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        saveCredsMutation.mutate(configTarget);
+                      }}
+                    >
+                      <p className="text-xs text-[#4B5563]">
+                        {configTarget.setupInstructions}{' '}
+                        {configTarget.keyUrl && (
+                          <a
+                            href={configTarget.keyUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 font-semibold text-[#111827] hover:underline"
+                          >
+                            Get your key <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
                       </p>
-                    </div>
-                  </div>
+                      {configTarget.credentialFields.map((field) => (
+                        <Input
+                          key={field.key}
+                          id={`credential-${field.key}`}
+                          label={field.label}
+                          type={field.secret ? 'password' : 'text'}
+                          autoComplete="off"
+                          value={credentials[field.key] ?? ''}
+                          onChange={(e) =>
+                            setCredentials((prev) => ({ ...prev, [field.key]: e.target.value }))
+                          }
+                          placeholder={field.placeholder}
+                        />
+                      ))}
+                      <div className="flex items-center justify-between gap-3 pt-1">
+                        <p className="text-[11px] text-[#6B7280] flex items-center gap-1.5">
+                          <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                          Stored encrypted. We check it works before saving.
+                        </p>
+                        <Button
+                          type="submit"
+                          size="sm"
+                          loading={saveCredsMutation.isPending}
+                          disabled={configTarget.credentialFields.some(
+                            (f) => !credentials[f.key]?.trim()
+                          )}
+                        >
+                          Connect
+                        </Button>
+                      </div>
+                    </form>
+                  )}
 
-                  <div className="space-y-3">
-                    <Input
-                      label="Connection name"
-                      value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder={configTarget.name}
-                    />
-                    <Input
-                      label="API Key / Access Token"
-                      type="password"
-                      value={apiKey}
-                      onChange={(e) => setApiKey(e.target.value)}
-                      placeholder="Paste your provider API key"
-                    />
-                    {['n8n', 'whatsapp', 'calcom'].includes(
-                      configTarget.provider.toLowerCase()
-                    ) && (
-                      <Input
-                        label="Base URL / Phone Number ID (optional)"
-                        value={extraUrl}
-                        onChange={(e) => setExtraUrl(e.target.value)}
-                        placeholder="https://... or Phone Number ID"
-                      />
-                    )}
-                    <p className="text-[11px] text-[#6B7280] flex items-center gap-1.5">
-                      <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                      Credentials are encrypted with AES-256-GCM before storage.
-                    </p>
-                  </div>
-
-                  <div className="flex justify-end gap-2 pt-2">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => setConfigTarget(null)}
+                  {configTarget.oauth && !configTarget.oauth.ready && (
+                    <details
+                      open={!configTarget.credentialFields}
+                      className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFB] p-4 text-xs text-[#4B5563]"
                     >
-                      Back
-                    </Button>
-                    <button
-                      type="button"
-                      disabled={!apiKey.trim() || saveCredsMutation.isPending}
-                      onClick={() => saveCredsMutation.mutate()}
-                      className="inline-flex items-center gap-1.5 h-9 px-5 rounded-full bg-[#111827] hover:bg-[#1F2937] disabled:opacity-50 text-white text-xs font-medium transition-colors"
-                    >
-                      {saveCredsMutation.isPending ? 'Saving...' : 'Save & Encrypt'}
-                    </button>
-                  </div>
+                      <summary className="cursor-pointer font-semibold text-[#111827]">
+                        Turn on one-click sign-in (one-time setup)
+                      </summary>
+                      <ol className="mt-3 space-y-3 list-decimal pl-4">
+                        <li>
+                          <a
+                            href={configTarget.oauth.consoleUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 font-semibold text-[#111827] hover:underline"
+                          >
+                            Create an app with {configTarget.name}{' '}
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                          {configTarget.oauth.setupNote && (
+                            <span className="block mt-0.5">{configTarget.oauth.setupNote}</span>
+                          )}
+                        </li>
+                        <li>
+                          Paste this as its callback (redirect) address:
+                          <span className="mt-1.5 flex items-center gap-2">
+                            <code className="flex-1 min-w-0 break-all rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-2 text-[11px]">
+                              {configTarget.oauth.redirectUri}
+                            </code>
+                            <button
+                              type="button"
+                              aria-label="Copy callback address"
+                              onClick={() => {
+                                navigator.clipboard.writeText(configTarget.oauth!.redirectUri);
+                                setCopiedRedirect(true);
+                                setTimeout(() => setCopiedRedirect(false), 2000);
+                              }}
+                              className="h-8 w-8 rounded-lg border border-[#E5E7EB] bg-white flex items-center justify-center shrink-0"
+                            >
+                              {copiedRedirect ? (
+                                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          </span>
+                        </li>
+                        <li>
+                          Put the app&apos;s ID and secret in the server&apos;s <code>.env</code> file as{' '}
+                          <code>{configTarget.oauth.envVars[0]}</code> and{' '}
+                          <code>{configTarget.oauth.envVars[1]}</code>, then restart the server.
+                        </li>
+                      </ol>
+                      <p className="mt-3">After that, everyone connects with one click.</p>
+                    </details>
+                  )}
+                  {configTarget.limitations && (
+                    <p className="text-[11px] text-[#6B7280]">{configTarget.limitations}</p>
+                  )}
                 </div>
               )}
             </div>

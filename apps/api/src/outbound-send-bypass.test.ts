@@ -32,8 +32,10 @@ export function bypassViolations(files: Array<{ file: string; text: string }>): 
   for (const { file, text } of files) {
     const isApp = file.startsWith('apps/');
     if (isApp && RAW_SEND.test(text)) out.push(`${file}: raw provider send in application code`);
-    if (isApp && /\.sendMessage\b\s*[!?.]*\s*\(/.test(text) && !['apps/api/src/lib/adapters.ts', 'apps/api/src/modules/messaging/outbox.service.ts'].includes(file)) {
-      out.push(`${file}: calls sendMessage outside the outbox/adapter boundary`);
+    // getChannelAdapter(...).sendMessage( is BaseChannelAdapter.sendMessage, so the guard runs; anything else is a bypass
+    const unguarded = text.replace(/getChannelAdapter\([^()]*\)\.sendMessage\(/g, '');
+    if (isApp && /\.sendMessage\b\s*[!?.]*\s*\(/.test(unguarded) && file !== 'apps/api/src/lib/adapters.ts') {
+      out.push(`${file}: calls sendMessage outside the channel adapter`);
     }
     if (isApp && /getProviderAdapter/.test(text) && /\bsendMessage\b/.test(text) && file !== 'apps/api/src/lib/adapters.ts') {
       out.push(`${file}: reaches a provider adapter's sendMessage directly`);
@@ -73,8 +75,8 @@ describe('D-4: no outbound send bypasses BaseChannelAdapter.sendMessage', () => 
       return i;
     };
     const guard = at('outboundSendBlockReason(req.organizationId)');
-    expect(guard).toBeLessThan(at('prisma.integration.findFirst'));
-    expect(guard).toBeLessThan(at('resolveFreshOAuthAccessToken('));
+    expect(guard).toBeLessThan(at('this.findConnection('));
+    expect(guard).toBeLessThan(at('getAccessToken('));
     expect(guard).toBeLessThan(at('adapter.sendMessage('));
     expect(guard).toBeLessThan(at('req.beforeDispatch?.()'));
   });

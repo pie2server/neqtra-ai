@@ -11,6 +11,8 @@ export interface AIProviderRuntimeConfig {
   providerType: ProviderKind;
   apiKey?: string | null;
   baseUrl?: string | null;
+  /** `apiKey` is a ChatGPT sign-in token, so requests count towards the user's ChatGPT plan. */
+  chatgptPlan?: boolean;
   modelKey: string;
   fallbackModelKey?: string | null;
   timeoutMs?: number;

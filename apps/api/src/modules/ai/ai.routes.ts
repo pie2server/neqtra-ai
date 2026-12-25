@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { prisma, type Prisma, type AIProviderType } from '@neqtra/database';
-import { AppError, ForbiddenError, NotFoundError, encryptSecret } from '@neqtra/shared';
+import { prisma, ApprovalStatus, type Prisma, type AIProviderType } from '@neqtra/database';
+import { searchKnowledge } from '../../lib/knowledge.js';
+import { AppError, ConflictError, ForbiddenError, NotFoundError, encryptSecret } from '@neqtra/shared';
+import { enumFilter } from '../../lib/enum-filter.js';
 import { hasPermission, type Permission } from '@neqtra/types';
 import {
   DEFAULT_AGENT_TEMPLATES,
-  rankKnowledgeChunks,
   evaluateMessageSafety,
 } from '@neqtra/ai-engine';
 import { env } from '../../config/env.js';
@@ -17,20 +18,104 @@ import {
   type AuthenticatedRequest,
 } from '../../middleware/auth.js';
 import {
+  enforceAgentLimits,
   enforceAIUsageBudget,
   executeMeteredAICall,
   getAIEngine,
+  isAnyAIProviderConfigured,
+  isProviderReady,
   recordAIUsage,
   resolveProviderRuntimeConfig,
 } from './ai.runtime.js';
-import { getChannelAdapter } from '../../lib/adapters.js';
+import {
+  finishPlanSignIn,
+  getPlanStatus,
+  signOutOfPlan,
+  startPlanSignIn,
+  usesChatgptPlan,
+} from './chatgpt-plan.js';
+import { getChannelAdapter, recipientOf } from '../../lib/adapters.js';
 import { recordActivityEvent } from '../../lib/activity.js';
+import { realtimeBus } from '../../lib/realtime.js';
+import { resolveNotifications } from '../notifications/notify.js';
+import { announceThreadChange, approveReply, reopenIfReviewed } from './approvals.js';
+import { composeReply, expirePendingDrafts, mustAskFirst, queueForApproval } from './reply.service.js';
 import { processIncomingMessageLifecycle } from './agent-lifecycle.service.js';
-import { approveAndDeliver, isConversationClosed, selectExecutionAgent } from './reply-policy.js';
+import { enforcePlanQuota } from '../../lib/plan-limits.js';
 
 export const aiRouter = Router();
 
+// OpenAI sends the browser here without our session; the one-time state identifies the request
+aiRouter.get('/chatgpt/callback', async (req, res, next) => {
+  try {
+    const value = (key: string) => {
+      const v = req.query[key];
+      return typeof v === 'string' ? v : undefined;
+    };
+    const result = await finishPlanSignIn({
+      state: value('state'),
+      code: value('code'),
+      client_id: value('client_id'),
+      error: value('error'),
+    });
+    res.redirect(`${env.APP_URL}/app/agents?tab=providers&chatgpt=${result}`);
+  } catch (err) {
+    next(err);
+  }
+});
+
 aiRouter.use(requireAuth, requireTenantContext);
+
+aiRouter.get(
+  '/availability',
+  requirePermission('inbox:read'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const status = await isAnyAIProviderConfigured(req.tenant!.organizationId);
+      res.json({ success: true, data: status });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+aiRouter.get(
+  '/chatgpt',
+  requirePermission('agents:read'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      res.json({ success: true, data: await getPlanStatus(req.tenant!.organizationId) });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+aiRouter.post(
+  '/chatgpt/connect',
+  requirePermission('agents:write'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const { newAccount } = z.object({ newAccount: z.boolean().default(false) }).parse(req.body);
+      const url = await startPlanSignIn(req.tenant!.organizationId, newAccount);
+      res.json({ success: true, data: { url } });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+aiRouter.post(
+  '/chatgpt/sign-out',
+  requirePermission('agents:write'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      res.json({ success: true, data: await signOutOfPlan(req.tenant!.organizationId) });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 const PROVIDER_TYPES = [
   'OPENAI',
@@ -78,6 +163,7 @@ function sanitizeProvider(p: {
   lastError: string | null;
   isEnabled: boolean;
   isDefault: boolean;
+  config: unknown;
   models?: unknown[];
 }) {
   return {
@@ -87,6 +173,7 @@ function sanitizeProvider(p: {
     type: p.type,
     baseUrl: p.baseUrl,
     hasApiKey: Boolean(p.encryptedApiKey),
+    chatgptPlan: usesChatgptPlan({ config: p.config as Prisma.JsonValue }),
     defaultModelKey: p.defaultModelKey,
     fallbackModelKey: p.fallbackModelKey,
     timeoutMs: p.timeoutMs,
@@ -114,10 +201,23 @@ aiRouter.get(
         where: {
           OR: [{ organizationId: req.tenant!.organizationId }, { organizationId: null }],
         },
-        include: { models: { orderBy: { displayName: 'asc' } } },
-        orderBy: [{ organizationId: 'desc' }, { name: 'asc' }],
+        include: { models: { where: { isEnabled: true }, orderBy: { createdAt: 'asc' } } },
+        orderBy: [{ organizationId: { sort: 'asc', nulls: 'last' } }, { name: 'asc' }],
       });
-      res.json({ success: true, data: providers.map(sanitizeProvider) });
+      const ready = new Set(providers.filter(isProviderReady).map((p) => p.type));
+      // A ChatGPT plan has its own model list, so the built-in OpenAI one doesn't apply
+      const onPlan = providers.some(usesChatgptPlan);
+      res.json({
+        success: true,
+        // Built-in models also work once the organization has its own key for that provider
+        data: providers.map((p) => ({
+          ...sanitizeProvider(p),
+          ready:
+            p.isEnabled &&
+            ready.has(p.type) &&
+            !(onPlan && p.type === 'OPENAI' && !usesChatgptPlan(p)),
+        })),
+      });
     } catch (err) {
       next(err);
     }
@@ -159,6 +259,9 @@ aiRouter.post(
         });
       }
 
+      // Saving an OpenAI key means using it instead of the ChatGPT plan
+      if (input.type === 'OPENAI') await signOutOfPlan(req.tenant!.organizationId);
+
       const provider = await prisma.aIProvider.upsert({
         where: {
           organizationId_type: {
@@ -176,7 +279,9 @@ aiRouter.post(
           maxTokensLimit: input.maxTokensLimit,
           defaultTemperature: input.defaultTemperature,
           isDefault: input.isDefault,
+          isEnabled: true,
           status: 'AWAITING_CREDENTIALS',
+          lastError: null,
         },
         create: {
           organizationId: req.tenant!.organizationId,
@@ -270,6 +375,13 @@ aiRouter.patch(
         await assertSafeExternalUrl(input.baseUrl, { allowPrivate: allowsPrivateNetworkFor(provider.type) });
       }
 
+      if (input.isDefault) {
+        await prisma.aIProvider.updateMany({
+          where: { organizationId: req.tenant!.organizationId, id: { not: provider.id } },
+          data: { isDefault: false },
+        });
+      }
+
       const updated = await prisma.aIProvider.update({
         where: { id: provider.id },
         data: {
@@ -305,6 +417,7 @@ aiRouter.delete(
         where: { id: String(req.params.id), organizationId: req.tenant!.organizationId },
       });
       if (!provider) throw new NotFoundError('Organization AIProvider');
+      if (provider.type === 'OPENAI') await signOutOfPlan(req.tenant!.organizationId);
       await prisma.aIProvider.delete({ where: { id: provider.id } });
       res.json({ success: true, data: { deleted: true } });
     } catch (err) {
@@ -326,12 +439,12 @@ aiRouter.get(
   requirePermission('agents:read'),
   async (req: AuthenticatedRequest, res, next) => {
     try {
-      const workspaceId = await resolveWorkspaceId(req);
+      const { organizationId, workspaceId } = req.tenant!;
       const includeArchived = req.query.archived === 'true';
       const agents = await prisma.aIAgent.findMany({
         where: {
-          organizationId: req.tenant!.organizationId,
-          workspaceId,
+          organizationId,
+          ...(workspaceId ? { workspaceId } : {}),
           deletedAt: null,
           ...(includeArchived ? { status: 'ARCHIVED' } : { status: { not: 'ARCHIVED' } }),
         },
@@ -350,7 +463,7 @@ aiRouter.get(
   }
 );
 
-const jsonRecordSchema = z.record(z.any()).optional();
+const jsonRecordSchema = z.record(z.string(), z.any()).optional();
 
 aiRouter.post(
   '/agents',
@@ -390,6 +503,7 @@ aiRouter.post(
         .parse(req.body);
 
       const agent = await prisma.$transaction(async (tx) => {
+        await enforcePlanQuota(tx, req.tenant!.organizationId, 'agents');
         const created = await tx.aIAgent.create({
           data: {
             organizationId: req.tenant!.organizationId,
@@ -652,6 +766,7 @@ aiRouter.post(
         })
         .parse(req.body);
 
+      await enforceAgentLimits(agent);
       const { result: aiTestOut, creditsAlreadyReserved } = await executeMeteredAICall(
         { organizationId: agent.organizationId, workspaceId: agent.workspaceId, creditsCost: 1 },
         async () => {
@@ -665,26 +780,7 @@ aiRouter.post(
           });
 
           // Retrieve tenant-isolated approved knowledge chunks
-          const chunks = await prisma.knowledgeChunk.findMany({
-            where: {
-              organizationId: agent.organizationId,
-              document: { workspaceId: agent.workspaceId, status: 'READY' },
-            },
-            include: { document: { select: { id: true, title: true } } },
-            take: 120,
-          });
-
-          const citations = rankKnowledgeChunks(
-            input.message,
-            chunks.map((c) => ({
-              documentId: c.document.id,
-              documentTitle: c.document.title,
-              chunkIndex: c.chunkIndex,
-              content: c.content,
-              embedding: Array.isArray(c.embeddingJson) ? (c.embeddingJson as number[]) : null,
-            })),
-            4
-          );
+          const citations = await searchKnowledge(agent, input.message, 4);
 
           const engine = getAIEngine();
           const confidenceThreshold = agent.policies[0]?.confidenceThreshold ?? 0.75;
@@ -910,6 +1006,7 @@ aiRouter.post(
       if (!source) throw new NotFoundError('AIAgent');
 
       const copy = await prisma.$transaction(async (tx) => {
+        await enforcePlanQuota(tx, source.organizationId, 'agents');
         const created = await tx.aIAgent.create({
           data: {
             organizationId: source.organizationId,
@@ -1156,201 +1253,104 @@ aiRouter.post(
         })
         .parse(req.body);
 
-      const conversation = await prisma.conversation.findFirst({
+      const target = await prisma.conversation.findFirst({
         where: {
           id: input.conversationId,
           organizationId: req.tenant!.organizationId,
           ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
         },
-        include: {
-          contact: { include: { leads: { where: { deletedAt: null }, take: 1 } } },
-          messages: { orderBy: { createdAt: 'asc' }, take: 12 },
-        },
+        select: { status: true },
       });
-      if (!conversation) throw new NotFoundError('Conversation');
-
-      if (isConversationClosed(conversation.status)) {
-        throw new AppError(409, 'CONVERSATION_CLOSED', 'This conversation is closed. Reopen it to draft a reply.');
+      if (!target) throw new NotFoundError('Conversation');
+      if (target.status === 'CLOSED') {
+        throw new AppError(409, 'CONVERSATION_CLOSED', 'This conversation is closed. Reopen it to write a reply.');
       }
 
-      const { agent, executionMode: mode } = await selectExecutionAgent({
-        organizationId: conversation.organizationId,
-        workspaceId: conversation.workspaceId,
-        agentId: input.agentId,
-        purpose: 'MANUAL_DRAFT',
-      });
+      const { conversation, agent, classification, safety, leadScore, generated } =
+        await composeReply({
+          ...input,
+          organizationId: req.tenant!.organizationId,
+          userId: req.auth!.userId,
+        });
+      const { reply, draft, citations, recordExecution, proposal } = generated!;
 
-      const { result: genOut, creditsAlreadyReserved } = await executeMeteredAICall(
-        {
+      // Execution Mode Governance (SUGGEST_ONLY | APPROVAL_REQUIRED | AUTONOMOUS)
+      const mode = agent?.executionMode ?? 'APPROVAL_REQUIRED';
+      let approvalRequest = null;
+      let autonomousOutcome: 'SUGGESTED' | 'QUEUED_FOR_APPROVAL' | 'SENT_AUTONOMOUSLY' | 'BLOCKED_SAFETY' =
+        'SUGGESTED';
+
+      // Writing takes a while: someone may have closed or taken over the conversation meanwhile
+      const now = await prisma.conversation.findUnique({
+        where: { id: conversation.id },
+        select: { status: true, assignedToId: true },
+      });
+      // Someone is looking at this draft, so a booking always waits for their OK
+      const recipient = recipientOf(conversation);
+      const mayAutoSend =
+        !proposal &&
+        now?.status !== 'CLOSED' &&
+        !now?.assignedToId &&
+        mode === 'AUTONOMOUS' &&
+        safety.safeToAutoSend &&
+        !mustAskFirst(agent, classification.intent) &&
+        Boolean(agent?.policies[0]?.allowlistedTools.includes('send_email')) &&
+        !conversation.contact.optedOut;
+      if (mayAutoSend && recipient) {
+        const dispatch = await getChannelAdapter(conversation.channel).sendMessage({
           organizationId: conversation.organizationId,
           workspaceId: conversation.workspaceId,
-          creditsCost: 1,
-        },
-        async () => {
-          const runtime = await resolveProviderRuntimeConfig({
-            organizationId: conversation.organizationId,
-            providerId: agent?.model?.providerId,
-            modelKey: agent?.model?.modelKey,
-            temperature: agent?.configuration?.temperature,
-            maxOutputTokens: agent?.configuration?.maxOutputTokens,
-          });
-
-          const latestInbound =
-            [...conversation.messages].reverse().find((m) => m.direction === 'INBOUND')?.bodyText ??
-            conversation.subject ??
-            'General inquiry';
-
-          // Retrieve tenant-isolated RAG knowledge
-          const chunks = await prisma.knowledgeChunk.findMany({
-            where: {
+          channel: conversation.channel,
+          recipientAddress: recipient,
+          subject: conversation.subject ?? undefined,
+          bodyText: reply,
+          threadId: conversation.externalThreadId ?? undefined,
+          conversationId: conversation.id,
+          automated: true,
+          idempotencyKey: `auto_${draft.id}`,
+        });
+        if (dispatch.delivered) {
+          await prisma.message.create({
+            data: {
               organizationId: conversation.organizationId,
-              document: { workspaceId: conversation.workspaceId, status: 'READY' },
+              conversationId: conversation.id,
+              senderType: 'AI_AGENT',
+              direction: 'OUTBOUND',
+              recipientAddress: recipient,
+              providerName: dispatch.providerName,
+              bodyText: reply,
+              deliveryStatus: 'SENT',
+              externalMessageId: dispatch.externalMessageId ?? null,
+              idempotencyKey: `auto_${draft.id}`,
             },
-            include: { document: { select: { id: true, title: true } } },
-            take: 120,
           });
-          const citations = rankKnowledgeChunks(
-            latestInbound,
-            chunks.map((c) => ({
-              documentId: c.document.id,
-              documentTitle: c.document.title,
-              chunkIndex: c.chunkIndex,
-              content: c.content,
-              embedding: Array.isArray(c.embeddingJson) ? (c.embeddingJson as number[]) : null,
-            })),
-            4
-          );
-
-          const engine = getAIEngine();
-          const { classification, safety, completion: clsComp } = await engine.classifyMessage({
-            config: runtime,
-            messageText: latestInbound,
-            confidenceThreshold: agent?.policies[0]?.confidenceThreshold ?? 0.75,
+          await prisma.conversation.update({
+            where: { id: conversation.id },
+            data: {
+              status: 'WAITING_FOR_CUSTOMER',
+              lastMessageAt: new Date(),
+              lastMessageDirection: 'OUTBOUND',
+            },
           });
-
-          // Suppress marketing replies if contact opted out
-          if (safety.optOutDetected || conversation.contact.optedOut) {
-            await prisma.contact.update({
-              where: { id: conversation.contactId },
-              data: { optedOut: true },
-            });
-          }
-
-          const { reply, completion: repComp } = await engine.generateReply({
-            config: runtime,
-            systemInstructions:
-              agent?.configuration?.systemInstructions ??
-              'You are a helpful B2B sales specialist. Only use approved company knowledge.',
-            communicationStyle: agent?.configuration?.communicationStyle ?? 'professional',
-            contactName: `${conversation.contact.firstName} ${conversation.contact.lastName ?? ''}`.trim(),
-            company: conversation.contact.company,
-            conversationHistory: conversation.messages.map((m) => ({
-              role: m.direction === 'INBOUND' ? ('user' as const) : ('assistant' as const),
-              content: m.bodyText,
-            })),
-            knowledgeCitations: citations,
-            modifier: input.modifier,
-            targetLanguage: input.targetLanguage,
-            maxMessageLength: agent?.configuration?.maxMessageLength ?? 1500,
-          });
-
-          return { engine, citations, classification, safety, clsComp, reply, repComp };
+          await expirePendingDrafts(conversation.id);
+          autonomousOutcome = 'SENT_AUTONOMOUSLY';
         }
-      );
-
-      const { engine, citations, classification, safety, clsComp, reply, repComp } = genOut;
-
-      // Update Lead Score & History if linked lead exists
-      const linkedLead = conversation.contact.leads[0];
-      const leadScore = engine.scoreLead({
-        classification,
-        email: conversation.contact.email,
-        company: conversation.contact.company,
-        jobTitle: conversation.contact.jobTitle,
-        messageCount: conversation.messages.length,
-        optedOut: conversation.contact.optedOut || safety.optOutDetected,
-      });
-
-      if (linkedLead) {
-        await prisma.lead.update({
-          where: { id: linkedLead.id },
-          data: { score: leadScore.score },
-        });
-        await prisma.leadScoreHistory.create({
-          data: {
-            organizationId: conversation.organizationId,
-            workspaceId: conversation.workspaceId,
-            leadId: linkedLead.id,
-            score: leadScore.score,
-            band: leadScore.band,
-            breakdown: leadScore.breakdown as unknown as Prisma.InputJsonValue,
-            reason: leadScore.reason,
-            confidence: leadScore.confidence,
-          },
-        });
       }
 
-      await prisma.conversation.update({
-        where: { id: conversation.id },
-        data: { intent: classification.intent },
-      });
-
-      const draft = await prisma.aIReplyDraft.create({
-        data: {
+      if (mode !== 'SUGGEST_ONLY' && autonomousOutcome !== 'SENT_AUTONOMOUSLY') {
+        approvalRequest = await queueForApproval({
           organizationId: conversation.organizationId,
           workspaceId: conversation.workspaceId,
           conversationId: conversation.id,
           agentId: agent?.id ?? null,
-          draftText: reply,
-          tone: agent?.configuration?.tone ?? 'professional',
-          citations: citations as unknown as Prisma.InputJsonValue,
-        },
-      });
-
-      // Manual drafts are suggestions for the person who asked: no approval, no send, no status change,
-      // whatever the agent's execution mode. Approvals and sends belong to the automatic-reply path.
-      const autonomousOutcome = 'DRAFT_ONLY' as const;
-      const approvalRequest = null;
-
-      if (agent) {
-        await prisma.agentExecution.create({
-          data: {
-            organizationId: conversation.organizationId,
-            workspaceId: conversation.workspaceId,
-            agentId: agent.id,
-            conversationId: conversation.id,
-            promptVersion: agent.currentVersion,
-            providerType: repComp.providerType,
-            modelKey: repComp.modelKey,
-            inputTokens: clsComp.inputTokens + repComp.inputTokens,
-            outputTokens: clsComp.outputTokens + repComp.outputTokens,
-            costUsdMicros: Math.round(
-              (clsComp.estimatedCostUsd + repComp.estimatedCostUsd) * 1_000_000
-            ),
-            latencyMs: clsComp.latencyMs + repComp.latencyMs,
-            structuredOutput: {
-              classification,
-              safety,
-              autonomousOutcome,
-            } as unknown as Prisma.InputJsonValue,
-          },
+          proposedReply: reply,
+          proposal,
         });
+        autonomousOutcome = safety.safeToAutoSend ? 'QUEUED_FOR_APPROVAL' : 'BLOCKED_SAFETY';
       }
 
-      await recordAIUsage({
-        organizationId: conversation.organizationId,
-        workspaceId: conversation.workspaceId,
-        agentId: agent?.id ?? null,
-        userId: req.auth!.userId,
-        providerType: repComp.providerType,
-        modelKey: repComp.modelKey,
-        requestType: 'reply_generation',
-        inputTokens: clsComp.inputTokens + repComp.inputTokens,
-        outputTokens: clsComp.outputTokens + repComp.outputTokens,
-        estimatedCostUsd: Number((clsComp.estimatedCostUsd + repComp.estimatedCostUsd).toFixed(6)),
-        latencyMs: clsComp.latencyMs + repComp.latencyMs,
-        creditsAlreadyReserved,
-      });
+      await recordExecution(autonomousOutcome);
+      announceThreadChange({ ...conversation, conversationId: conversation.id });
 
       res.status(201).json({
         success: true,
@@ -1460,12 +1460,12 @@ aiRouter.get(
   requirePermission('inbox:read'),
   async (req: AuthenticatedRequest, res, next) => {
     try {
-      const status = typeof req.query.status === 'string' ? req.query.status : 'PENDING';
+      const status = enumFilter('status', ApprovalStatus, req.query.status ?? 'PENDING');
       const approvals = await prisma.approvalRequest.findMany({
         where: {
           organizationId: req.tenant!.organizationId,
           ...(req.tenant!.workspaceId ? { workspaceId: req.tenant!.workspaceId } : {}),
-          ...(status !== 'ALL' ? { status: status as 'PENDING' | 'APPROVED' | 'REJECTED' } : {}),
+          status,
         },
         include: {
           agent: { select: { id: true, name: true, type: true } },
@@ -1480,7 +1480,99 @@ aiRouter.get(
         orderBy: { createdAt: 'desc' },
         take: 50,
       });
-      res.json({ success: true, data: approvals });
+
+      const conversationIds = [...new Set(approvals.map((a) => a.conversationId))];
+      const [drafts, executions] = conversationIds.length
+        ? await Promise.all([
+            prisma.aIReplyDraft.findMany({
+              where: {
+                organizationId: req.tenant!.organizationId,
+                conversationId: { in: conversationIds },
+              },
+              orderBy: { createdAt: 'desc' },
+              select: { conversationId: true, citations: true, tone: true, createdAt: true },
+            }),
+            prisma.agentExecution.findMany({
+              where: {
+                organizationId: req.tenant!.organizationId,
+                conversationId: { in: conversationIds },
+              },
+              orderBy: { createdAt: 'desc' },
+              select: {
+                conversationId: true,
+                modelKey: true,
+                latencyMs: true,
+                structuredOutput: true,
+                createdAt: true,
+              },
+            }),
+          ])
+        : [[], []];
+
+      const latestDraftByConv = new Map<string, (typeof drafts)[number]>();
+      for (const d of drafts) {
+        if (d.conversationId && !latestDraftByConv.has(d.conversationId)) {
+          latestDraftByConv.set(d.conversationId, d);
+        }
+      }
+      const latestExecByConv = new Map<string, (typeof executions)[number]>();
+      for (const e of executions) {
+        if (e.conversationId && !latestExecByConv.has(e.conversationId)) {
+          latestExecByConv.set(e.conversationId, e);
+        }
+      }
+
+      const enriched = approvals.map((ap) => {
+        const draft = latestDraftByConv.get(ap.conversationId);
+        const exec = latestExecByConv.get(ap.conversationId);
+        const out = (exec?.structuredOutput ?? null) as {
+          classification?: {
+            intent?: string;
+            sentiment?: string;
+            priority?: string;
+            confidence?: number;
+            summary?: string;
+          };
+          safety?: { flags?: string[]; safeToAutoSend?: boolean };
+        } | null;
+        const rawCitations = Array.isArray(draft?.citations)
+          ? (draft.citations as Array<{ documentTitle?: string; excerpt?: string; score?: number }>)
+          : [];
+        const citations = rawCitations
+          .filter((c) => Boolean(c?.documentTitle || c?.excerpt))
+          .slice(0, 4)
+          .map((c) => ({
+            documentTitle: c.documentTitle ?? 'Knowledge Base',
+            excerpt: (c.excerpt ?? '').slice(0, 180),
+            score: typeof c.score === 'number' ? c.score : null,
+          }));
+
+        return {
+          ...ap,
+          explainability:
+            out?.classification || out?.safety || citations.length > 0 || exec?.modelKey
+              ? {
+                  intent: out?.classification?.intent ?? null,
+                  sentiment: out?.classification?.sentiment ?? null,
+                  priority: out?.classification?.priority ?? null,
+                  confidence:
+                    typeof out?.classification?.confidence === 'number'
+                      ? out.classification.confidence
+                      : null,
+                  summary: out?.classification?.summary ?? null,
+                  safetyFlags: Array.isArray(out?.safety?.flags) ? out.safety.flags : [],
+                  safeToAutoSend:
+                    typeof out?.safety?.safeToAutoSend === 'boolean'
+                      ? out.safety.safeToAutoSend
+                      : null,
+                  modelKey: exec?.modelKey ?? null,
+                  citations,
+                }
+              : null,
+        };
+      });
+
+      res.json({ success: true, data: enriched });
     } catch (err) {
       next(err);
     }
@@ -1493,16 +1585,18 @@ aiRouter.post(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const input = z
-        .object({ editedReply: z.string().trim().min(1).optional(), overrideTakeover: z.boolean().optional() })
+        .object({
+          editedReply: z.string().trim().min(1).optional(),
+          /** Send the reply but don't make the booking that came with it. */
+          withoutMeeting: z.boolean().default(false),
+          overrideTakeover: z.boolean().optional(),
+        })
         .parse(req.body ?? {});
-      const result = await approveAndDeliver({
+      const result = await approveReply({
         approvalId: String(req.params.id),
         organizationId: req.tenant!.organizationId,
-        workspaceId: req.tenant!.workspaceId,
-        editedReply: input.editedReply,
-        reviewerId: req.auth!.userId,
-        idempotencyKey: `approval_${String(req.params.id)}`,
-        overrideTakeover: input.overrideTakeover,
+        userId: req.auth!.userId,
+        ...input,
       });
 
       res.json({ success: true, data: result });
@@ -1532,8 +1626,9 @@ aiRouter.post(
       if (!approval) throw new NotFoundError('Pending ApprovalRequest');
 
       const updated = await prisma.$transaction(async (tx) => {
-        const reqUpdated = await tx.approvalRequest.update({
-          where: { id: approval.id },
+        // Someone else may be approving it at this moment
+        const { count } = await tx.approvalRequest.updateMany({
+          where: { id: approval.id, status: 'PENDING' },
           data: {
             status: 'REJECTED',
             rejectionReason: reason,
@@ -1541,6 +1636,8 @@ aiRouter.post(
             reviewedAt: new Date(),
           },
         });
+        if (!count) throw new ConflictError('This reply was already reviewed.');
+        const reqUpdated = await tx.approvalRequest.findUniqueOrThrow({ where: { id: approval.id } });
         await tx.approvalDecision.create({
           data: {
             organizationId: approval.organizationId,
@@ -1550,8 +1647,11 @@ aiRouter.post(
             reason,
           },
         });
+        await reopenIfReviewed(tx, approval.conversationId);
         return reqUpdated;
       });
+      await resolveNotifications(`approval_${approval.conversationId}`);
+      announceThreadChange(approval);
 
       res.json({ success: true, data: updated });
     } catch (err) {
@@ -1569,20 +1669,21 @@ aiRouter.get(
   requirePermission('analytics:read'),
   async (req: AuthenticatedRequest, res, next) => {
     try {
-      const records = await prisma.aIUsageRecord.findMany({
-        where: { organizationId: req.tenant!.organizationId },
-        orderBy: { createdAt: 'desc' },
-        take: 100,
-      });
-      const totals = records.reduce(
-        (acc, r) => ({
-          requests: acc.requests + 1,
-          inputTokens: acc.inputTokens + r.inputTokens,
-          outputTokens: acc.outputTokens + r.outputTokens,
-          estimatedCostUsd: Number((acc.estimatedCostUsd + r.estimatedCostUsd).toFixed(6)),
+      const where = { organizationId: req.tenant!.organizationId };
+      const [records, sums] = await Promise.all([
+        prisma.aIUsageRecord.findMany({ where, orderBy: { createdAt: 'desc' }, take: 100 }),
+        prisma.aIUsageRecord.aggregate({
+          where,
+          _count: { id: true },
+          _sum: { inputTokens: true, outputTokens: true, estimatedCostUsd: true },
         }),
-        { requests: 0, inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0 }
-      );
+      ]);
+      const totals = {
+        requests: sums._count.id,
+        inputTokens: sums._sum.inputTokens ?? 0,
+        outputTokens: sums._sum.outputTokens ?? 0,
+        estimatedCostUsd: Number((sums._sum.estimatedCostUsd ?? 0).toFixed(6)),
+      };
       res.json({
         success: true,
         data: { totals, costBasis: 'estimated_unless_provider_billed', records },
@@ -1701,7 +1802,7 @@ aiRouter.post(
       const body = z
         .object({
           agentId: z.string().uuid().optional(),
-          input: z.record(z.unknown()).default({}),
+          input: z.record(z.string(), z.unknown()).default({}),
         })
         .parse(req.body ?? {});
 
@@ -1751,24 +1852,7 @@ aiRouter.post(
         output = { noteId: note.id };
       } else if (tool.key === 'search_knowledge') {
         const query = String(body.input.query ?? '');
-        const chunks = await prisma.knowledgeChunk.findMany({
-          where: {
-            organizationId: req.tenant!.organizationId,
-            document: { workspaceId, status: 'READY' },
-          },
-          include: { document: { select: { id: true, title: true } } },
-          take: 100,
-        });
-        const citations = rankKnowledgeChunks(
-          query,
-          chunks.map((c) => ({
-            documentId: c.document.id,
-            documentTitle: c.document.title,
-            chunkIndex: c.chunkIndex,
-            content: c.content,
-            embedding: Array.isArray(c.embeddingJson) ? (c.embeddingJson as number[]) : null,
-          }))
-        );
+        const citations = await searchKnowledge({ organizationId: req.tenant!.organizationId, workspaceId }, query);
         output = { citations };
       } else {
         throw new AppError(

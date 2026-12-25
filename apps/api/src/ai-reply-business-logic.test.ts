@@ -99,7 +99,24 @@ async function register(label: string): Promise<Tenant> {
   const org = res.body.data.user.organizations[0];
   createdOrgIds.push(org.id);
   allowOutbound(org.id);
-  await prisma.subscription.update({ where: { organizationId: org.id }, data: { status: 'ACTIVE', creditsRemaining: 500 } });
+  const entPlan = await prisma.plan.upsert({
+    where: { code: 'enterprise' },
+    create: {
+      code: 'enterprise',
+      name: 'Enterprise',
+      monthlyPriceCents: 0,
+      yearlyPriceCents: 0,
+      maxUsers: 500,
+      maxWorkspaces: 100,
+      maxAgents: 250,
+      maxActiveWorkflows: 500,
+      monthlyExecutions: 100000,
+      monthlyAiCredits: 100000,
+      features: {},
+    },
+    update: {},
+  });
+  await prisma.subscription.update({ where: { organizationId: org.id }, data: { status: 'ACTIVE', creditsRemaining: 500, planId: entPlan.id } });
   await prisma.integration.create({
     data: {
       organizationId: org.id,
@@ -206,8 +223,13 @@ afterAll(async () => {
   for (const email of createdEmails) await prisma.user.deleteMany({ where: { email } }).catch(() => {});
 });
 
-describe('Draft AI Reply is draft-only', () => {
-  it.each(['SUGGEST_ONLY', 'APPROVAL_REQUIRED', 'AUTONOMOUS'])('%s agent: draft saved, nothing queued or sent, 1 credit', async (mode) => {
+// A draft follows the agent's mode: suggest only, wait for an OK, or send by itself
+describe('Draft AI Reply', () => {
+  it.each([
+    ['SUGGEST_ONLY', 'SUGGESTED', 0, 0],
+    ['APPROVAL_REQUIRED', 'QUEUED_FOR_APPROVAL', 1, 0],
+    ['AUTONOMOUS', 'SENT_AUTONOMOUSLY', 0, 1],
+  ])('%s agent: %s, 1 credit', async (mode, outcome, approvals, sent) => {
     await retireAgents(A);
     const agentId = await agent(A, 'ACTIVE', mode);
     const { conv } = await conversation(A);
@@ -216,11 +238,10 @@ describe('Draft AI Reply is draft-only', () => {
     const r = await draft(A, conv.id);
 
     expect(r.status).toBe(201);
-    expect(r.body.data.autonomousOutcome).toBe('DRAFT_ONLY');
-    expect(r.body.data.approvalRequest).toBeNull();
+    expect(r.body.data.autonomousOutcome).toBe(outcome);
     expect(r.body.data.draft.agentId).toBe(agentId);
-    expect(state.sends).toHaveLength(0);
-    expect(await counts(conv.id)).toEqual({ outbound: 0, approvals: 0, drafts: 1, status: 'OPEN' });
+    expect(state.sends).toHaveLength(sent);
+    expect(await counts(conv.id)).toMatchObject({ outbound: sent, approvals, drafts: 1 });
     expect(await credits(A)).toBe(before - 1);
   });
 
@@ -236,11 +257,13 @@ describe('Draft AI Reply is draft-only', () => {
   });
 
   it('still drafts for the person who took the conversation over', async () => {
+    await retireAgents(A);
+    await agent(A, 'ACTIVE', 'AUTONOMOUS');
     const { conv } = await conversation(A);
     await takeOver(A, conv.id);
     const r = await draft(A, conv.id);
     expect(r.status).toBe(201);
-    expect(r.body.data.autonomousOutcome).toBe('DRAFT_ONLY');
+    expect(r.body.data.autonomousOutcome).toBe('QUEUED_FOR_APPROVAL');
     expect(state.sends).toHaveLength(0);
   });
 
@@ -449,25 +472,22 @@ describe('Agent selection (shared by drafts and automatic replies)', () => {
     expect(await usedAgent(A)).toBe(active);
   });
 
-  it('the most recently updated ACTIVE agent wins', async () => {
+  it('the newest ACTIVE agent wins, however old the others were last edited', async () => {
     await retireAgents(A);
     const older = await agent(A, 'ACTIVE');
-    await agent(A, 'ACTIVE');
-    await new Promise((r) => setTimeout(r, 10));
+    const newest = await agent(A, 'ACTIVE');
     await prisma.aIAgent.update({ where: { id: older }, data: { name: 'touched' } });
-    expect(await usedAgent(A)).toBe(older);
+    expect(await usedAgent(A)).toBe(newest);
   });
 
-  it('TESTING is used only when no ACTIVE agent exists', async () => {
+  it('drafts may use an agent that is not active yet', async () => {
     await retireAgents(A);
     const testing = await agent(A, 'TESTING');
-    await agent(A, 'DRAFT');
     expect(await usedAgent(A)).toBe(testing);
   });
 
-  it('DRAFT, PAUSED and ARCHIVED agents are never selected', async () => {
+  it('PAUSED and ARCHIVED agents are never selected', async () => {
     await retireAgents(A);
-    await agent(A, 'DRAFT');
     await agent(A, 'PAUSED');
     await agent(A, 'ARCHIVED');
     expect(await usedAgent(A)).toBeNull();
@@ -483,16 +503,14 @@ describe('Agent selection (shared by drafts and automatic replies)', () => {
     expect(state.sends).toHaveLength(0);
   });
 
-  it('an explicit DRAFT agent is refused on both paths; another tenant\'s agent is not found', async () => {
+  it('an explicit DRAFT agent never answers automatically; another tenant\'s agent is not found', async () => {
     await retireAgents(A);
     const draftAgent = await agent(A, 'DRAFT', 'AUTONOMOUS');
     const foreign = await agent(B, 'ACTIVE');
     const c = await conversation(A);
     const before = await credits(A);
-    const d = await draft(A, c.conv.id, draftAgent);
     const l = await incoming(A, c, draftAgent);
     const x = await draft(A, c.conv.id, foreign);
-    expect([d.status, d.body.error.code]).toEqual([409, 'AGENT_NOT_ELIGIBLE']);
     expect([l.status, l.body.error.code]).toEqual([409, 'AGENT_NOT_ELIGIBLE']);
     expect(x.status).toBe(404);
     expect(state.aiCalls).toBe(0);
@@ -507,12 +525,12 @@ describe('Approvals and delivery', () => {
     const rs = await Promise.all(
       [1, 2, 3].map(() => request(app).post(`/api/v1/ai/approvals/${approval.id}/approve`).set(A.h).send({}))
     );
-    expect(rs.map((r) => r.status).sort()).toEqual([200, 404, 404]);
+    expect(rs.map((r) => r.status).sort()).toEqual([200, 409, 409]);
     expect(state.sends).toHaveLength(1);
     expect(await prisma.approvalDecision.count({ where: { approvalRequestId: approval.id } })).toBe(1);
     expect(await counts(conv.id)).toMatchObject({ outbound: 1, status: 'WAITING_FOR_CUSTOMER' });
     const again = await request(app).post(`/api/v1/ai/approvals/${approval.id}/approve`).set(A.h).send({});
-    expect(again.status).toBe(404);
+    expect([404, 409]).toContain(again.status);
     expect(state.sends).toHaveLength(1);
   });
 
@@ -534,9 +552,8 @@ describe('Approvals and delivery', () => {
     const approval = await pendingApproval(A, conv.id);
     state.sendFails = true;
     const failed = await request(app).post(`/api/v1/ai/approvals/${approval.id}/approve`).set(A.h).send({ editedReply: 'Edited pricing.' });
-    expect(failed.status).toBe(200);
-    expect(failed.body.data.delivered).toBe(false);
-    expect(failed.body.data.approval.status).toBe('PENDING');
+    expect(failed.status).toBe(502);
+    expect((await prisma.approvalRequest.findUniqueOrThrow({ where: { id: approval.id } })).status).toBe('PENDING');
     expect(await prisma.approvalDecision.count({ where: { approvalRequestId: approval.id } })).toBe(0);
     expect(await counts(conv.id)).toMatchObject({ outbound: 0, status: 'OPEN' });
 

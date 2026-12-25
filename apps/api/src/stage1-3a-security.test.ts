@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { prisma } from '@neqtra/database';
+import { acceptAnyKey } from './test-fetch.js';
 import { encryptSecret } from '@neqtra/shared';
 
 process.env.OLLAMA_ALLOW_PRIVATE_NETWORK = 'false'; // secure default for this file, even if a local .env enables it
@@ -202,10 +203,12 @@ describe('Stage 1.3A security remediation', () => {
           .send({ credentials: { apiKey: 'k-test-123', baseUrl } });
         expect(bad.status, baseUrl).toBe(400);
       }
-      const ok = await request(app)
+      const ok = await acceptAnyKey(() =>
+      request(app)
         .post('/api/v1/integrations/email_bison/connect')
         .set(tenant(owner))
-        .send({ credentials: { apiKey: 'k-test-123', baseUrl: 'https://93.184.216.34' } });
+        .send({ credentials: { apiKey: 'k-test-123', baseUrl: 'https://93.184.216.34' } })
+    );
       expect(ok.status).toBe(201);
       integrationId = ok.body.data.id;
     });

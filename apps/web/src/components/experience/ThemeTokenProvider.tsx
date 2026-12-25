@@ -76,7 +76,14 @@ export function ThemeTokenScope({
   className?: string;
   children: React.ReactNode;
 }) {
-  const style = useMemo(() => buildSafeThemeCssVars(tokens), [tokens]);
+  // Until a brand is set up in the admin area, the app keeps its own look
+  const style = useMemo(
+    () =>
+      tokens && JSON.stringify(tokens) !== JSON.stringify(DEFAULT_BRAND_TOKENS)
+        ? buildSafeThemeCssVars(tokens)
+        : undefined,
+    [tokens]
+  );
   return (
     <div style={style} className={className}>
       {children}

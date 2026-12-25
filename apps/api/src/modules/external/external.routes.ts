@@ -15,6 +15,8 @@ import {
 import { processIncomingMessageLifecycle } from '../ai/agent-lifecycle.service.js';
 import { approveAndDeliver } from '../ai/reply-policy.js';
 import { sendHumanMessage } from '../messaging/human-send.js';
+import { assertWorkflowRunsLeft } from '../../lib/plan-limits.js';
+import { leadHappened } from '../workflows/events.js';
 import { executeWorkflowRun } from '../workflows/engine.js';
 
 export const externalRouter = Router();
@@ -635,6 +637,7 @@ externalRouter.post(
             lastName: input.lastName ?? undefined,
             company: input.company ?? undefined,
             jobTitle: input.jobTitle ?? undefined,
+            deletedAt: null,
           },
           create: {
             organizationId: req.apiKeyContext!.organizationId,
@@ -659,6 +662,7 @@ externalRouter.post(
         });
       });
 
+      void leadHappened(created.id, 'lead.created');
       res.status(201).json({ success: true, data: created });
     } catch (err) {
       next(err);
@@ -786,7 +790,8 @@ externalRouter.post(
         },
       });
       if (!wf) throw new NotFoundError('Workflow');
-      const { triggerData } = z.object({ triggerData: z.record(z.unknown()).default({}) }).parse(req.body ?? {});
+      const { triggerData } = z.object({ triggerData: z.record(z.string(), z.unknown()).default({}) }).parse(req.body ?? {});
+      await assertWorkflowRunsLeft(wf.organizationId);
       const execution = await prisma.workflowExecution.create({
         data: {
           organizationId: wf.organizationId,

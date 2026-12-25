@@ -30,6 +30,7 @@ vi.mock('@neqtra/integrations', async (importOriginal) => {
   return {
     ...real,
     fetchGmailMessages: async () => state.gmailInbox,
+    getGmailCursor: async () => null,
     getProviderAdapter: (provider: string) => {
       const adapter = real.getProviderAdapter(provider as never);
       if (provider.toUpperCase() === 'GMAIL') {
@@ -55,14 +56,14 @@ vi.mock('@neqtra/integrations', async (importOriginal) => {
   };
 });
 
-vi.mock('./lib/oauth-refresh.js', async (importOriginal) => {
-  const real = await importOriginal<typeof import('./lib/oauth-refresh.js')>();
+vi.mock('./lib/integration-auth.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./lib/integration-auth.js')>();
   return {
     ...real,
-    resolveFreshOAuthAccessToken: async (...args: Parameters<typeof real.resolveFreshOAuthAccessToken>) => {
-      const expired = args[1].expiresAt && args[1].expiresAt.getTime() <= Date.now() + 120_000;
-      if (expired) state.refreshCalls++;
-      return real.resolveFreshOAuthAccessToken(...args);
+    getAccessToken: async (integrationId: string) => {
+      const token = await prisma.oAuthToken.findFirst({ where: { integrationId }, orderBy: { createdAt: 'desc' } });
+      if (token?.expiresAt && token.expiresAt.getTime() <= Date.now() + 60_000) state.refreshCalls++;
+      return real.getAccessToken(integrationId);
     },
   };
 });

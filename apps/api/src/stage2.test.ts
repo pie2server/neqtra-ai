@@ -245,7 +245,6 @@ describe('Stage 2 — Core Sales Platform: Inbox, CRM, Pipeline, Team, Activity 
         },
       },
     });
-
     const idemKey = `idem-${runId}-1`;
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify({ id: `gmail_sent_${runId}`, threadId: 'thr_stage2' }), {

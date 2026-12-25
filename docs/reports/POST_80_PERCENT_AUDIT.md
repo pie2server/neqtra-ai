@@ -28,12 +28,12 @@ However, independent inspection uncovered **multiple critical production gaps** 
 
 | Report | Scope Covered |
 | :--- | :--- |
-| [VERIFIED_FEATURES.md](./VERIFIED_FEATURES.md) | Audit 4 & 6 feature-by-feature verification across Backend, AI Engine, Database, and Frontend |
+| [VERIFIED_FEATURES.md](../../VERIFIED_FEATURES.md) | Audit 4 & 6 feature-by-feature verification across Backend, AI Engine, Database, and Frontend |
 | [INTEGRATION_REALITY_MATRIX.md](./INTEGRATION_REALITY_MATRIX.md) | Audit 2 honest 8-stage classification of all 27 adapters + channel dispatch gap analysis |
 | [MULTITENANT_SECURITY_AUDIT.md](./MULTITENANT_SECURITY_AUDIT.md) | Audit 3 cross-org, cross-workspace, API Key/MCP, webhook, and billing security findings |
 | [WORKER_RELIABILITY_AUDIT.md](./WORKER_RELIABILITY_AUDIT.md) | Audit 5 concurrency race fix, atomic claims, crash recovery, stop rules, and multi-instance risks |
 | [FINAL_BUILD_TEST_RESULTS.md](./FINAL_BUILD_TEST_RESULTS.md) | Audit 1 & 6 exact command outputs (`build`, `typecheck`, `validate`, `migrate status`, `vitest`, browser QA) |
-| [NEXT_DEVELOPMENT_BACKLOG.md](./NEXT_DEVELOPMENT_BACKLOG.md) | Prioritized remediation roadmap (`P0`–`P3`) with exact files, routes, and acceptance criteria |
+| [NEXT_DEVELOPMENT_BACKLOG.md](../../NEXT_DEVELOPMENT_BACKLOG.md) | Prioritized remediation roadmap (`P0`–`P3`) with exact files, routes, and acceptance criteria |
 
 ---
 
@@ -92,7 +92,7 @@ Weighted average of **Independently Verified %** across all 18 capability domain
 
 ### C. Production Readiness Assessment: **NOT PRODUCTION-READY (Staging / Internal Pilot Only)**
 
-While core tenant isolation (`org` + patched `:id` `workspaceId`), Zod validation, AES-256-GCM encryption, and Vite/TSC builds are solid, deploying directly to external paying customers is **blocked** until all `P0` items in [NEXT_DEVELOPMENT_BACKLOG.md](./NEXT_DEVELOPMENT_BACKLOG.md) are completed:
+While core tenant isolation (`org` + patched `:id` `workspaceId`), Zod validation, AES-256-GCM encryption, and Vite/TSC builds are solid, deploying directly to external paying customers is **blocked** until all `P0` items in [NEXT_DEVELOPMENT_BACKLOG.md](../../NEXT_DEVELOPMENT_BACKLOG.md) are completed:
 1. Replace `BaseChannelAdapter.sendMessage()` synthetic return (`apps/api/src/lib/adapters.ts:129-165`) with real decrypted OAuth/SMTP/provider API dispatch + token refresh.
 2. Remove hardcoded webhook fallback secrets in `billing.routes.ts:193,234` and use raw request body buffers for Stripe/Razorpay verification + per-integration inbound webhook secrets.
 3. Decrement `Subscription.creditsRemaining` transactionally alongside AI usage metering and prevent non-positive balances.

@@ -236,7 +236,7 @@ export function AdminWebsiteStudioPage() {
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-display font-bold text-[#141414]">Website Studio — Media Assets</h1>
+            <h1 className="text-xl font-display font-bold text-[#111827]">Website Studio — Media Assets</h1>
             <p className="text-xs text-[#6B7280]">
               Register SSRF-verified public URLs or inspect S3 media storage configuration.
             </p>
@@ -290,7 +290,7 @@ export function AdminWebsiteStudioPage() {
                 (mediaQuery.data?.assets ?? []).map((a) => (
                   <div key={a.id} className="py-2.5 flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="font-semibold text-[#141414]">{a.filename}</p>
+                      <p className="font-semibold text-[#111827]">{a.filename}</p>
                       <p className="font-mono text-[11px] text-[#6B7280] truncate">{a.publicUrl}</p>
                     </div>
                     <Badge variant="neutral">{a.altText || 'No alt'}</Badge>
@@ -318,8 +318,8 @@ export function AdminWebsiteStudioPage() {
             onClick={() => setTab(t.id)}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
               tab === t.id
-                ? 'bg-[#141414] text-white border-[#141414]'
-                : 'bg-white text-[#4B5563] border-[#E5E5E5] hover:text-[#141414]'
+                ? 'bg-[#111827] text-white border-[#111827]'
+                : 'bg-white text-[#4B5563] border-[#E5E7EB] hover:text-[#111827]'
             }`}
           >
             {t.label}
@@ -361,7 +361,7 @@ export function AdminWebsiteStudioPage() {
                 <select
                   value={selectedSlug}
                   onChange={(e) => setSelectedSlug(e.target.value)}
-                  className="w-full h-9 mt-1 px-2.5 rounded-lg border border-[#E5E5E5] text-xs bg-white"
+                  className="w-full h-9 mt-1 px-2.5 rounded-lg border border-[#E5E7EB] text-xs bg-white"
                 >
                   {knownSlugs.map((s) => (
                     <option key={s} value={s}>
@@ -375,7 +375,7 @@ export function AdminWebsiteStudioPage() {
                     value={newSlug}
                     onChange={(e) => setNewSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
                     placeholder="new-slug"
-                    className="flex-1 h-8 px-2.5 rounded-lg border border-[#E5E5E5] text-xs font-mono"
+                    className="flex-1 h-8 px-2.5 rounded-lg border border-[#E5E7EB] text-xs font-mono"
                   />
                   <Button
                     size="sm"
@@ -401,8 +401,8 @@ export function AdminWebsiteStudioPage() {
                     onClick={() => setSelectedSectionIdx(idx)}
                     className={`p-2 rounded-lg border text-xs flex items-center justify-between gap-1 cursor-pointer ${
                       idx === selectedSectionIdx
-                        ? 'border-[#141414] bg-[#FAFAFA] font-semibold'
-                        : 'border-[#E5E5E5] hover:bg-[#FAFAFA]'
+                        ? 'border-[#111827] bg-[#FAFAFA] font-semibold'
+                        : 'border-[#E5E7EB] hover:bg-[#FAFAFA]'
                     }`}
                   >
                     <span className="truncate">{sec.heading || sec.type}</span>
@@ -423,7 +423,7 @@ export function AdminWebsiteStudioPage() {
                         }}
                         className="p-1 text-[#6B7280]"
                       >
-                        {sec.visible ? <Eye className="h-3 w-3 text-[#17823E]" /> : <EyeOff className="h-3 w-3" />}
+                        {sec.visible ? <Eye className="h-3 w-3 text-[#059669]" /> : <EyeOff className="h-3 w-3" />}
                       </button>
                     </div>
                   </div>
@@ -463,28 +463,28 @@ export function AdminWebsiteStudioPage() {
             {tab === 'navigation' ? (
               <div className="text-xs">
                 {navDraft.announcementBar.enabled && (
-                  <div className="bg-[#141414] text-white px-3 py-1.5 text-center flex items-center justify-center gap-2">
+                  <div className="bg-[#111827] text-white px-3 py-1.5 text-center flex items-center justify-center gap-2">
                     {navDraft.announcementBar.badge && (
-                      <span className="bg-[#26D968] text-[#141414] rounded-full px-1.5 py-0.5 text-[10px] font-bold">
+                      <span className="bg-[#10B981] text-[#111827] rounded-full px-1.5 py-0.5 text-[10px] font-bold">
                         {navDraft.announcementBar.badge}
                       </span>
                     )}
                     <span>{navDraft.announcementBar.text}</span>
                   </div>
                 )}
-                <div className="p-4 border-b border-[#E5E5E5] flex items-center justify-between">
+                <div className="p-4 border-b border-[#E5E7EB] flex items-center justify-between">
                   <span className="font-bold">Neqtra AI</span>
                   <div className="flex gap-2">
                     <span className="px-2.5 py-1 border rounded-full">{navDraft.ctaSecondary.label}</span>
-                    <span className="px-2.5 py-1 bg-[#141414] text-white rounded-full">{navDraft.ctaPrimary.label}</span>
+                    <span className="px-2.5 py-1 bg-[#111827] text-white rounded-full">{navDraft.ctaPrimary.label}</span>
                   </div>
                 </div>
-                <div className="p-6 bg-[#FCFCFC] space-y-4">
+                <div className="p-6 bg-[#F8F9FB] space-y-4">
                   <p className="text-[#4B5563]">{navDraft.footerTagline}</p>
                   <div className="grid grid-cols-3 gap-4">
                     {navDraft.footerColumns.map((c) => (
                       <div key={c.id}>
-                        <p className="font-semibold text-[#141414] mb-1">{c.heading}</p>
+                        <p className="font-semibold text-[#111827] mb-1">{c.heading}</p>
                         {c.links.map((l) => (
                           <p key={l.label} className="text-[11px] text-[#6B7280]">{l.label}</p>
                         ))}
@@ -496,7 +496,7 @@ export function AdminWebsiteStudioPage() {
             ) : (
               <div className="divide-y divide-[#F0F0F0]">
                 <div className="px-4 py-2.5 bg-white flex items-center justify-between text-[11px] text-[#4B5563]">
-                  <span className="font-bold text-[#141414]">Neqtra AI</span>
+                  <span className="font-bold text-[#111827]">Neqtra AI</span>
                   <div className="flex items-center gap-3">
                     {navDraft.primaryLinks.filter((l) => l.visible).slice(0, 4).map((l) => (
                       <span key={l.id}>{l.label}</span>
@@ -504,7 +504,7 @@ export function AdminWebsiteStudioPage() {
                   </div>
                 </div>
                 <PublicSectionRenderer page={pageDraft} />
-                <div className="px-4 py-3 bg-[#FCFCFC] text-[10px] text-[#6B7280] flex items-center justify-between">
+                <div className="px-4 py-3 bg-[#F8F9FB] text-[10px] text-[#6B7280] flex items-center justify-between">
                   <span>{navDraft.footerTagline}</span>
                   <span>{navDraft.copyrightText}</span>
                 </div>
@@ -515,8 +515,8 @@ export function AdminWebsiteStudioPage() {
         inspectorPane={
           tab === 'navigation' ? (
             <div className="space-y-3">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#141414]">
-                <Globe className="h-4 w-4 text-[#17823E]" /> Global Navigation Properties
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#111827]">
+                <Globe className="h-4 w-4 text-[#059669]" /> Global Navigation Properties
               </div>
               <label className="flex items-center gap-2 text-xs font-medium">
                 <input
@@ -582,7 +582,7 @@ export function AdminWebsiteStudioPage() {
               {selectedSection && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#141414]">
+                    <span className="text-xs font-semibold text-[#111827]">
                       Block: <span className="font-mono">{selectedSection.type}</span>
                     </span>
                     <Button
@@ -616,7 +616,7 @@ export function AdminWebsiteStudioPage() {
                     }}
                   />
                   <div>
-                    <label className="text-xs font-medium text-[#141414]">Subheading</label>
+                    <label className="text-xs font-medium text-[#111827]">Subheading</label>
                     <textarea
                       rows={3}
                       value={selectedSection.subheading ?? ''}
@@ -625,7 +625,7 @@ export function AdminWebsiteStudioPage() {
                         copy[selectedSectionIdx] = { ...selectedSection, subheading: e.target.value || undefined };
                         setPageDraft({ ...pageDraft, sections: copy });
                       }}
-                      className="w-full mt-1 p-2 rounded-lg border border-[#E5E5E5] text-xs"
+                      className="w-full mt-1 p-2 rounded-lg border border-[#E5E7EB] text-xs"
                     />
                   </div>
                   {selectedSection.ctaPrimary && (

@@ -9,6 +9,7 @@ const runId = crypto.randomBytes(4).toString('hex');
 const createdEmails: string[] = [];
 
 describe('Stage 6 — Analytics, Revenue Intelligence, Usage, Billing Webhooks, Reports & Super Admin', () => {
+  let apiKeyA = '';
   let tokenA = '';
   let orgA = '';
   let wsA = '';
@@ -243,6 +244,7 @@ describe('Stage 6 — Analytics, Revenue Intelligence, Usage, Billing Webhooks, 
     });
     expect(keyRes.status).toBe(201);
     expect(keyRes.body.data.plaintextKey).toMatch(/^nq_live_/);
+    apiKeyA = keyRes.body.data.plaintextKey;
 
     const listKeys = await authA(request(app).get('/api/v1/api-keys'));
     expect(JSON.stringify(listKeys.body)).not.toContain(keyRes.body.data.plaintextKey);
@@ -277,6 +279,17 @@ describe('Stage 6 — Analytics, Revenue Intelligence, Usage, Billing Webhooks, 
 
     const blockedTenant = await authA(request(app).get('/api/v1/leads'));
     expect(blockedTenant.status).toBe(403);
+
+    // A new business or an API key is no way around it
+    const another = await request(app)
+      .post('/api/v1/organizations')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ name: `Escape ${runId}` });
+    expect(another.status).toBe(403);
+    const viaKey = await request(app)
+      .get('/api/external/v1/leads')
+      .set('Authorization', `Bearer ${apiKeyA}`);
+    expect(viaKey.status).toBe(403);
 
     // Reactivate Tenant A -> restores access with all data intact
     const reactivate = await request(app)

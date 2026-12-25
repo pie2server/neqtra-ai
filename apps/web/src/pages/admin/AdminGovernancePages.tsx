@@ -72,7 +72,7 @@ export function AdminSecurityPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-display font-bold text-[#141414]">Platform Security &amp; Audit Center</h1>
+        <h1 className="text-xl font-display font-bold text-[#111827]">Platform Security &amp; Audit Center</h1>
         <p className="text-xs text-[#6B7280] mt-0.5">
           Security audit events, inbound webhook signature failures, customer impersonation logs, API key prefixes, and Super Admin roster.
         </p>
@@ -183,45 +183,42 @@ export function AdminSecurityPage() {
   );
 }
 
+interface TicketRow {
+  id: string;
+  subject: string;
+  description: string;
+  severity: string;
+  status: string;
+  createdAt: string;
+  resolutionNotes: string | null;
+  organization: { id: string; name: string };
+  assignedAdmin?: { email: string } | null;
+}
+
 export function AdminSupportPage() {
-  const navigate = useNavigate();
   const qc = useQueryClient();
   const pushToast = useToastStore((s) => s.push);
-  const startImpersonation = useAuthStore((s) => s.startImpersonation);
 
+  const [page, setPage] = useState(1);
+  const [openTicket, setOpenTicket] = useState<TicketRow | null>(null);
+  const [answer, setAnswer] = useState('');
   const [newTicketOpen, setNewTicketOpen] = useState(false);
-  const [impOpen, setImpOpen] = useState(false);
   const [ticketForm, setTicketForm] = useState({
     organizationId: '',
     subject: '',
     description: '',
     severity: 'MEDIUM',
   });
-  const [impForm, setImpForm] = useState({
-    organizationId: '',
-    reason: '',
-  });
 
   const orgsQuery = useQuery({
     queryKey: ['admin-support-orgs'],
-    queryFn: () => api.get<Array<{ id: string; name: string }>>('/admin/tenants'),
+    queryFn: () => api.get<Array<{ id: string; name: string }>>('/admin/tenants?limit=500'),
   });
 
   const ticketsQuery = useQuery({
-    queryKey: ['admin-support-tickets'],
+    queryKey: ['admin-support-tickets', page],
     queryFn: () =>
-      api.get<
-        Array<{
-          id: string;
-          subject: string;
-          description: string;
-          severity: string;
-          status: string;
-          createdAt: string;
-          organization: { id: string; name: string };
-          assignedAdmin?: { email: string } | null;
-        }>
-      >('/admin/support/tickets'),
+      api.getPage<TicketRow>(`/admin/support/tickets?page=${page}&limit=50`),
   });
 
   const createTicketMutation = useMutation({
@@ -237,56 +234,27 @@ export function AdminSupportPage() {
   });
 
   const resolveTicketMutation = useMutation({
-    mutationFn: (id: string) => api.patch(`/admin/support/tickets/${id}`, { status: 'RESOLVED' }),
+    mutationFn: ({ id, status }: { id: string; status: 'RESOLVED' | 'WAITING_CUSTOMER' }) =>
+      api.patch(`/admin/support/tickets/${id}`, { status, resolutionNotes: answer.trim() || undefined }),
+    onError: (e) =>
+      pushToast({ title: e instanceof ApiClientError ? e.message : 'Ticket was not saved', variant: 'error' }),
     onSuccess: () => {
-      pushToast({ title: 'Ticket marked resolved', variant: 'success' });
+      pushToast({ title: 'Customer notified', variant: 'success' });
+      setOpenTicket(null);
       void qc.invalidateQueries({ queryKey: ['admin-support-tickets'] });
     },
-  });
-
-  const impMutation = useMutation({
-    mutationFn: () =>
-      api.post<{
-        accessToken: string;
-        impersonation: {
-          sessionId: string;
-          adminUserId: string;
-          targetUserId: string;
-          targetEmail: string;
-          organizationId: string;
-          organizationName: string;
-          reason: string;
-          expiresAt: string;
-        };
-        targetWorkspaceId: string | null;
-      }>('/admin/support/impersonate', impForm),
-    onSuccess: (res) => {
-      startImpersonation({
-        accessToken: res.accessToken,
-        impersonation: res.impersonation,
-        workspaceId: res.targetWorkspaceId,
-      });
-      setImpOpen(false);
-      pushToast({ title: `Inspection mode started for ${res.impersonation.organizationName}`, variant: 'default' });
-      navigate('/app');
-    },
-    onError: (e) =>
-      pushToast({ title: e instanceof ApiClientError ? e.message : 'Impersonation blocked', variant: 'error' }),
   });
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-display font-bold text-[#141414]">Customer Support &amp; Controlled Inspection</h1>
+          <h1 className="text-xl font-display font-bold text-[#111827]">Customer Support</h1>
           <p className="text-xs text-[#6B7280] mt-0.5">
-            Track escalated customer issues and start audited, time-boxed (30m) read-safe support inspection sessions.
+            Track escalated customer issues.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button size="sm" variant="secondary" onClick={() => setImpOpen(true)}>
-            <Eye className="h-3.5 w-3.5" /> Start Customer Inspection
-          </Button>
           <Button size="sm" onClick={() => setNewTicketOpen(true)}>
             <Plus className="h-3.5 w-3.5" /> New Ticket
           </Button>
@@ -294,7 +262,11 @@ export function AdminSupportPage() {
       </div>
 
       <AdminDataTable
-        rows={ticketsQuery.data ?? []}
+        rows={ticketsQuery.data?.data ?? []}
+        page={page}
+        totalPages={ticketsQuery.data?.meta.totalPages}
+        total={ticketsQuery.data?.meta.total}
+        onPageChange={setPage}
         rowKey={(t) => t.id}
         loading={ticketsQuery.isLoading}
         error={ticketsQuery.isError ? 'Failed to load tickets' : null}
@@ -308,7 +280,7 @@ export function AdminSupportPage() {
             header: 'Issue',
             render: (t) => (
               <div>
-                <p className="font-semibold text-[#141414]">{t.subject}</p>
+                <p className="font-semibold text-[#111827]">{t.subject}</p>
                 <p className="text-[11px] text-[#6B7280] truncate max-w-md">{t.description}</p>
               </div>
             ),
@@ -320,17 +292,61 @@ export function AdminSupportPage() {
             key: 'act',
             header: 'Actions',
             align: 'right',
-            render: (t) =>
-              t.status !== 'RESOLVED' ? (
-                <Button size="sm" variant="secondary" onClick={() => resolveTicketMutation.mutate(t.id)}>
-                  Resolve
-                </Button>
-              ) : (
-                <span className="text-xs text-[#6B7280]">Resolved</span>
-              ),
+            render: (t) => (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setAnswer(t.resolutionNotes ?? '');
+                  setOpenTicket(t);
+                }}
+              >
+                Open
+              </Button>
+            ),
           },
         ]}
       />
+
+      <Modal
+        open={Boolean(openTicket)}
+        onClose={() => setOpenTicket(null)}
+        title={openTicket?.subject}
+        description={openTicket?.organization.name}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={!answer.trim() || resolveTicketMutation.isPending}
+              onClick={() => resolveTicketMutation.mutate({ id: openTicket!.id, status: 'WAITING_CUSTOMER' })}
+            >
+              Send answer
+            </Button>
+            <Button
+              size="sm"
+              disabled={resolveTicketMutation.isPending}
+              onClick={() => resolveTicketMutation.mutate({ id: openTicket!.id, status: 'RESOLVED' })}
+            >
+              Resolve
+            </Button>
+          </>
+        }
+      >
+        <p className="text-xs text-[#374151] whitespace-pre-wrap break-words max-h-60 overflow-y-auto">
+          {openTicket?.description}
+        </p>
+        <label className="block mt-4 text-xs font-medium text-[#111827]">
+          Answer (the customer sees this)
+          <textarea
+            rows={4}
+            maxLength={4000}
+            value={answer}
+            onChange={(e) => setAnswer(e.target.value)}
+            className="w-full mt-1 p-2.5 rounded-lg border border-[#E5E7EB] text-xs font-normal"
+          />
+        </label>
+      </Modal>
 
       <Modal
         open={newTicketOpen}
@@ -354,11 +370,11 @@ export function AdminSupportPage() {
       >
         <div className="space-y-3">
           <div>
-            <label className="text-xs font-medium text-[#141414]">Organization</label>
+            <label className="text-xs font-medium text-[#111827]">Organization</label>
             <select
               value={ticketForm.organizationId}
               onChange={(e) => setTicketForm((f) => ({ ...f, organizationId: e.target.value }))}
-              className="w-full h-9 mt-1 px-3 rounded-lg border border-[#E5E5E5] text-xs bg-white"
+              className="w-full h-9 mt-1 px-3 rounded-lg border border-[#E5E7EB] text-xs bg-white"
             >
               <option value="">Select organization...</option>
               {(orgsQuery.data ?? []).map((o) => (
@@ -374,11 +390,11 @@ export function AdminSupportPage() {
             onChange={(e) => setTicketForm((f) => ({ ...f, subject: e.target.value }))}
           />
           <div>
-            <label className="text-xs font-medium text-[#141414]">Severity</label>
+            <label className="text-xs font-medium text-[#111827]">Severity</label>
             <select
               value={ticketForm.severity}
               onChange={(e) => setTicketForm((f) => ({ ...f, severity: e.target.value }))}
-              className="w-full h-9 mt-1 px-3 rounded-lg border border-[#E5E5E5] text-xs bg-white"
+              className="w-full h-9 mt-1 px-3 rounded-lg border border-[#E5E7EB] text-xs bg-white"
             >
               {['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].map((s) => (
                 <option key={s} value={s}>
@@ -388,60 +404,14 @@ export function AdminSupportPage() {
             </select>
           </div>
           <div>
-            <label className="text-xs font-medium text-[#141414]">Description</label>
+            <label className="text-xs font-medium text-[#111827]">Description</label>
             <textarea
               rows={3}
               value={ticketForm.description}
               onChange={(e) => setTicketForm((f) => ({ ...f, description: e.target.value }))}
-              className="w-full mt-1 p-2.5 rounded-lg border border-[#E5E5E5] text-xs"
+              className="w-full mt-1 p-2.5 rounded-lg border border-[#E5E7EB] text-xs"
             />
           </div>
-        </div>
-      </Modal>
-
-      <Modal
-        open={impOpen}
-        onClose={() => setImpOpen(false)}
-        title="Start Audited Customer Inspection (Impersonation)"
-        description="Generates a 30-minute scoped customer session. Super Admin access, API key creation, webhook secret rotation, and billing checkout are disabled while active."
-        footer={
-          <>
-            <Button variant="secondary" size="sm" onClick={() => setImpOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              size="sm"
-              loading={impMutation.isPending}
-              disabled={!impForm.organizationId || impForm.reason.trim().length < 8}
-              onClick={() => impMutation.mutate()}
-            >
-              Start Audited Inspection
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          <div>
-            <label className="text-xs font-medium text-[#141414]">Target Organization</label>
-            <select
-              value={impForm.organizationId}
-              onChange={(e) => setImpForm((f) => ({ ...f, organizationId: e.target.value }))}
-              className="w-full h-9 mt-1 px-3 rounded-lg border border-[#E5E5E5] text-xs bg-white"
-            >
-              <option value="">Select organization...</option>
-              {(orgsQuery.data ?? []).map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <Input
-            label="Audit Reason (min 8 characters)"
-            value={impForm.reason}
-            onChange={(e) => setImpForm((f) => ({ ...f, reason: e.target.value }))}
-            placeholder="Ticket #412: verify workflow enrollment timezone trigger"
-          />
         </div>
       </Modal>
     </div>
@@ -481,7 +451,7 @@ export function AdminSystemHealthPage() {
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-display font-bold text-[#141414]">System Health &amp; Telemetry</h1>
+          <h1 className="text-xl font-display font-bold text-[#111827]">System Health &amp; Telemetry</h1>
           <p className="text-xs text-[#6B7280] mt-0.5">
             Live database, Redis, BullMQ queues, background scheduler, object storage, and error telemetry.
           </p>
@@ -500,7 +470,7 @@ export function AdminSystemHealthPage() {
               label="PostgreSQL Connectivity"
               value={`${d.database.latencyMs} ms`}
               subtext={d.database.status}
-              icon={<Activity className="h-4 w-4 text-[#17823E]" />}
+              icon={<Activity className="h-4 w-4 text-[#059669]" />}
               tone="success"
             />
             <MetricCard
@@ -525,7 +495,7 @@ export function AdminSystemHealthPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <Card className="p-5 space-y-2 text-xs">
-              <h3 className="text-sm font-semibold text-[#141414]">BullMQ Queues</h3>
+              <h3 className="text-sm font-semibold text-[#111827]">BullMQ Queues</h3>
               {Object.entries(d.bullmq.queues).map(([name, counts]) => (
                 <div key={name} className="py-2 border-b border-[#F0F0F0] flex justify-between">
                   <span className="font-mono font-semibold">{name}</span>
@@ -537,7 +507,7 @@ export function AdminSystemHealthPage() {
             </Card>
 
             <Card className="p-5 space-y-2 text-xs">
-              <h3 className="text-sm font-semibold text-[#141414]">API Process &amp; Worker Telemetry</h3>
+              <h3 className="text-sm font-semibold text-[#111827]">API Process &amp; Worker Telemetry</h3>
               <div className="flex justify-between py-1.5 border-b border-[#F0F0F0]">
                 <span className="text-[#6B7280]">Node Runtime</span>
                 <span className="font-mono">{d.process.nodeVersion} · Uptime {d.process.uptimeSec}s</span>
@@ -594,7 +564,7 @@ export function AdminSettingsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-display font-bold text-[#141414]">Platform Settings &amp; Guardrails</h1>
+        <h1 className="text-xl font-display font-bold text-[#111827]">Platform Settings &amp; Guardrails</h1>
         <p className="text-xs text-[#6B7280] mt-0.5">
           Manage platform-wide maintenance controls, self-serve registration status, default plans, and trial limits. Infrastructure secrets stay strictly outside UI state.
         </p>
@@ -614,7 +584,7 @@ export function AdminSettingsPage() {
                   <div>
                     <div className="flex items-center gap-2">
                       <Settings className="h-3.5 w-3.5 text-[#6B7280]" />
-                      <span className="font-mono text-xs font-semibold text-[#141414]">{item.key}</span>
+                      <span className="font-mono text-xs font-semibold text-[#111827]">{item.key}</span>
                     </div>
                     <p className="text-xs text-[#6B7280] mt-1">{item.description ?? 'Operational configuration'}</p>
                   </div>
@@ -632,7 +602,7 @@ export function AdminSettingsPage() {
                       type="text"
                       defaultValue={String(item.value ?? '')}
                       id={`setting-${item.key}`}
-                      className="flex-1 h-8 px-2.5 rounded-lg border border-[#E5E5E5] text-xs font-mono"
+                      className="flex-1 h-8 px-2.5 rounded-lg border border-[#E5E7EB] text-xs font-mono"
                     />
                     <Button
                       size="sm"

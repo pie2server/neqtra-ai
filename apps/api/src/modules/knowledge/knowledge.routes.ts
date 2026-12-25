@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '@neqtra/database';
+import { searchKnowledge } from '../../lib/knowledge.js';
 import { AppError, NotFoundError, ValidationError } from '@neqtra/shared';
-import { chunkText, rankKnowledgeChunks } from '@neqtra/ai-engine';
+import { chunkText } from '@neqtra/ai-engine';
 import { safeFetchExternalUrl } from '../../lib/ssrf.js';
 import {
   requireAuth,
@@ -122,26 +123,7 @@ knowledgeRouter.post(
         })
         .parse(req.body);
 
-      const chunks = await prisma.knowledgeChunk.findMany({
-        where: {
-          organizationId: req.tenant!.organizationId,
-          document: { workspaceId, status: 'READY' },
-        },
-        include: { document: { select: { id: true, title: true } } },
-        take: 200,
-      });
-
-      const results = rankKnowledgeChunks(
-        query,
-        chunks.map((c) => ({
-          documentId: c.document.id,
-          documentTitle: c.document.title,
-          chunkIndex: c.chunkIndex,
-          content: c.content,
-          embedding: Array.isArray(c.embeddingJson) ? (c.embeddingJson as number[]) : null,
-        })),
-        topK
-      );
+      const results = await searchKnowledge({ organizationId: req.tenant!.organizationId, workspaceId }, query, topK);
 
       res.json({ success: true, data: results });
     } catch (err) {
@@ -181,6 +163,16 @@ knowledgeRouter.post(
           'User-Agent': 'NeqtraAI-MetadataBot/1.0 (+https://ai.neqtra.com)',
           Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
         },
+      }).catch((err: Error & { cause?: Error }) => {
+        if (err instanceof AppError) throw err;
+        const insecure = /certificate/i.test(`${err.message} ${err.cause?.message}`);
+        throw new ValidationError(
+          err.name === 'TimeoutError' || err.name === 'AbortError'
+            ? 'This website took too long to answer. Fill in the details yourself.'
+            : insecure
+              ? "This website's security certificate isn't valid, so it can't be read. Fill in the details yourself."
+              : 'Could not open this website. Check the address, or fill in the details yourself.'
+        );
       });
       if (!response.ok) {
         throw new ValidationError(`Website returned HTTP ${response.status}`);

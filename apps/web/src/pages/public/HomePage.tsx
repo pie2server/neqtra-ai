@@ -1,529 +1,550 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { DEFAULT_WEBSITE_HOME_PAGE } from '@neqtra/types';
+import { PublicSectionRenderer } from '../../components/cms/PublicSectionRenderer';
+import { usePublicWebsiteConfig } from '../../hooks/useExperienceConfig';
 import {
   ArrowRight,
   Bot,
+  Building2,
   CalendarCheck,
+  CheckCircle2,
+  Headphones,
   Inbox,
+  Lock,
+  Rocket,
   ShieldCheck,
   Sparkles,
   Workflow,
-  CheckCircle2,
-  ChevronDown,
-  Zap,
-  Clock,
-  Layers,
 } from 'lucide-react';
 import { Card } from '../../components/ui/Primitives';
+import { HoverFeatureGrid } from '../../components/ui/hover-feature-grid';
+import { LogoMarquee } from '../../components/ui/logo-marquee';
+import { OrbitCta } from '../../components/ui/orbit-cta';
 import { ProviderIcon } from '../../components/ui/ProviderIcon';
-import { DEFAULT_WEBSITE_HOME_PAGE } from '@neqtra/types';
-import { usePublicWebsiteConfig } from '../../hooks/useExperienceConfig';
-import { PublicSectionRenderer } from '../../components/cms/PublicSectionRenderer';
+import { HeroIntelligenceDiagram } from '../../components/marketing/HeroIntelligenceDiagram';
+import {
+  AgentsShowcaseSection,
+  InteractivePipelineSection,
+  LandingFaqSection,
+  LandingPricingSection,
+} from '../../components/marketing/LandingInteractiveSections';
+import { useAuthStore } from '../../store/auth';
 
-const WHAT_IS_ITEMS = [
+const CAPABILITIES = [
   {
     icon: Inbox,
     title: 'Unified Multi-Channel Inbox',
-    desc: 'Every reply from Smartlead, Instantly, Email Bison, PlusVibe, Lemlist, HeyReach, Expandi, Gmail, and Outlook in one queue.',
+    desc: 'Consolidate Gmail, Outlook, SMTP/IMAP, Instantly, Smartlead, and Lemlist replies into one real-time workspace.',
   },
   {
     icon: Bot,
-    title: 'Inbox Agents (<5 min)',
-    desc: 'Two-stage AI (Understanding + Drafting) classifies every reply, grounds answers in your knowledge base, and drafts in your voice.',
-  },
-  {
-    icon: CalendarCheck,
-    title: 'Verified Calendar Booking',
-    desc: 'Checks live availability across Google Calendar, Outlook, Calendly, and Cal.com to propose real slots or distribute round-robin.',
+    title: '7 Specialized AI Sales Agents',
+    desc: 'Deploy dedicated agents for replies, lead qualification, follow-ups, meeting booking, support, research, and classification.',
   },
   {
     icon: ShieldCheck,
-    title: 'Approvals & Guardrails',
-    desc: 'Run in Suggest Only, Approval Required (app or Slack), or per-category Auto-send with always-held safety locks.',
+    title: 'Configurable Execution Modes',
+    desc: 'Run agents in Suggest Only, Approval Required, or Autonomous mode per channel with strict guardrails.',
+  },
+  {
+    icon: CalendarCheck,
+    title: 'Verified AI Meeting Booking',
+    desc: 'Check real-time availability across Google Calendar, Microsoft Calendar, Cal.com, and Calendly before confirming slots.',
+  },
+  {
+    icon: Workflow,
+    title: 'Visual Follow-Up Automation',
+    desc: 'Trigger condition-aware workflows, CRM updates, human approvals, and optional n8n webhooks automatically.',
+  },
+  {
+    icon: Sparkles,
+    title: 'Multi-Tenant Agency Ready',
+    desc: 'Isolate client workspaces, knowledge bases, credentials, and usage credits with enterprise RBAC.',
   },
 ];
 
-const HOW_STEPS = [
+const BUILT_FOR = [
   {
-    id: 'connect',
-    step: '1. Connect',
-    title: 'Connect your outbound sequencers, mailboxes & calendars',
-    desc: 'Link Smartlead, Instantly, Email Bison, HeyReach, Gmail, or Outlook plus Google/Outlook Calendar in under two minutes.',
+    icon: Building2,
+    audience: 'Lead Gen Agencies',
+    headline: 'Booked meetings for every client account',
+    desc: 'Run isolated workspaces per client with separate knowledge bases, OAuth connections, credit limits, and approval queues.',
     bullets: [
-      'Webhook + API reply ingestion preserves full email & LinkedIn threads',
-      'Client workspaces isolate each brand, mailbox, and knowledge base',
-      'Out-of-office and automated bounce loops are filtered out automatically',
+      'Up to 25+ isolated client workspaces',
+      'Per-client AI credit budgets & reporting',
+      '1-click manager approval from app or Slack',
     ],
   },
   {
-    id: 'teach',
-    step: '2. Teach',
-    title: 'Auto-fill company context & test in the Playground',
-    desc: 'Paste your company URL, case studies, FAQ, and tone rules. Every agent learns from your redrafts and standing instructions.',
+    icon: Headphones,
+    audience: 'Sales & SDR Teams',
+    headline: 'Agents handle replies, reps take the calls',
+    desc: 'Stop losing hot outbound replies to slow response times. Neqtra triages, qualifies, and books demos while your reps close.',
     bullets: [
-      '10 sales styles + separate Email & LinkedIn writing rules',
-      'Trigger keywords & human-takeover stop domains per agent',
-      'Free dry-run Playground lets you test replies before sending a single email',
+      'Responds to warm replies in under 2 minutes',
+      'Auto-syncs lead stages to HubSpot & Salesforce',
+      'Zero hallucinated pricing or unapproved claims',
     ],
   },
   {
-    id: 'book',
-    step: '3. Book',
-    title: 'Approve or auto-send replies that book meetings',
-    desc: 'Interested prospects receive grounded answers with live calendar slots. No-shows and quiet threads are followed up automatically.',
+    icon: Rocket,
+    audience: 'Founders & Operators',
+    headline: 'Wake up to verified demos on your calendar',
+    desc: 'Connect your outbound tools and calendar once, upload your deck and FAQ, and let Neqtra run your inbox 24/7.',
     bullets: [
-      'Per-category approval rules (Auto-send vs Needs approval)',
-      'Visual DAG workflows handle referrals, Slack escalations & CRM pushes',
-      'Real-time attribution across leads, meetings, and pipeline value',
+      'Live in under 3 minutes with guided setup',
+      'Start in Suggest Only, graduate to Autonomous',
+      'Works with OpenAI, Gemini, Claude & Ollama',
     ],
   },
 ];
 
-const INTEGRATION_TILES = [
-  { key: 'smartlead', name: 'Smartlead' },
-  { key: 'instantly', name: 'Instantly' },
-  { key: 'emailbison', name: 'Email Bison' },
-  { key: 'plusvibe', name: 'PlusVibe' },
-  { key: 'lemlist', name: 'Lemlist' },
-  { key: 'gmail', name: 'Gmail' },
-  { key: 'outlook', name: 'Outlook' },
-  { key: 'smtp', name: 'SMTP / IMAP' },
-  { key: 'heyreach', name: 'HeyReach' },
-  { key: 'expandi', name: 'Expandi' },
-  { key: 'aimfox', name: 'Aimfox' },
-  { key: 'getsales', name: 'GetSales.io' },
-  { key: 'googlecalendar', name: 'Google Calendar' },
-  { key: 'calendly', name: 'Calendly' },
-  { key: 'calcom', name: 'Cal.com' },
-  { key: 'hubspot', name: 'HubSpot' },
-  { key: 'gohighlevel', name: 'GoHighLevel' },
-  { key: 'close', name: 'Close' },
-  { key: 'attio', name: 'Attio' },
-  { key: 'pipedrive', name: 'Pipedrive' },
-  { key: 'slack', name: 'Slack' },
-  { key: 'firecrawl', name: 'Firecrawl' },
-  { key: 'n8n', name: 'n8n / Webhooks' },
-];
-
-const FAQS = [
+const INTEGRATION_GROUPS = [
   {
-    q: 'How is Neqtra AI different from my email sequencer?',
-    a: 'Sequencers like Smartlead and Instantly send outbound campaigns. Neqtra AI is the reply infrastructure after the reply lands — classifying intent, drafting grounded replies, negotiating calendar times, and syncing your CRM.',
+    title: 'Email & Outbound',
+    items: [
+      { key: 'gmail', name: 'Gmail' },
+      { key: 'outlook', name: 'Outlook' },
+      { key: 'smartlead', name: 'Smartlead' },
+      { key: 'instantly', name: 'Instantly' },
+      { key: 'lemlist', name: 'Lemlist' },
+      { key: 'smtp', name: 'SMTP / IMAP' },
+    ],
   },
   {
-    q: 'Will the AI ever send a reply without my permission?',
-    a: 'Only if you enable Auto-send for specific categories. By default, agents run in Approval Required mode and hold sensitive replies (pricing, legal, complaints, unsubscribes) for human review.',
+    title: 'Calendar & Scheduling',
+    items: [
+      { key: 'googlecalendar', name: 'Google Calendar' },
+      { key: 'outlook', name: 'Microsoft 365' },
+      { key: 'calendly', name: 'Calendly & Cal.com' },
+    ],
   },
   {
-    q: 'How are credits counted?',
-    a: 'Classifying an incoming reply uses 0.5 credits, drafting a reply uses 1 credit, and out-of-office/auto-replies or calendar invites use 0 credits. Playground test drafts are always free.',
+    title: 'CRM & Messaging',
+    items: [
+      { key: 'hubspot', name: 'HubSpot' },
+      { key: 'salesforce', name: 'Salesforce' },
+      { key: 'pipedrive', name: 'Pipedrive' },
+      { key: 'slack', name: 'Slack' },
+      { key: 'whatsapp', name: 'WhatsApp' },
+      { key: 'linkedin', name: 'LinkedIn' },
+    ],
   },
   {
-    q: 'Can agencies manage multiple clients cleanly?',
-    a: 'Yes. Every client gets an isolated Workspace with its own agents, knowledge base, mailboxes, calendar links, Slack channel, and webhooks — switchable from Master View.',
-  },
-  {
-    q: 'Which AI models are supported?',
-    a: 'Neqtra AI routes across OpenAI, Google Gemini, Anthropic Claude, Ollama (local), and OpenAI-compatible endpoints, with encrypted BYOK provider keys and daily USD budget caps.',
-  },
-  {
-    q: 'Does it integrate with Claude, Cursor, or Codex via MCP?',
-    a: 'Yes. Use the REST API or MCP endpoint to triage pending approvals, redraft replies, inspect threads, and manage workflows directly from your AI coding assistant.',
+    title: 'Automation & Webhooks',
+    items: [
+      { key: 'n8n', name: 'n8n Workflows' },
+      { key: 'webhook', name: 'Signed Webhooks' },
+    ],
   },
 ];
 
 export function HomePage() {
   const { config } = usePublicWebsiteConfig();
-  const [activeHowStep, setActiveHowStep] = useState(0);
-  const [openFaq, setOpenFaq] = useState<number | null>(0);
-  const currentHow = HOW_STEPS[activeHowStep] ?? HOW_STEPS[0];
+  const signedIn = useAuthStore((s) => Boolean(s.accessToken && s.user));
 
-  const hasPublishedStudioHome =
-    Boolean(config.pages.home) &&
-    JSON.stringify(config.pages.home) !== JSON.stringify(DEFAULT_WEBSITE_HOME_PAGE);
-
-  if (hasPublishedStudioHome) {
-    return (
-      <div className="bg-white text-[#141414]">
-        <PublicSectionRenderer page={config.pages.home} brandTokens={config.brandTokens} />
-      </div>
-    );
+  // A home page published from the admin area's Website Studio replaces this one
+  if (
+    config.pages.home &&
+    JSON.stringify(config.pages.home) !== JSON.stringify(DEFAULT_WEBSITE_HOME_PAGE)
+  ) {
+    return <PublicSectionRenderer page={config.pages.home} brandTokens={config.brandTokens} />;
   }
 
   return (
-    <div className="bg-white text-[#141414]">
-      {/* Hero */}
-      <section className="border-b border-[#E0E0E0] bg-gradient-to-b from-[#FCFCFC] to-white">
-        <div className="max-w-6xl w-full mx-auto px-6 pt-12 pb-12 lg:pt-16 lg:pb-16">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
-            <div className="lg:col-span-6">
-              <div className="eyebrow-pill mb-6">
-                <span className="h-2 w-2 rounded-full bg-[#26D968]" />
-                50 free credits · no credit card required
-              </div>
-
-              <h1
-                aria-label="Your AI Sales Team. Always On."
-                className="font-marketing text-4xl sm:text-5xl md:text-6xl lg:text-[64px] font-bold tracking-tighter text-[#141414] leading-[1.03]"
-              >
-                Your AI Sales Team.
-                <br />
-                Always{' '}
-                <span className="inline-flex items-baseline text-[#17823E]">
-                  <span className="sr-only">O</span>
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    className="inline-block h-[0.74em] w-[0.74em] translate-y-[0.04em] mr-[0.02em]"
+    <div>
+      {/* 1. Hero Section (Viewport-Locked) */}
+      <section className="border-b border-[#E5E7EB] bg-[#F8F9FB] lg:h-[calc(100vh-4.75rem)] lg:min-h-[600px] lg:max-h-[840px] flex flex-col justify-between overflow-hidden">
+        <div className="flex-1 flex items-center min-h-0">
+          <div className="max-w-6xl w-full mx-auto px-6 py-8 lg:py-4">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-8 items-center">
+              <div className="lg:col-span-6">
+                <div className="inline-flex items-center gap-2 rounded-full border border-[#E5E7EB] bg-white px-3.5 py-1 text-xs font-medium text-[#374151] shadow-[0_1px_2px_rgba(16,24,40,0.04)] mb-4">
+                  <span className="h-2 w-2 rounded-full bg-[#39C95A]" />
+                  Autonomous AI Sales &amp; Lead Management SaaS
+                </div>
+                <h1 className="text-4xl sm:text-5xl xl:text-[60px] font-display font-bold tracking-[-0.03em] text-[#171717] leading-[1.05]">
+                  Your AI Sales Team.
+                  <br />
+                  Always{' '}
+                  <span className="inline-flex items-baseline text-[#39C95A]">
+                    <span className="sr-only">O</span>
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      className="inline-block h-[0.75em] w-[0.75em] translate-y-[0.04em] mr-[0.02em]"
+                    >
+                      <path
+                        d="M12 2.75V11.25"
+                        stroke="currentColor"
+                        strokeWidth="3.2"
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d="M17.3 5.7C19.55 7.25 21 9.85 21 12.8C21 17.75 16.97 21.75 12 21.75C7.03 21.75 3 17.75 3 12.8C3 9.85 4.45 7.25 6.7 5.7"
+                        stroke="currentColor"
+                        strokeWidth="3.2"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                    n.
+                  </span>
+                </h1>
+                <p className="mt-4 text-[15px] sm:text-base font-sans text-[#4B5563] leading-relaxed max-w-xl">
+                  Neqtra AI connects your communication channels, classifies incoming lead intent,
+                  drafts grounded replies from your company knowledge base, and books qualified
+                  meetings — with human approval or full autonomy.
+                </p>
+                <div className="mt-6 flex flex-wrap items-center gap-3">
+                  <Link
+                    to={signedIn ? '/app' : '/register'}
+                    className="group relative inline-flex h-12 items-center gap-4 overflow-hidden rounded-full border border-[#111111] bg-[#111111] pl-6 pr-[5px] text-[14.5px] font-medium text-white transition-colors duration-500 hover:border-[#2EB34D]"
                   >
-                    <path d="M12 2.75V11.25" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" />
-                    <path
-                      d="M17.3 5.7C19.55 7.25 21 9.85 21 12.8C21 17.75 16.97 21.75 12 21.75C7.03 21.75 3 17.75 3 12.8C3 9.85 4.45 7.25 6.7 5.7"
-                      stroke="currentColor"
-                      strokeWidth="3.2"
-                      strokeLinecap="round"
+                    <span
+                      aria-hidden="true"
+                      className="hero-cta-sweep pointer-events-none"
                     />
-                  </svg>
-                  n.
-                </span>
-              </h1>
-
-              <p className="mt-5 text-base sm:text-lg text-[#666666] leading-relaxed max-w-xl">
-                Your sequencers send. Neqtra AI handles every reply — classifying intent, drafting
-                grounded responses in under 5 minutes, and booking qualified meetings on your calendar.
-              </p>
-
-              <div className="mt-8 flex flex-wrap items-center gap-3">
-                <Link
-                  to="/register"
-                  className="uf-btn-primary inline-flex items-center gap-2 h-12 px-6 text-sm"
-                >
-                  <Zap className="h-4 w-4 text-[#26D968]" />
-                  Deploy your first AI agent <ArrowRight className="h-4 w-4" />
-                </Link>
-                <Link
-                  to="/demo"
-                  className="uf-btn-secondary inline-flex items-center gap-2 h-12 px-6 text-sm"
-                >
-                  Book a demo
-                </Link>
+                    <span className="relative z-10 whitespace-nowrap text-white transition-colors duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:text-[#111111]">
+                      {signedIn ? 'Open Dashboard' : 'Deploy your first AI agent'}
+                    </span>
+                    <span className="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full">
+                      <ArrowRight className="h-4 w-4 text-[#111111] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5" />
+                    </span>
+                  </Link>
+                  <Link
+                    to="/features"
+                    className="inline-flex h-12 items-center gap-2 rounded-full border border-[#C9C9C9] bg-transparent px-6 text-[14.5px] font-medium text-[#111111] transition-colors duration-200 hover:border-[#111111] hover:bg-white/70"
+                  >
+                    <Sparkles className="h-4 w-4 text-[#39C95A]" />
+                    <span>Explore architecture</span>
+                  </Link>
+                </div>
+                <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-sans text-[#6B7280]">
+                  <span className="flex items-center gap-1.5">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-[#39C95A]" /> Strict tenant isolation
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-[#39C95A]" /> OpenAI, Gemini,
+                    Anthropic &amp; Ollama
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-[#39C95A]" /> Zero hallucinated
+                    pricing
+                  </span>
+                </div>
               </div>
 
-              <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#666666]">
-                <span className="flex items-center gap-1.5">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-[#17823E]" /> Strict tenant isolation
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-[#17823E]" /> OpenAI, Gemini, Anthropic &amp; Ollama
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-[#17823E]" /> Zero hallucinated pricing
-                </span>
-              </div>
-            </div>
-
-            <div className="lg:col-span-6 flex items-center justify-center">
-              <div className="relative w-full max-w-[580px] overflow-hidden rounded-3xl border border-[#E0E0E0] shadow-elevated bg-white">
-                <img
-                  src="/hero-sales-ai.jpg"
-                  alt="Neqtra AI classifying an incoming prospect reply, drafting an approved response, and booking a meeting automatically"
-                  className="w-full h-auto object-cover"
-                />
+              <div className="lg:col-span-6 flex items-center justify-center">
+                <HeroIntelligenceDiagram />
               </div>
             </div>
           </div>
+        </div>
 
-          {/* Bottom-of-fold Provider Trust Strip */}
-          <div className="mt-14 pt-8 border-t border-[#E5E5E5]">
-            <p className="text-center text-[10px] font-semibold uppercase tracking-[0.16em] text-[#666666] mb-5">
-              Reply infrastructure for every outbound tool you already send from
+        {/* Bottom-of-fold Provider Trust Marquee */}
+        <div className="max-w-6xl w-full mx-auto px-6 pb-5 pt-1 shrink-0">
+          <LogoMarquee
+            title="Works with the tools you already send from"
+            duration={30}
+            logos={[
+              { key: 'smartlead', name: 'Smartlead' },
+              { key: 'instantly', name: 'Instantly' },
+              { key: 'emailbison', name: 'EmailBison' },
+              { key: 'plusvibe', name: 'Plusvibe' },
+              { key: 'lemlist', name: 'Lemlist' },
+              { key: 'gmail', name: 'Gmail' },
+              { key: 'outlook', name: 'Outlook' },
+              { key: 'hubspot', name: 'HubSpot' },
+              { key: 'slack', name: 'Slack' },
+            ].map((tool) => ({
+              name: tool.name,
+              renderIcon: <ProviderIcon provider={tool.key} size={18} />,
+            }))}
+          />
+        </div>
+      </section>
+
+      {/* 2. Impact Metrics Strip */}
+      <section className="border-b border-[#E5E7EB] bg-white">
+        <div className="max-w-6xl mx-auto px-6 py-10 grid grid-cols-2 lg:grid-cols-4 gap-6">
+          {[
+            { value: '< 2 min', label: 'Median reply turnaround time' },
+            { value: '11 Intents', label: 'Structured reply classifications' },
+            { value: '7 Agents', label: 'Purpose-built AI sales roles' },
+            { value: 'AES-256', label: 'Server-side credential encryption' },
+          ].map((metric) => (
+            <div key={metric.label} className="text-center lg:text-left">
+              <p className="text-2xl sm:text-3xl font-display font-bold text-[#171717] tabular-nums">
+                {metric.value}
+              </p>
+              <p className="text-xs text-[#64748B] mt-1">{metric.label}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 3. Interactive "How It Works" Live Pipeline Showcase */}
+      <InteractivePipelineSection />
+
+      {/* AI Receptionist */}
+      <section className="border-t border-[#E5E7EB] bg-[#F8F9FB]">
+        <div className="max-w-6xl mx-auto px-6 py-20 grid gap-10 lg:grid-cols-2 lg:items-center">
+          <div>
+            <h2 className="text-2xl md:text-3xl font-display font-bold text-[#171717]">
+              Your phone, answered day and night
+            </h2>
+            <p className="text-sm text-[#4B5563] mt-3 leading-relaxed">
+              The AI receptionist picks up when you can’t. It answers from what you wrote about your
+              business, takes a message for everything else, and sends you a summary after each call.
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-x-7 gap-y-3">
+            <ul className="mt-5 space-y-2.5 text-sm text-[#374151]">
               {[
-                { key: 'smartlead', name: 'Smartlead' },
-                { key: 'instantly', name: 'Instantly' },
-                { key: 'emailbison', name: 'Email Bison' },
-                { key: 'plusvibe', name: 'PlusVibe' },
-                { key: 'lemlist', name: 'Lemlist' },
-                { key: 'heyreach', name: 'HeyReach' },
-                { key: 'expandi', name: 'Expandi' },
-                { key: 'gmail', name: 'Gmail' },
-                { key: 'outlook', name: 'Outlook' },
-              ].map((tool) => (
-                <div
-                  key={tool.key}
-                  className="inline-flex items-center gap-2 text-xs font-semibold text-[#4B5563]"
-                >
-                  <ProviderIcon provider={tool.key} size={18} />
-                  <span>{tool.name}</span>
+                'Keep your number: forward its calls to the receptionist',
+                'Tells every caller that it is an AI and that the call is recorded',
+                'Alerts your team when someone wants a call back',
+              ].map((point) => (
+                <li key={point} className="flex items-start gap-2.5">
+                  <CheckCircle2 className="h-4 w-4 text-[#2EB34D] shrink-0 mt-0.5" /> {point}
+                </li>
+              ))}
+            </ul>
+            <Link
+              to={signedIn ? '/app/receptionist' : '/register'}
+              className="mt-7 inline-flex h-11 items-center gap-2 rounded-full bg-[#111111] px-6 text-sm font-medium text-white hover:bg-[#2A2A2A] transition-colors"
+            >
+              Set up your receptionist <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+          <Card className="p-6 rounded-2xl">
+            <p className="text-xs text-[#6B7280]">Example call</p>
+            <dl className="mt-4 space-y-3.5 text-sm leading-relaxed">
+              {[
+                ['Maya', 'Thanks for calling Smile Dental. I’m Maya, an AI assistant, and this call is recorded. How can I help you?'],
+                ['Caller', 'How much is a check-up?'],
+                ['Maya', 'A check-up is 500 rupees. We’re open Monday to Saturday, 9 to 6. Shall I ask the clinic to call you back?'],
+                ['Caller', 'Yes please, tomorrow morning.'],
+              ].map(([who, words]) => (
+                <div key={words} className="grid grid-cols-[4rem_1fr] gap-3">
+                  <dt className="font-semibold text-[#171717]">{who}</dt>
+                  <dd className="text-[#4B5563]">{words}</dd>
                 </div>
               ))}
-            </div>
-          </div>
+            </dl>
+            <p className="mt-5 border-t border-[#E5E7EB] pt-4 text-sm text-[#374151]">
+              <span className="font-semibold">You get:</span> Asked the price of a check-up. Wants a call back
+              tomorrow morning.
+            </p>
+          </Card>
         </div>
       </section>
 
-      {/* What is Neqtra AI */}
-      <section className="max-w-6xl mx-auto px-6 py-20">
-        <div className="max-w-2xl mb-12">
-          <span className="eyebrow-pill mb-3">What is Neqtra AI?</span>
-          <h2 className="font-marketing text-3xl md:text-5xl font-bold tracking-tighter text-[#141414] leading-none">
-            Everything between a reply and a booked meeting
-          </h2>
-          <p className="text-base text-[#666666] mt-4 leading-relaxed">
-            Built for outbound agencies and B2B revenue teams. Every thread, intent label, AI
-            draft, and meeting booking backed by real PostgreSQL records and verified integrations.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-          {WHAT_IS_ITEMS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <Card key={item.title} className="p-6 rounded-2xl bg-[#FCFCFC]">
-                <div className="h-10 w-10 rounded-xl bg-white border border-[#E0E0E0] flex items-center justify-center text-[#141414] mb-4">
-                  <Icon className="h-4 w-4" />
-                </div>
-                <h3 className="text-base font-bold text-[#141414]">{item.title}</h3>
-                <p className="text-sm text-[#666666] mt-2 leading-relaxed">{item.desc}</p>
-              </Card>
-            );
-          })}
+      {/* 4. Platform Capabilities Grid */}
+      <section className="border-t border-[#E5E7EB] bg-white">
+        <div className="max-w-6xl mx-auto px-6 py-20">
+          <HoverFeatureGrid
+            eyebrow="Platform Capabilities"
+            title="Engineered for high-velocity sales teams and agencies"
+            subtitle="Every workflow is backed by structured JSON validation, real database records, and verifiable third-party integrations."
+            columns={3}
+            features={CAPABILITIES.map((cap) => ({
+              title: cap.title,
+              description: cap.desc,
+              icon: cap.icon,
+            }))}
+          />
         </div>
       </section>
 
-      {/* Interactive 3-Step "How does Neqtra AI work?" */}
-      <section className="border-y border-[#E0E0E0] bg-[#FCFCFC]">
+      {/* 5. Interactive 7 Specialized AI Sales Agents Showcase */}
+      <AgentsShowcaseSection />
+
+      {/* 6. Three Execution Modes (Control & Governance) */}
+      <section className="border-t border-[#E5E7EB] bg-white">
         <div className="max-w-6xl mx-auto px-6 py-20">
           <div className="max-w-2xl mb-10">
-            <span className="eyebrow-pill mb-3">How it works</span>
-            <h2 className="font-marketing text-3xl md:text-5xl font-bold tracking-tighter text-[#141414] leading-none">
-              Live in five minutes
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-5 space-y-3">
-              {HOW_STEPS.map((st, idx) => {
-                const active = activeHowStep === idx;
-                return (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => setActiveHowStep(idx)}
-                    className={`w-full text-left p-5 rounded-2xl border transition-all ${
-                      active
-                        ? 'bg-white border-[#141414] shadow-card'
-                        : 'bg-white/60 border-[#E0E0E0] hover:bg-white'
-                    }`}
-                  >
-                    <p className="text-xs font-mono font-semibold text-[#17823E]">{st.step}</p>
-                    <h3 className="text-base font-bold text-[#141414] mt-1">{st.title}</h3>
-                    <p className="text-xs text-[#666666] mt-1.5 leading-relaxed">{st.desc}</p>
-                  </button>
-                );
-              })}
-            </div>
-
-            <Card className="lg:col-span-7 p-8 rounded-2xl bg-white space-y-5">
-              <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#17823E] bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
-                <Sparkles className="h-3.5 w-3.5" /> {currentHow.step}
-              </div>
-              <h3 className="text-2xl font-bold text-[#141414]">{currentHow.title}</h3>
-              <p className="text-sm text-[#666666] leading-relaxed">{currentHow.desc}</p>
-              <ul className="space-y-3 pt-2">
-                {currentHow.bullets.map((b) => (
-                  <li key={b} className="flex items-start gap-2.5 text-sm text-[#141414]">
-                    <CheckCircle2 className="h-4 w-4 text-[#17823E] shrink-0 mt-0.5" />
-                    <span>{b}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="pt-4">
-                <Link
-                  to="/register"
-                  className="uf-btn-primary inline-flex items-center gap-2 h-10 px-5 text-xs"
-                >
-                  Start free workspace <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-            </Card>
-          </div>
-        </div>
-      </section>
-
-      {/* Feature Deep-Dives + Execution Modes */}
-      <section className="max-w-6xl mx-auto px-6 py-20 space-y-12">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {[
-            {
-              icon: Clock,
-              eyebrow: 'Speed to Lead',
-              title: 'Respond in under 5 minutes, 24/7',
-              desc: 'Responding within 5 minutes increases conversion dramatically. Inbox agents triage, classify, and draft around the clock — or respect working hours.',
-            },
-            {
-              icon: Layers,
-              eyebrow: 'Agency Multi-Tenancy',
-              title: 'Isolated workspaces per client',
-              desc: 'Each client workspace has its own agents, knowledge base, mailboxes, round-robin calendars, Slack alerts, and webhooks — managed from Master View.',
-            },
-            {
-              icon: Workflow,
-              eyebrow: 'Visual Workflows',
-              title: 'No-shows, referrals & CRM sync',
-              desc: 'Trigger multi-branch DAG automations on reply categories, no-shows, or cancellations without juggling external Zapier glue.',
-            },
-          ].map((block) => {
-            const Icon = block.icon;
-            return (
-              <Card key={block.title} className="p-6 rounded-2xl">
-                <div className="h-9 w-9 rounded-lg bg-[#F5F5F5] flex items-center justify-center text-[#141414] mb-4">
-                  <Icon className="h-4 w-4" />
-                </div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#17823E]">
-                  {block.eyebrow}
-                </p>
-                <h3 className="text-lg font-bold text-[#141414] mt-1">{block.title}</h3>
-                <p className="text-sm text-[#666666] mt-2 leading-relaxed">{block.desc}</p>
-              </Card>
-            );
-          })}
-        </div>
-
-        {/* Execution Modes */}
-        <div>
-          <div className="max-w-2xl mb-8">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#17823E]">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#2EB34D]">
               Control &amp; Governance
             </p>
-            <h2 className="font-marketing text-2xl md:text-4xl font-bold tracking-tighter text-[#141414] mt-2">
+            <h2 className="text-2xl md:text-3xl font-display font-bold text-[#171717] mt-2">
               Three execution modes, configured per agent
             </h2>
+            <p className="text-sm text-[#4B5563] mt-2 leading-relaxed">
+              Start with human-in-the-loop oversight and dial up autonomy per channel, keyword, or
+              sender as trust grows.
+            </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {[
               {
                 mode: 'Mode 1',
+                badge: 'Human-led',
                 title: 'Suggest Only',
-                desc: 'AI classifies intent and surfaces drafts inside Unified Inbox. Your reps review and send manually.',
+                desc: 'AI classifies intent and drafts personalized replies in the inbox sidebar. Your sales reps review and send.',
+                guardrail: 'Zero automated sends',
               },
               {
                 mode: 'Mode 2',
+                badge: 'Most Popular',
+                highlight: true,
                 title: 'Approval Required',
-                desc: 'AI queues ready-to-send replies in Approval Center, email, or Slack. Nothing sends until approved.',
+                desc: 'AI queues ready-to-send responses in the Approval Queue. Managers approve, edit, or reject with one click.',
+                guardrail: '1-click app & Slack review',
               },
               {
                 mode: 'Mode 3',
+                badge: 'Full Velocity',
                 title: 'Autonomous',
-                desc: 'Per-category Auto-send handles standard replies and calendar booking while escalation rules still hold edge cases.',
+                desc: 'AI responds, qualifies leads, updates CRM stages, and books verified meetings automatically within daily guardrails.',
+                guardrail: 'Daily caps + keyword escalation',
               },
             ].map((item) => (
-              <Card key={item.title} className="p-6 rounded-2xl bg-[#FCFCFC]">
-                <span className="text-[11px] font-mono uppercase tracking-wider text-[#666666]">
-                  {item.mode}
-                </span>
-                <h3 className="text-lg font-bold text-[#141414] mt-1">{item.title}</h3>
-                <p className="text-sm text-[#666666] mt-2 leading-relaxed">{item.desc}</p>
+              <Card
+                key={item.title}
+                className={`p-6 flex flex-col justify-between ${
+                  item.highlight
+                    ? 'border-[#39C95A] ring-1 ring-[#39C95A]/30 shadow-[0_14px_34px_-14px_rgba(57,201,90,0.2)]'
+                    : ''
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-mono uppercase tracking-wider text-[#64748B]">
+                      {item.mode}
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                        item.highlight
+                          ? 'bg-[#EFFAF1] text-[#2EB34D] border border-[#C8EED0]'
+                          : 'bg-[#F1F5F9] text-[#475569]'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  </div>
+                  <h3 className="text-lg font-display font-bold text-[#171717] mt-3">
+                    {item.title}
+                  </h3>
+                  <p className="text-sm text-[#4B5563] mt-2 leading-relaxed">{item.desc}</p>
+                </div>
+
+                <div className="mt-5 pt-3 border-t border-[#F1F5F9] flex items-center gap-2 text-xs font-medium text-[#171717]">
+                  <ShieldCheck className="h-3.5 w-3.5 text-[#2EB34D]" />
+                  {item.guardrail}
+                </div>
               </Card>
             ))}
           </div>
         </div>
       </section>
 
-      {/* 23-Tile Integration Ecosystem Grid */}
-      <section className="border-t border-[#E0E0E0] bg-[#FCFCFC]">
+      {/* 7. Built For Agencies, Sales Teams & Founders */}
+      <section className="border-t border-[#E5E7EB] bg-[#F8F9FB]">
         <div className="max-w-6xl mx-auto px-6 py-20">
-          <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
-            <div className="max-w-2xl">
-              <span className="eyebrow-pill mb-3">Integrations</span>
-              <h2 className="font-marketing text-3xl md:text-4xl font-bold tracking-tighter text-[#141414]">
-                Connects with your entire outbound stack
-              </h2>
-            </div>
-            <Link
-              to="/integrations"
-              className="text-xs font-semibold text-[#141414] hover:text-[#17823E] inline-flex items-center gap-1"
-            >
-              View all integrations <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
+          <div className="max-w-2xl mb-12">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#2EB34D]">
+              Built For Modern Revenue Teams
+            </p>
+            <h2 className="text-2xl md:text-3xl font-display font-bold text-[#171717] mt-2">
+              Designed for how you actually run outbound &amp; inbound
+            </h2>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
-            {INTEGRATION_TILES.map((tile) => (
-              <Link
-                key={tile.key}
-                to="/integrations"
-                className="rounded-xl border border-[#E0E0E0] bg-white px-3 py-3 flex items-center gap-2.5 hover:border-[#141414] transition-colors"
-              >
-                <ProviderIcon provider={tile.key} size={18} />
-                <span className="text-xs font-medium text-[#141414] truncate">{tile.name}</span>
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* FAQ Accordion */}
-      <section className="border-t border-[#E0E0E0] bg-white">
-        <div className="max-w-3xl mx-auto px-6 py-20">
-          <h2 className="font-marketing text-3xl font-bold tracking-tighter text-[#141414] text-center mb-10">
-            Frequently asked questions
-          </h2>
-          <div className="divide-y divide-[#E0E0E0] border-y border-[#E0E0E0]">
-            {FAQS.map((item, idx) => {
-              const open = openFaq === idx;
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {BUILT_FOR.map((persona) => {
+              const Icon = persona.icon;
               return (
-                <div key={item.q} className="py-4">
-                  <button
-                    type="button"
-                    onClick={() => setOpenFaq(open ? null : idx)}
-                    aria-expanded={open}
-                    className="w-full flex items-center justify-between gap-4 text-left text-sm font-semibold text-[#141414]"
-                  >
-                    <span>{item.q}</span>
-                    <ChevronDown
-                      className={`h-4 w-4 text-[#666666] shrink-0 transition-transform ${
-                        open ? 'rotate-180' : ''
-                      }`}
-                    />
-                  </button>
-                  {open && (
-                    <p className="text-sm text-[#666666] mt-2.5 leading-relaxed">{item.a}</p>
-                  )}
-                </div>
+                <Card key={persona.audience} className="p-6 bg-white flex flex-col justify-between">
+                  <div>
+                    <div className="inline-flex items-center gap-2 rounded-full bg-[#EFFAF1] border border-[#C8EED0] px-3 py-1 text-[11px] font-semibold text-[#2EB34D] mb-4">
+                      <Icon className="h-3.5 w-3.5" />
+                      {persona.audience}
+                    </div>
+                    <h3 className="text-lg font-display font-bold text-[#171717] leading-snug">
+                      {persona.headline}
+                    </h3>
+                    <p className="text-sm text-[#4B5563] mt-2 leading-relaxed">{persona.desc}</p>
+                  </div>
+
+                  <ul className="mt-5 pt-4 border-t border-[#F1F5F9] space-y-2">
+                    {persona.bullets.map((b) => (
+                      <li key={b} className="flex items-start gap-2 text-xs text-[#374151]">
+                        <CheckCircle2 className="h-3.5 w-3.5 text-[#39C95A] shrink-0 mt-0.5" />
+                        <span>{b}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
               );
             })}
           </div>
         </div>
       </section>
 
-      {/* Bottom CTA */}
-      <section className="border-t border-[#E0E0E0] bg-[#141414] text-white">
-        <div className="max-w-4xl mx-auto px-6 py-16 text-center space-y-5">
-          <h2 className="font-marketing text-3xl md:text-5xl font-bold tracking-tighter">
-            Turn every outbound reply into a booked meeting.
-          </h2>
-          <p className="text-sm text-zinc-300 max-w-xl mx-auto">
-            Start with 50 free credits and deploy your first Inbox Agent in under 5 minutes.
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <Link
-              to="/register"
-              className="inline-flex items-center gap-2 h-11 px-6 rounded-full bg-[#26D968] hover:bg-[#1fc75d] text-[#141414] text-sm font-bold transition-colors"
-            >
-              Start free <ArrowRight className="h-4 w-4" />
-            </Link>
-            <Link
-              to="/demo"
-              className="inline-flex items-center gap-2 h-11 px-6 rounded-full border border-zinc-700 hover:bg-zinc-800 text-white text-sm font-semibold transition-colors"
-            >
-              Book a demo
-            </Link>
+      {/* 8. Ecosystem & Integrations Hub */}
+      <section className="border-t border-[#E5E7EB] bg-white">
+        <div className="max-w-6xl mx-auto px-6 py-20">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+            <div className="max-w-2xl">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#2EB34D]">
+                Integrations Ecosystem
+              </p>
+              <h2 className="text-2xl md:text-3xl font-display font-bold text-[#171717] mt-2">
+                Official, encrypted, health-monitored connections
+              </h2>
+              <p className="text-sm text-[#4B5563] mt-2 leading-relaxed">
+                All OAuth tokens and API keys are encrypted server-side with AES-256-GCM and marked
+                active only after real health verification succeeds.
+              </p>
+            </div>
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] px-3.5 py-1.5 text-xs font-medium text-[#475569] self-start">
+              <Lock className="h-3.5 w-3.5 text-[#2EB34D]" />
+              AES-256-GCM Encrypted
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {INTEGRATION_GROUPS.map((group) => (
+              <Card key={group.title} className="p-6">
+                <h3 className="text-sm font-display font-bold text-[#171717] mb-4">
+                  {group.title}
+                </h3>
+                <div className="flex flex-wrap gap-2.5">
+                  {group.items.map((item) => (
+                    <div
+                      key={`${group.title}-${item.name}`}
+                      className="inline-flex items-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs font-medium text-[#1E293B]"
+                    >
+                      <ProviderIcon provider={item.key} size={15} />
+                      <span>{item.name}</span>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            ))}
           </div>
         </div>
+      </section>
+
+      {/* 9. Transparent Pricing Preview */}
+      <div className="border-t border-[#E5E7EB] bg-white">
+        <LandingPricingSection />
+      </div>
+
+      {/* 10. Interactive FAQ */}
+      <LandingFaqSection />
+
+      {/* 11. Final Conversion CTA — Orbit CTA */}
+      <section className="border-t border-[#E5E7EB] bg-white px-6 py-10">
+        <OrbitCta
+          title="Turn every inbound reply into a booked meeting."
+          description="Provision your isolated Neqtra AI workspace in seconds. Connect your inbox, upload your knowledge base, and deploy your first AI sales agent today."
+          ctaLabel={signedIn ? 'Open Dashboard' : 'Start free'}
+          ctaTo={signedIn ? '/app' : '/register'}
+          secondaryLabel="Talk to sales"
+          secondaryTo="/contact"
+        />
       </section>
     </div>
   );

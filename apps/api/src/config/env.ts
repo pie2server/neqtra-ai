@@ -29,10 +29,18 @@ const envSchema = z
       .enum(['true', 'false'])
       .default('false')
       .transform((v) => v === 'true'),
+    // Lets admins open the app as a customer. Off: nobody but the customer's team sees their data.
+    ADMIN_IMPERSONATION_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
     ENCRYPTION_KEY: z
       .string()
       .regex(/^[0-9a-fA-F]{64}$/, 'ENCRYPTION_KEY must be a 64-char hex string')
       .default(DEV_ENCRYPTION_KEY),
+    RESEND_API_KEY: z.string().trim().optional(),
+    EMAIL_FROM: z.string().trim().optional(),
+    RESEND_API_URL: z.string().url().default('https://api.resend.com/emails'),
   })
   .superRefine((val, ctx) => {
     if (val.NODE_ENV === 'production') {
@@ -81,6 +89,10 @@ const parsed = envSchema.safeParse({
   REDIS_URL: process.env.REDIS_URL,
   OLLAMA_ALLOW_PRIVATE_NETWORK: process.env.OLLAMA_ALLOW_PRIVATE_NETWORK,
   OUTBOUND_OUTBOX_ENABLED: process.env.OUTBOUND_OUTBOX_ENABLED,
+  // Its own tests still cover it
+  ADMIN_IMPERSONATION_ENABLED:
+    process.env.ADMIN_IMPERSONATION_ENABLED ??
+    (process.env.NODE_ENV === 'test' ? 'true' : undefined),
   JWT_SECRET:
     process.env.JWT_SECRET ?? (process.env.NODE_ENV === 'production' ? '' : DEV_JWT_SECRET),
   JWT_REFRESH_SECRET:
@@ -89,6 +101,9 @@ const parsed = envSchema.safeParse({
   JWT_ACCESS_EXPIRES_IN: process.env.JWT_ACCESS_EXPIRES_IN,
   JWT_REFRESH_EXPIRES_IN: process.env.JWT_REFRESH_EXPIRES_IN,
   ENCRYPTION_KEY: process.env.ENCRYPTION_KEY,
+  RESEND_API_KEY: process.env.RESEND_API_KEY,
+  EMAIL_FROM: process.env.EMAIL_FROM,
+  RESEND_API_URL: process.env.RESEND_API_URL,
 });
 
 if (!parsed.success) {

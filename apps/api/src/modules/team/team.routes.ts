@@ -12,6 +12,7 @@ import {
   type AuthenticatedRequest,
 } from '../../middleware/auth.js';
 import { realtimeBus } from '../../lib/realtime.js';
+import { notifyMembers } from '../notifications/notify.js';
 import {
   assertOwnerWouldRemain,
   revokeIneligibleMemberApiKeys,
@@ -19,6 +20,7 @@ import {
   withOrgOwnershipLock,
 } from '../../lib/org-ownership.js';
 import { acceptInvitationInTx, findUsableInvitation, invitationPublicSelect } from '../../lib/invitations.js';
+import { enforcePlanQuota } from '../../lib/plan-limits.js';
 
 export const teamRouter = Router();
 
@@ -61,6 +63,16 @@ teamRouter.post(
       realtimeBus.emit(invitation.organizationId, 'team.updated', {
         action: 'member_joined',
         userId: req.auth!.userId,
+      });
+      await notifyMembers({
+        organizationId: invitation.organizationId,
+        workspaceId: null,
+        permission: 'org:members:manage',
+        exceptUserId: req.auth!.userId,
+        type: 'TEAM',
+        title: 'Someone joined your team',
+        body: `${req.auth!.email} accepted the invitation.`,
+        linkUrl: '/app/team',
       });
 
       res.json({
@@ -117,6 +129,7 @@ teamRouter.get(
                 fullName: true,
                 avatarUrl: true,
                 lastLoginAt: true,
+                twoFactorEnabledAt: true,
               },
             },
           },
@@ -147,7 +160,7 @@ teamRouter.get(
             id: m.id,
             role: m.role,
             joinedAt: m.joinedAt,
-            user: m.user,
+            user: { ...m.user, twoFactorEnabledAt: undefined, twoFactorEnabled: Boolean(m.user.twoFactorEnabledAt) },
             workload: { assignedLeads, openConversations },
           };
         })
@@ -198,6 +211,13 @@ teamRouter.post(
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
       const invitation = await prisma.$transaction(async (tx) => {
+        // Re-evaluating quota under row/advisory lock prevents concurrent invite races past maxUsers.
+        const existingForEmail = await tx.teamInvitation.count({
+          where: { organizationId, email: input.email, status: 'PENDING', expiresAt: { gt: new Date() } },
+        });
+        if (existingForEmail === 0) {
+          await enforcePlanQuota(tx, organizationId, 'users');
+        }
         await tx.teamInvitation.updateMany({
           where: { organizationId, email: input.email, status: 'PENDING' },
           data: { status: 'REVOKED' },
@@ -253,10 +273,22 @@ teamRouter.delete(
       });
       if (!inv) throw new NotFoundError('TeamInvitation');
 
-      await prisma.teamInvitation.update({
-        where: { id: inv.id },
+      const revoked = await prisma.teamInvitation.updateMany({
+        where: { id: inv.id, status: 'PENDING' },
         data: { status: 'REVOKED' },
       });
+      if (revoked.count) {
+        await prisma.auditLog.create({
+          data: {
+            organizationId: req.tenant!.organizationId,
+            userId: req.auth!.userId,
+            action: 'TEAM_INVITATION_REVOKED',
+            resource: 'TeamInvitation',
+            resourceId: inv.id,
+            details: { email: inv.email, role: inv.role },
+          },
+        });
+      }
 
       res.json({ success: true, data: { revoked: true } });
     } catch (err) {
@@ -303,6 +335,16 @@ teamRouter.patch(
           actorUserId: req.auth!.userId,
           reason: 'MEMBER_ROLE_DOWNGRADED',
         });
+        await tx.auditLog.create({
+          data: {
+            organizationId,
+            userId: req.auth!.userId,
+            action: 'TEAM_MEMBER_ROLE_CHANGED',
+            resource: 'OrganizationMember',
+            resourceId: member.id,
+            details: { targetUserId: member.userId, from: member.role, to: role },
+          },
+        });
         return nextMember;
       });
 
@@ -346,6 +388,16 @@ teamRouter.delete(
           newRole: null,
           actorUserId: req.auth!.userId,
           reason: 'MEMBER_REMOVED',
+        });
+        await tx.auditLog.create({
+          data: {
+            organizationId,
+            userId: req.auth!.userId,
+            action: 'TEAM_MEMBER_REMOVED',
+            resource: 'OrganizationMember',
+            resourceId: target.id,
+            details: { targetUserId: target.userId, role: target.role },
+          },
         });
         return target;
       });

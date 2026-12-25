@@ -283,7 +283,7 @@ export function AdminComponentRegistryPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-display font-bold text-[#141414]">
+          <h1 className="text-xl font-display font-bold text-[#111827]">
             Component Registry &amp; Reusable Templates
           </h1>
           <p className="text-xs text-[#6B7280] mt-0.5">
@@ -300,7 +300,7 @@ export function AdminComponentRegistryPage() {
         <Card className="p-4 space-y-4">
           <div>
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#6B7280] mb-2">
-              <Boxes className="h-3.5 w-3.5 text-[#17823E]" /> Website Sections ({ALLOWLISTED_WEBSITE_BLOCKS.length})
+              <Boxes className="h-3.5 w-3.5 text-[#059669]" /> Website Sections ({ALLOWLISTED_WEBSITE_BLOCKS.length})
             </div>
             <div className="space-y-1">
               {ALLOWLISTED_WEBSITE_BLOCKS.map((b) => (
@@ -310,8 +310,8 @@ export function AdminComponentRegistryPage() {
                   onClick={() => setSelectedType(b.type)}
                   className={`w-full text-left px-2.5 py-2 rounded-lg text-xs border transition-colors ${
                     selectedType === b.type
-                      ? 'bg-[#141414] text-white border-[#141414]'
-                      : 'bg-white border-[#E5E5E5] text-[#141414] hover:bg-[#FAFAFA]'
+                      ? 'bg-[#111827] text-white border-[#111827]'
+                      : 'bg-white border-[#E5E7EB] text-[#111827] hover:bg-[#FAFAFA]'
                   }`}
                 >
                   <p className="font-semibold">{b.label}</p>
@@ -323,14 +323,14 @@ export function AdminComponentRegistryPage() {
             </div>
           </div>
 
-          <div className="pt-3 border-t border-[#E5E5E5] space-y-2">
+          <div className="pt-3 border-t border-[#E5E7EB] space-y-2">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
-              <LayoutGrid className="h-3.5 w-3.5 text-[#17823E]" /> Dashboard Widgets ({DEFAULT_APP_EXPERIENCE.dashboard.widgets.length})
+              <LayoutGrid className="h-3.5 w-3.5 text-[#059669]" /> Dashboard Widgets ({DEFAULT_APP_EXPERIENCE.dashboard.widgets.length})
             </div>
             <div className="space-y-1 text-[11px]">
               {DEFAULT_APP_EXPERIENCE.dashboard.widgets.map((w) => (
-                <div key={w.key} className="flex items-center justify-between py-1 border-b border-[#F5F5F5] last:border-0">
-                  <span className="font-medium text-[#141414]">{w.title}</span>
+                <div key={w.key} className="flex items-center justify-between py-1 border-b border-[#F1F3F6] last:border-0">
+                  <span className="font-medium text-[#111827]">{w.title}</span>
                   <span className="font-mono text-[10px] text-[#6B7280]">{w.key}</span>
                 </div>
               ))}
@@ -352,7 +352,7 @@ export function AdminComponentRegistryPage() {
           <Card className="p-4 space-y-3">
             <div>
               <Badge variant="brand">{selectedSpec.type}</Badge>
-              <h2 className="text-sm font-semibold text-[#141414] mt-1.5">{selectedSpec.label}</h2>
+              <h2 className="text-sm font-semibold text-[#111827] mt-1.5">{selectedSpec.label}</h2>
               <p className="text-xs text-[#6B7280] mt-0.5">{selectedSpec.desc}</p>
             </div>
 
@@ -361,10 +361,10 @@ export function AdminComponentRegistryPage() {
                 Validated Schema Properties
               </p>
               {selectedSpec.properties.map((prop) => (
-                <div key={prop.name} className="p-2 rounded-lg bg-[#FAFAFA] border border-[#E5E5E5] text-[11px]">
+                <div key={prop.name} className="p-2 rounded-lg bg-[#FAFAFA] border border-[#E5E7EB] text-[11px]">
                   <div className="flex items-center justify-between">
-                    <span className="font-mono font-semibold text-[#141414]">{prop.name}</span>
-                    <span className="font-mono text-[10px] text-[#17823E]">{prop.type}</span>
+                    <span className="font-mono font-semibold text-[#111827]">{prop.name}</span>
+                    <span className="font-mono text-[10px] text-[#059669]">{prop.type}</span>
                   </div>
                   <p className="text-[#6B7280] mt-0.5">{prop.rule}</p>
                 </div>
@@ -389,10 +389,10 @@ export function AdminComponentRegistryPage() {
               {REUSABLE_PAGE_TEMPLATES.map((tpl) => (
                 <div
                   key={tpl.slug}
-                  className="p-2.5 rounded-lg border border-[#E5E5E5] flex items-center justify-between gap-2 text-xs"
+                  className="p-2.5 rounded-lg border border-[#E5E7EB] flex items-center justify-between gap-2 text-xs"
                 >
                   <div className="min-w-0">
-                    <p className="font-semibold text-[#141414] truncate">{tpl.name}</p>
+                    <p className="font-semibold text-[#111827] truncate">{tpl.name}</p>
                     <p className="font-mono text-[10px] text-[#6B7280]">/p/{tpl.slug}</p>
                   </div>
                   <Button

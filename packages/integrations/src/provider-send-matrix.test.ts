@@ -29,6 +29,7 @@ const providers = {
   OUTLOOK: { creds: { accessToken: 'test-token' }, input: {} },
   SMARTLEAD: { creds: { apiKey: 'test-key', campaignId: '101' }, input: { threadId: '555' } },
   INSTANTLY: { creds: { apiKey: 'test-key', fromEmail: 'sender@example.test' }, input: { threadId: 'uuid-1' } },
+  HEYREACH: { creds: { apiKey: 'test-key' }, input: { threadId: '77:2-abc==' } },
   LEMLIST: {
     creds: { apiKey: 'test-key', sendUserId: 'usr_test', sendUserMailboxId: 'usm_test', sendUserEmail: 'sender@example.test' },
     input: { contactId: 'ctc_test' },

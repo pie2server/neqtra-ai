@@ -39,7 +39,7 @@ export function TenantIntegrationsSection({ org }: { org: TenantDetailDTO }) {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-4 py-2.5 text-xs text-[#374151] flex items-center justify-between gap-3">
+      <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-4 py-2.5 text-xs text-[#374151] flex items-center justify-between gap-3">
         <span>
           Sanitized view only: encrypted OAuth refresh tokens, API secrets, and raw webhook secrets remain redacted server-side.
         </span>
@@ -63,7 +63,7 @@ export function TenantIntegrationsSection({ org }: { org: TenantDetailDTO }) {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-[#E5E5E5] text-[11px] uppercase tracking-wider text-[#6B7280]">
+                <tr className="border-b border-[#E5E7EB] text-[11px] uppercase tracking-wider text-[#6B7280]">
                   <th className="py-2 pr-3">Provider</th>
                   <th className="py-2 px-3">Account</th>
                   <th className="py-2 px-3">Status</th>
@@ -75,7 +75,7 @@ export function TenantIntegrationsSection({ org }: { org: TenantDetailDTO }) {
                 {org.integrations.map((intg) => (
                   <tr key={intg.id}>
                     <td className="py-2.5 pr-3">
-                      <p className="font-semibold text-[#141414]">{intg.displayName}</p>
+                      <p className="font-semibold text-[#111827]">{intg.displayName}</p>
                       <p className="text-[11px] font-mono text-[#6B7280]">
                         {intg.provider} · secret v{intg.webhookSecretVersion}
                       </p>
@@ -134,7 +134,7 @@ export function TenantIntegrationsSection({ org }: { org: TenantDetailDTO }) {
             {org.webhookFailures.map((w) => (
               <div key={w.id} className="py-2 flex items-center justify-between gap-2">
                 <div>
-                  <p className="font-mono font-semibold text-[#141414]">
+                  <p className="font-mono font-semibold text-[#111827]">
                     {w.provider} · {w.eventType ?? 'event'}
                   </p>
                   <p className="text-[11px] text-rose-700">{w.error ?? 'Signature verification failed'}</p>

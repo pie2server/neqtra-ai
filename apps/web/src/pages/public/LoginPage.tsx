@@ -3,20 +3,31 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { AlertCircle, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import type { AuthUserDTO } from '@neqtra/types';
 import { api, ApiClientError } from '../../lib/api';
 import { useAuthStore } from '../../store/auth';
 import { useToastStore } from '../../store/toast';
 import { Button } from '../../components/ui/Button';
-import { Input } from '../../components/ui/Input';
-import { Card } from '../../components/ui/Primitives';
 
 const loginSchema = z.object({
-  email: z.string().email('Enter a valid email address'),
+  email: z
+    .string()
+    .trim()
+    .refine(
+      (v) => v.toLowerCase() === 'admin' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
+      'Enter a valid email address or user ID'
+    ),
   password: z.string().min(1, 'Password is required'),
 });
 
 type LoginForm = z.infer<typeof loginSchema>;
+
+interface Session {
+  user: AuthUserDTO;
+  accessToken: string;
+  refreshToken: string;
+}
 
 /** Only same-origin app paths: "/x" but never "//host" or "/\\host", which browsers treat as other origins. */
 export function safeNextPath(next: string | null): string | null {
@@ -24,13 +35,20 @@ export function safeNextPath(next: string | null): string | null {
   return next;
 }
 
-export function LoginPage() {
+/** `active` is false while the sign-up form is shown on the same card. */
+export function LoginForm({ active }: { active: boolean }) {
   const navigate = useNavigate();
+  /** The page someone wanted to open before signing in. */
   const { user, accessToken, setSession } = useAuthStore();
   const pushToast = useToastStore((s) => s.push);
   const [serverError, setServerError] = useState<string | null>(null);
   const [params] = useSearchParams();
   const next = safeNextPath(params.get('next'));
+  const [showPassword, setShowPassword] = useState(false);
+  /** Proof that the password was right, while the code is asked for. */
+  const [challenge, setChallenge] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [checking, setChecking] = useState(false);
 
   const {
     register,
@@ -38,94 +56,165 @@ export function LoginPage() {
     formState: { errors, isSubmitting },
   } = useForm<LoginForm>({ resolver: zodResolver(loginSchema) });
 
+  const enter = (data: Session) => {
+    setSession(data);
+    pushToast({
+      title: 'Welcome back',
+      description: `Signed in as ${data.user.fullName}`,
+      variant: 'success',
+    });
+    navigate(next ?? (data.user.isPlatformAdmin ? '/admin' : '/app'));
+  };
+
   const onSubmit = async (values: LoginForm) => {
     setServerError(null);
     try {
-      const data = await api.post<{
-        user: AuthUserDTO;
-        accessToken: string;
-        refreshToken: string;
-      }>('/auth/login', values);
-      setSession(data);
-      pushToast({ title: 'Welcome back', description: `Signed in as ${data.user.fullName}`, variant: 'success' });
-      navigate(next ?? (data.user.isPlatformAdmin ? '/admin' : '/app'));
+      const data = await api.post<Session | { twoFactorRequired: true; token: string }>('/auth/login', values);
+      if ('twoFactorRequired' in data) setChallenge(data.token);
+      else enter(data);
     } catch (err) {
       setServerError(err instanceof ApiClientError ? err.message : 'Unable to sign in');
     }
   };
 
-  if (user && accessToken && next) return <Navigate to={next} replace />;
+  const onCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setServerError(null);
+    setChecking(true);
+    try {
+      enter(await api.post<Session>('/auth/login/two-factor', { token: challenge, code }));
+    } catch (err) {
+      setServerError(err instanceof ApiClientError ? err.message : 'Unable to sign in');
+      setCode('');
+      // Too late for this sign-in: back to the password
+      if (err instanceof ApiClientError && err.status === 401) setChallenge(null);
+    } finally {
+      setChecking(false);
+    }
+  };
 
-  return (
-    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center bg-[#F8F9FB] px-4 py-12">
-      <div className="w-full max-w-sm">
-        <div className="text-center mb-6">
-          <h1 className="text-2xl font-display font-bold text-[#111827]">Sign in to Neqtra AI</h1>
-          <p className="text-xs text-[#6B7280] mt-1">Your AI Sales Team. Always On.</p>
-        </div>
+  if (active && user && accessToken && next) return <Navigate to={next} replace />;
 
-        <Card className="p-6">
-          {user && accessToken && (
-            <div className="mb-4 p-3 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] text-xs space-y-2">
-              <p className="text-[#065F46] font-medium">
-                Currently signed in as <strong>{user.email}</strong>
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {user.isPlatformAdmin && (
-                  <Link
-                    to="/admin"
-                    className="px-3 py-1.5 rounded-md bg-[#111827] text-white font-semibold"
-                  >
-                    Open Admin Dashboard (/admin)
-                  </Link>
-                )}
-                <Link
-                  to="/app"
-                  className="px-3 py-1.5 rounded-md border border-[#A7F3D0] bg-white text-[#065F46] font-semibold"
-                >
-                  Open User Dashboard (/app)
-                </Link>
-              </div>
+  if (challenge) {
+    return (
+      <>
+        <h2 tabIndex={-1}>Enter your code.</h2>
+        <p className="la-sub">Open your authenticator app, or use a recovery code.</p>
+        <form onSubmit={onCode} noValidate>
+          {serverError && (
+            <div role="alert" className="la-alert">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>{serverError}</span>
             </div>
           )}
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            {serverError && (
-              <div className="p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C]">
-                {serverError}
-              </div>
-            )}
-            <Input
-              label="Work Email"
-              type="email"
-              placeholder="alex@company.com"
-              error={errors.email?.message}
+          <div className="la-field">
+            <label htmlFor="login-code">Code</label>
+            <div className="la-control">
+              <input
+                id="login-code"
+                type="text"
+                autoFocus
+                autoComplete="one-time-code"
+                autoCapitalize="none"
+                spellCheck={false}
+                maxLength={40}
+                placeholder="123456"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </div>
+          </div>
+          <Button type="submit" size="lg" loading={checking} disabled={code.trim().length < 6} className="la-submit">
+            <span>Sign in</span>
+            {!checking && <ArrowRight className="h-5 w-5" />}
+          </Button>
+        </form>
+        <p className="la-switch">
+          <button
+            type="button"
+            className="font-semibold underline"
+            onClick={() => {
+              setChallenge(null);
+              setCode('');
+              setServerError(null);
+            }}
+          >
+            Use another account
+          </button>
+        </p>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <h2 tabIndex={-1}>Welcome back.</h2>
+      <p className="la-sub">Sign in to your workspace.</p>
+      <form onSubmit={handleSubmit(onSubmit)} noValidate>
+        {serverError && (
+          <div role="alert" className="la-alert">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+            <span>{serverError}</span>
+          </div>
+        )}
+
+        <div className="la-field">
+          <label htmlFor="login-email">Email address</label>
+          <div className="la-control">
+            <input
+              id="login-email"
+              type="text"
+              inputMode="email"
+              autoCapitalize="none"
+              autoComplete="username"
+              placeholder="hello@example.com"
+              aria-invalid={Boolean(errors.email)}
+              aria-describedby={errors.email ? 'login-email-error' : undefined}
               {...register('email')}
             />
-            <Input
-              label="Password"
-              type="password"
-              placeholder="••••••••"
-              error={errors.password?.message}
+          </div>
+          {errors.email && <p id="login-email-error" className="la-error">{errors.email.message}</p>}
+        </div>
+
+        <div className="la-field">
+          <label htmlFor="login-password">Password</label>
+          <div className="la-control">
+            <input
+              id="login-password"
+              type={showPassword ? 'text' : 'password'}
+              className="la-has-eye"
+              autoComplete="current-password"
+              placeholder="••••••••••"
+              aria-invalid={Boolean(errors.password)}
+              aria-describedby={errors.password ? 'login-password-error' : undefined}
               {...register('password')}
             />
-            <div className="-mt-2 text-right">
-              <Link to="/forgot-password" className="text-xs text-[#6B7280] hover:text-[#111827] hover:underline">
-                Forgot password?
-              </Link>
-            </div>
-            <Button type="submit" loading={isSubmitting} className="w-full">
-              Sign In
-            </Button>
-          </form>
-        </Card>
+            <button
+              type="button"
+              className="la-eye"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
+          {errors.password && <p id="login-password-error" className="la-error">{errors.password.message}</p>}
+        </div>
+        <div className="la-links">
+          <Link to="/forgot-password">Forgot password?</Link>
+          <Link to="/contact">Need help?</Link>
+        </div>
 
-        <p className="text-xs text-center text-[#6B7280] mt-5">
-          New to Neqtra AI?{' '}
-          <Link to="/register" className="text-[#111827] font-semibold hover:underline">
-            Create an organization
-          </Link>
-        </p>
-      </div>
-    </div>
+        <Button type="submit" size="lg" loading={isSubmitting} className="la-submit">
+          <span>Sign in</span>
+          {!isSubmitting && <ArrowRight className="h-5 w-5" />}
+        </Button>
+      </form>
+      <p className="la-switch">
+        New to Neqtra?
+        <br />
+        <Link to="/register">Create an account</Link>
+      </p>
+    </>
   );
 }

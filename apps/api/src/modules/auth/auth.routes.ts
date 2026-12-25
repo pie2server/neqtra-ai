@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { prisma, type Prisma } from '@neqtra/database';
+import { prisma, type Prisma, type User } from '@neqtra/database';
 import {
   AppError,
   ConflictError,
@@ -15,13 +15,23 @@ import {
 import { hasAdminPermission } from '@neqtra/types';
 import rateLimit from 'express-rate-limit';
 import { env } from '../../config/env.js';
-import { deliverSystemEmail } from '../../lib/dev-mailbox.js';
-import { signAccessToken, signRefreshToken, verifyAccessToken, verifyRefreshToken } from '../../lib/jwt.js';
+import { clearSignInAttempts, takeSignInAttempt } from '../../lib/attempts.js';
+import {
+  signAccessToken,
+  signRefreshToken,
+  signTwoFactorToken,
+  verifyAccessToken,
+  verifyRefreshToken,
+} from '../../lib/jwt.js';
 import { passwordProblem } from '../../lib/password-policy.js';
+import { sendPasswordReset } from '../../lib/password-reset.js';
+import { getTrialDefaults } from '../../lib/platform-settings.js';
 import { acceptInvitationInTx, findUsableInvitation } from '../../lib/invitations.js';
 import { withOrgOwnershipLock } from '../../lib/org-ownership.js';
-import { denyAccessToken } from '../../lib/session-denylist.js';
-import { requireAuth, type AuthenticatedRequest } from '../../middleware/auth.js';
+import { denyAccessToken, denySession } from '../../lib/session-denylist.js';
+import { isAdminTwoFactorRequired, requireAuth, type AuthenticatedRequest } from '../../middleware/auth.js';
+import { noticeNewDevice, sendEmailVerification, sendSecurityNotice } from './account-emails.js';
+import { logger } from '../../lib/logger.js';
 import {
   evaluateFeatureFlag,
   resolveEffectiveAppExperience,
@@ -61,10 +71,14 @@ function assertPasswordAcceptable(password: string, email: string, field: string
   if (problem) throw new z.ZodError([{ code: z.ZodIssueCode.custom, path: [field], message: problem }]);
 }
 
-const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
 
 const loginSchema = z.object({
-  email: z.string().trim().email().toLowerCase(),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .transform((v) => (v === 'admin' ? 'admin@neqtra.ai' : v))
+    .pipe(z.string().email()),
   password: z.string().min(1),
 });
 
@@ -84,7 +98,7 @@ export const DEFAULT_PIPELINE_STAGES = [
   { name: 'Lost', position: 8, probability: 0, color: '#DC2626', isWon: false, isLost: true },
 ];
 
-async function buildAuthUserDTO(userId: string) {
+export async function buildAuthUserDTO(userId: string) {
   const user = await prisma.user.findUniqueOrThrow({
     where: { id: userId },
     select: {
@@ -92,8 +106,12 @@ async function buildAuthUserDTO(userId: string) {
       email: true,
       fullName: true,
       avatarUrl: true,
+      jobTitle: true,
+      phone: true,
       isPlatformAdmin: true,
       adminPermissions: true,
+      emailVerified: true,
+      twoFactorEnabledAt: true,
       memberships: {
         where: { organization: { deletedAt: null } },
         include: {
@@ -103,6 +121,7 @@ async function buildAuthUserDTO(userId: string) {
               name: true,
               slug: true,
               status: true,
+              requireTwoFactor: true,
               workspaces: {
                 where: { deletedAt: null },
                 orderBy: { createdAt: 'asc' },
@@ -121,14 +140,20 @@ async function buildAuthUserDTO(userId: string) {
     email: user.email,
     fullName: user.fullName,
     avatarUrl: user.avatarUrl,
+    jobTitle: user.jobTitle,
+    phone: user.phone,
     isPlatformAdmin: user.isPlatformAdmin,
     adminPermissions: user.adminPermissions,
+    emailVerified: user.emailVerified,
+    twoFactorEnabled: Boolean(user.twoFactorEnabledAt),
+    ...(user.isPlatformAdmin ? { adminTwoFactorRequired: await isAdminTwoFactorRequired() } : {}),
     organizations: user.memberships.map((m) => ({
       id: m.organization.id,
       name: m.organization.name,
       slug: m.organization.slug,
       role: m.role,
       status: m.organization.status,
+      requireTwoFactor: m.organization.requireTwoFactor,
       workspaces: m.organization.workspaces,
     })),
   };
@@ -146,6 +171,7 @@ async function mintSessionTokens(
     sub: user.id,
     email: user.email,
     isPlatformAdmin: user.isPlatformAdmin,
+    sid: activeFamilyId,
   });
   const refreshToken = signRefreshToken({ sub: user.id, jti });
 
@@ -189,7 +215,14 @@ authRouter.post('/register', async (req, res, next) => {
       // User and membership are created together: a failed acceptance leaves no orphan account.
       const invitedUser = await withOrgOwnershipLock(invitation.organizationId, async (tx) => {
         const user = await tx.user.create({
-          data: { email: input.email, passwordHash, fullName: input.fullName, lastLoginAt: new Date() },
+          data: {
+            email: input.email,
+            passwordHash,
+            fullName: input.fullName,
+            lastLoginAt: new Date(),
+            // The invitation reached them at this address
+            emailVerified: true,
+          },
         });
         await acceptInvitationInTx(tx, invitation, user.id);
         return user;
@@ -217,7 +250,7 @@ authRouter.post('/register', async (req, res, next) => {
     const uniqueSlug = `${baseSlug}-${crypto.randomBytes(3).toString('hex')}`;
     const workspaceName = input.workspaceName ?? 'Primary Sales Workspace';
 
-    const starterPlan = await prisma.plan.findUnique({ where: { code: 'starter' } });
+    const trial = await getTrialDefaults();
 
     const createdUser = await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
@@ -267,14 +300,14 @@ authRouter.post('/register', async (req, res, next) => {
         },
       });
 
-      if (starterPlan) {
+      if (trial.plan) {
         await tx.subscription.create({
           data: {
             organizationId: org.id,
-            planId: starterPlan.id,
+            planId: trial.plan.id,
             status: 'TRIALING',
-            creditsRemaining: starterPlan.monthlyAiCredits,
-            currentPeriodEnd: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
+            creditsRemaining: trial.credits,
+            currentPeriodEnd: trial.periodEnd,
           },
         });
       }
@@ -294,6 +327,9 @@ authRouter.post('/register', async (req, res, next) => {
       return user;
     });
 
+    sendEmailVerification(createdUser).catch((err) =>
+      logger.error({ err: (err as Error).message }, 'verify_email.failed')
+    );
     const tokens = await issueSessionTokens(createdUser, {
       userAgent: req.headers['user-agent'],
       ipAddress: req.ip,
@@ -312,39 +348,56 @@ authRouter.post('/register', async (req, res, next) => {
   }
 });
 
+const noAccountHash = hashPassword(crypto.randomUUID());
+
 authRouter.post('/login', async (req, res, next) => {
   try {
     const input = loginSchema.parse(req.body);
+    await takeSignInAttempt(input.email);
     const user = await prisma.user.findFirst({
       where: { email: input.email, deletedAt: null },
     });
 
-    if (!user || !(await verifyPassword(input.password, user.passwordHash))) {
+    // Without an account the password is still hashed, so the time taken doesn't tell who has one
+    const passwordIsRight = await verifyPassword(input.password, user?.passwordHash ?? (await noAccountHash));
+    if (!user || !passwordIsRight) {
+      if (user) {
+        await prisma.auditLog.create({
+          data: {
+            userId: user.id,
+            action: 'SIGN_IN_FAILED',
+            resource: 'User',
+            resourceId: user.id,
+            ipAddress: req.ip,
+            userAgent: req.headers['user-agent'],
+          },
+        });
+      }
       throw new UnauthorizedError('Invalid email or password');
     }
 
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { lastLoginAt: new Date() },
-    });
-
-    const tokens = await issueSessionTokens(user, {
-      userAgent: req.headers['user-agent'],
-      ipAddress: req.ip,
-    });
-    const userDto = await buildAuthUserDTO(user.id);
-
-    res.json({
-      success: true,
-      data: {
-        user: userDto,
-        ...tokens,
-      },
-    });
+    if (user.twoFactorEnabledAt) {
+      res.json({ success: true, data: { twoFactorRequired: true, token: signTwoFactorToken(user.id) } });
+      return;
+    }
+    res.json({ success: true, data: await finishSignIn(user, req) });
   } catch (err) {
     next(err);
   }
 });
+
+/** The password, and the code if there is one, were right: opens the session. */
+export async function finishSignIn(user: User, req: Request) {
+  const meta = { userAgent: req.headers['user-agent'], ipAddress: req.ip };
+  await clearSignInAttempts(user.email);
+  await noticeNewDevice(user, meta);
+  await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+  const tokens = await issueSessionTokens(user, meta);
+  await prisma.auditLog.create({
+    data: { userId: user.id, action: 'SIGNED_IN', resource: 'User', resourceId: user.id, ...meta },
+  });
+  return { user: await buildAuthUserDTO(user.id), ...tokens };
+}
 
 async function revokeCompromisedRefreshFamily(input: {
   storedId: string;
@@ -476,6 +529,14 @@ authRouter.post('/logout', async (req, res, next) => {
       try {
         const payload = verifyAccessToken(header.slice(7).trim());
         if (payload.jti) await denyAccessToken(payload.jti, payload.exp);
+        // The whole session, so an older token of this device doesn't outlive it either
+        if (payload.sid && !payload.impersonation) {
+          await denySession(payload.sid);
+          await prisma.refreshToken.updateMany({
+            where: { userId: payload.sub, familyId: payload.sid, revokedAt: null },
+            data: { revokedAt: new Date() },
+          });
+        }
       } catch {
         // An invalid or expired token needs no denying.
       }
@@ -495,20 +556,7 @@ authRouter.post('/password/forgot', forgotLimiter, async (req, res, next) => {
     const { email } = z.object({ email: z.string().trim().email().toLowerCase() }).parse(req.body ?? {});
     const user = await prisma.user.findFirst({ where: { email, deletedAt: null }, select: { id: true, email: true } });
     if (user) {
-      const token = crypto.randomBytes(32).toString('base64url');
-      await prisma.$transaction([
-        // Only the newest link works.
-        prisma.passwordResetToken.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: new Date() } }),
-        prisma.passwordResetToken.create({
-          data: { userId: user.id, tokenHash: sha256(token), expiresAt: new Date(Date.now() + RESET_TOKEN_TTL_MS) },
-        }),
-      ]);
-      await deliverSystemEmail({
-        kind: 'password_reset',
-        to: user.email,
-        subject: 'Reset your Neqtra password',
-        text: `Use this link within 30 minutes to choose a new password:\n${env.APP_URL}/reset-password?token=${token}\n\nIf you did not ask for this, ignore this email.`,
-      });
+      await sendPasswordReset(user);
     }
     res.json({ success: true, data: { message: 'If an account exists for that email, a reset link has been sent.' } });
   } catch (err) {
@@ -533,11 +581,13 @@ authRouter.post('/password/reset', forgotLimiter, async (req, res, next) => {
     const done = await prisma.$transaction(async (tx) => {
       const claimed = await tx.passwordResetToken.updateMany({ where: { id: row.id, usedAt: null, expiresAt: { gt: now } }, data: { usedAt: now } });
       if (claimed.count !== 1) return false;
-      await tx.user.update({ where: { id: row.userId }, data: { passwordHash, sessionsRevokedAt: now } });
+      await tx.user.update({ where: { id: row.userId }, data: { passwordHash, sessionsRevokedAt: now, emailVerified: true } });
       await tx.refreshToken.updateMany({ where: { userId: row.userId, revokedAt: null }, data: { revokedAt: now } });
       return true;
     });
     if (!done) throw invalid();
+    await clearSignInAttempts(row.user.email);
+    sendSecurityNotice(row.user, 'Your Neqtra password was changed', 'The password of your Neqtra account was reset.');
     res.json({ success: true, data: { passwordReset: true } });
   } catch (err) {
     next(err);
@@ -549,6 +599,7 @@ authRouter.post('/password/change', requireAuth, async (req: AuthenticatedReques
   try {
     const input = z.object({ currentPassword: z.string().min(1), newPassword }).parse(req.body ?? {});
     const user = await prisma.user.findUniqueOrThrow({ where: { id: req.auth!.userId } });
+    await takeSignInAttempt(user.email);
     if (!(await verifyPassword(input.currentPassword, user.passwordHash))) {
       throw new AppError(400, 'CURRENT_PASSWORD_INCORRECT', 'The current password is incorrect.');
     }
@@ -562,9 +613,41 @@ authRouter.post('/password/change', requireAuth, async (req: AuthenticatedReques
       prisma.user.update({ where: { id: user.id }, data: { passwordHash, sessionsRevokedAt: now } }),
       prisma.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: now } }),
     ]);
+    await clearSignInAttempts(user.email);
+    sendSecurityNotice(user, 'Your Neqtra password was changed', 'The password of your Neqtra account was changed.');
     // Issued after the revocation time, so this device stays signed in.
     const tokens = await issueSessionTokens(user, { userAgent: req.headers['user-agent'], ipAddress: req.ip });
     res.json({ success: true, data: { passwordChanged: true, ...tokens } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** These end up in emails to customers, so they can't hold line breaks. */
+const profileLine = z
+  .string()
+  .trim()
+  .regex(/^[^\r\n<>]*$/, 'Use plain text on one line');
+
+authRouter.patch('/me', requireAuth, async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const input = z
+      .object({
+        fullName: profileLine.min(2).max(100),
+        jobTitle: profileLine.max(80).nullable(),
+        phone: z
+          .string()
+          .trim()
+          .regex(/^\+?[\d\s().-]{6,25}$/, 'Enter a phone number like +91 98765 43210')
+          .nullable(),
+      })
+      .partial()
+      .parse(req.body);
+    await prisma.user.update({
+      where: { id: req.auth!.userId },
+      data: { ...input, ...(input.jobTitle === '' ? { jobTitle: null } : {}) },
+    });
+    res.json({ success: true, data: { user: await buildAuthUserDTO(req.auth!.userId) } });
   } catch (err) {
     next(err);
   }
@@ -667,7 +750,8 @@ authRouter.get('/runtime', requireAuth, async (req: AuthenticatedRequest, res, n
       }
     }
 
-    const [globalFlags, orgFlags] = await Promise.all([
+    const [maintenance, globalFlags, orgFlags] = await Promise.all([
+      prisma.platformSetting.findUnique({ where: { key: 'maintenance_mode' } }),
       prisma.featureFlag.findMany({ where: { organizationId: null } }),
       organization
         ? prisma.featureFlag.findMany({ where: { organizationId: organization.id } })
@@ -691,6 +775,15 @@ authRouter.get('/runtime', requireAuth, async (req: AuthenticatedRequest, res, n
         enabled: evaluateFeatureFlag(f, { organizationId: organization?.id, planCode }),
         description: f.description,
         scope: 'organization',
+      };
+    }
+
+    // Platform Settings has its own maintenance switch; either one turns the banner on.
+    if (maintenance?.value === true) {
+      flags.maintenance_mode = {
+        enabled: true,
+        description: flags.maintenance_mode?.description ?? null,
+        scope: 'global',
       };
     }
 

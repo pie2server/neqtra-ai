@@ -44,7 +44,7 @@ export function Popover({
       {open && (
         <div
           className={cn(
-            'absolute top-full mt-2 z-50 rounded-2xl border border-[#E5E5E5] bg-white shadow-elevated p-3 animate-scale-in',
+            'absolute top-full mt-2 z-50 rounded-2xl border border-[#E5E7EB] bg-white shadow-elevated p-3 animate-scale-in',
             align === 'right' ? 'right-0' : 'left-0',
             widthClass
           )}

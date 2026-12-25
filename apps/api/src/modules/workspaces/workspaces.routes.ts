@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '@neqtra/database';
 import { NotFoundError, slugify } from '@neqtra/shared';
 import { isValidIanaTimeZone } from '../../lib/timezone.js';
+import { enforcePlanQuota } from '../../lib/plan-limits.js';
 import {
   requireAuth,
   requirePermission,
@@ -30,7 +31,7 @@ const updateWorkspaceSchema = z.object({
   name: z.string().trim().min(2).max(100).optional(),
   timezone: timezoneSchema.optional(),
   defaultLanguage: z.string().trim().min(2).max(10).optional(),
-  companyProfile: z.record(z.any()).optional(),
+  companyProfile: z.record(z.string(), z.any()).optional(),
 });
 
 workspacesRouter.use(requireAuth, requireTenantContext);
@@ -69,6 +70,7 @@ workspacesRouter.post(
       const slug = `${slugify(input.name) || 'workspace'}-${crypto.randomBytes(2).toString('hex')}`;
 
       const workspace = await prisma.$transaction(async (tx) => {
+        await enforcePlanQuota(tx, req.tenant!.organizationId, 'workspaces');
         const created = await tx.workspace.create({
           data: {
             organizationId: req.tenant!.organizationId,

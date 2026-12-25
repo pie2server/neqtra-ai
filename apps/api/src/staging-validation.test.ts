@@ -24,6 +24,9 @@ const bullPrefix = `neqtra_stg_${runId}`;
 describe('Controlled Staging Workflow & Phase 4 Resilience Validation', () => {
   beforeAll(() => {
     setAITransportForTests(new MockAIProviderTransport());
+    vi.stubEnv('OPENAI_API_KEY', 'test');
+    vi.stubEnv('GOOGLE_CLIENT_ID', 'id');
+    vi.stubEnv('GOOGLE_CLIENT_SECRET', 'secret');
     // Provider HTTP goes through the outbound boundary (node:http); route it via the mocked global fetch.
     setOutboundTransportForTests(fetchTransportForTests);
   });
@@ -59,6 +62,28 @@ describe('Controlled Staging Workflow & Phase 4 Resilience Validation', () => {
     const orgA = regA.body.data.user.organizations[0].id as string;
     const ws1 = regA.body.data.user.organizations[0].workspaces[0].id as string;
     createdOrgIds.push(orgA);
+
+    const entPlan = await prisma.plan.upsert({
+      where: { code: 'enterprise' },
+      create: {
+        code: 'enterprise',
+        name: 'Enterprise',
+        monthlyPriceCents: 0,
+        yearlyPriceCents: 0,
+        maxUsers: 500,
+        maxWorkspaces: 100,
+        maxAgents: 250,
+        maxActiveWorkflows: 500,
+        monthlyExecutions: 100000,
+        monthlyAiCredits: 100000,
+        features: {},
+      },
+      update: {},
+    });
+    await prisma.subscription.updateMany({
+      where: { organizationId: orgA },
+      data: { planId: entPlan.id },
+    });
 
     const wsRes = await request(app)
       .post('/api/v1/workspaces')
@@ -160,6 +185,7 @@ describe('Controlled Staging Workflow & Phase 4 Resilience Validation', () => {
     expect(actRes.status).toBe(200);
 
     // Connect Smartlead (returns encrypted per-integration webhook secret; unverified against live vendor API)
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ ok: true }));
     const integRes = await request(app)
       .post('/api/v1/integrations/smartlead/connect')
       .set('Authorization', `Bearer ${tokenA}`)
@@ -374,7 +400,7 @@ describe('Controlled Staging Workflow & Phase 4 Resilience Validation', () => {
     });
 
     const apiRoot = path.resolve(process.cwd());
-    const child = spawn('npx', ['tsx', 'src/worker.ts'], {
+    const child = spawn(process.execPath, ['--import', 'tsx', 'src/worker.ts'], {
       cwd: apiRoot,
       env: {
         ...process.env,

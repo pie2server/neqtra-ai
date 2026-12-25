@@ -60,24 +60,24 @@ function PricingSectionView({ section }: { section: WebsiteSectionBlock }) {
         <div className="max-w-2xl">
           {section.eyebrow && <span className="eyebrow-pill mb-3">{section.eyebrow}</span>}
           {section.heading && (
-            <h2 className="font-marketing text-3xl md:text-4xl font-bold tracking-tighter text-[#141414]">
+            <h2 className="font-marketing text-3xl md:text-4xl font-bold tracking-tighter text-[#111827]">
               {section.heading}
             </h2>
           )}
-          {section.subheading && <p className="text-sm text-[#666666] mt-2">{section.subheading}</p>}
+          {section.subheading && <p className="text-sm text-[#6B7280] mt-2">{section.subheading}</p>}
         </div>
-        <div className="inline-flex rounded-full border border-[#E0E0E0] p-1 bg-[#FCFCFC] text-xs font-semibold">
+        <div className="inline-flex rounded-full border border-[#E5E7EB] p-1 bg-[#F8F9FB] text-xs font-semibold">
           <button
             type="button"
             onClick={() => setAnnual(false)}
-            className={`px-3 py-1.5 rounded-full ${!annual ? 'bg-[#141414] text-white' : 'text-[#666666]'}`}
+            className={`px-3 py-1.5 rounded-full ${!annual ? 'bg-[#111827] text-white' : 'text-[#6B7280]'}`}
           >
             Monthly
           </button>
           <button
             type="button"
             onClick={() => setAnnual(true)}
-            className={`px-3 py-1.5 rounded-full ${annual ? 'bg-[#141414] text-white' : 'text-[#666666]'}`}
+            className={`px-3 py-1.5 rounded-full ${annual ? 'bg-[#111827] text-white' : 'text-[#6B7280]'}`}
           >
             Annual (20% off)
           </button>
@@ -85,19 +85,19 @@ function PricingSectionView({ section }: { section: WebsiteSectionBlock }) {
       </div>
 
       {plans.length === 0 ? (
-        <p className="text-xs text-[#666666]">Loading plan tiers...</p>
+        <p className="text-xs text-[#6B7280]">Loading plan tiers...</p>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {plans.map((p) => {
             const cents = annual ? Math.round(p.yearlyPriceCents / 12) : p.monthlyPriceCents;
             return (
-              <Card key={p.id} className="p-6 rounded-2xl flex flex-col justify-between gap-4 border-[#E0E0E0]">
+              <Card key={p.id} className="p-6 rounded-2xl flex flex-col justify-between gap-4 border-[#E5E7EB]">
                 <div>
-                  <h3 className="text-base font-bold text-[#141414]">{p.name}</h3>
-                  {p.description && <p className="text-xs text-[#666666] mt-1">{p.description}</p>}
-                  <p className="kpi-serif text-3xl font-semibold text-[#141414] mt-4">
+                  <h3 className="text-base font-bold text-[#111827]">{p.name}</h3>
+                  {p.description && <p className="text-xs text-[#6B7280] mt-1">{p.description}</p>}
+                  <p className="kpi-serif text-3xl font-semibold text-[#111827] mt-4">
                     ${(cents / 100).toFixed(0)}
-                    <span className="text-xs font-sans font-normal text-[#666666]">/mo</span>
+                    <span className="text-xs font-sans font-normal text-[#6B7280]">/mo</span>
                   </p>
                   <ul className="mt-4 space-y-1.5 text-xs text-[#374151]">
                     <li>{p.monthlyAiCredits.toLocaleString()} AI credits / mo</li>
@@ -106,7 +106,7 @@ function PricingSectionView({ section }: { section: WebsiteSectionBlock }) {
                 </div>
                 <SafeLink
                   to="/register"
-                  className="inline-flex items-center justify-center h-9 rounded-full bg-[#141414] text-white text-xs font-semibold hover:bg-[#1f1f1f]"
+                  className="inline-flex items-center justify-center h-9 rounded-full bg-[#111827] text-white text-xs font-semibold hover:bg-[#1F2937]"
                 >
                   Get started with {p.name}
                 </SafeLink>
@@ -132,7 +132,7 @@ export function PublicSectionRenderer({
   const primary = brandTokens.colors.primary || '#141414';
 
   return (
-    <div className="divide-y divide-[#E5E5E5]">
+    <div className="divide-y divide-[#E5E7EB]">
       {page.sections
         .filter((s) => s.visible)
         .map((sec) => {
@@ -146,12 +146,12 @@ export function PublicSectionRenderer({
                   </span>
                 )}
                 {sec.heading && (
-                  <h1 className="font-marketing text-4xl md:text-6xl font-bold tracking-tighter text-[#141414] leading-[1.06]">
+                  <h1 className="font-marketing text-4xl md:text-6xl font-bold tracking-tighter text-[#111827] leading-[1.06]">
                     {sec.heading}
                   </h1>
                 )}
                 {sec.subheading && (
-                  <p className="text-base md:text-lg text-[#666666] max-w-2xl mx-auto leading-relaxed">
+                  <p className="text-base md:text-lg text-[#6B7280] max-w-2xl mx-auto leading-relaxed">
                     {sec.subheading}
                   </p>
                 )}
@@ -173,7 +173,7 @@ export function PublicSectionRenderer({
                   {sec.ctaSecondary && (
                     <SafeLink
                       to={sec.ctaSecondary.to}
-                      className="inline-flex items-center gap-2 h-11 px-6 rounded-full border border-[#E0E0E0] bg-white hover:bg-[#FAFAFA] text-[#141414] text-sm font-semibold"
+                      className="inline-flex items-center gap-2 h-11 px-6 rounded-full border border-[#E5E7EB] bg-white hover:bg-[#FAFAFA] text-[#111827] text-sm font-semibold"
                     >
                       {sec.ctaSecondary.label}
                     </SafeLink>
@@ -184,7 +184,7 @@ export function PublicSectionRenderer({
                     <img
                       src={sec.imageUrl}
                       alt={sec.imageAlt || sec.heading || 'Hero showcase'}
-                      className="mx-auto rounded-2xl border border-[#E5E5E5] max-h-[440px] object-cover shadow-sm"
+                      className="mx-auto rounded-2xl border border-[#E5E7EB] max-h-[440px] object-cover shadow-sm"
                     />
                   </div>
                 )}
@@ -194,13 +194,13 @@ export function PublicSectionRenderer({
 
           if (sec.type === 'stat_strip') {
             return (
-              <section key={sec.id} className="bg-[#FCFCFC]">
+              <section key={sec.id} className="bg-[#F8F9FB]">
                 <div className="max-w-6xl mx-auto px-6 py-10 grid grid-cols-2 md:grid-cols-4 gap-4">
                   {(sec.items ?? []).map((it) => (
                     <Card key={it.id} className="p-5 bg-white">
-                      <p className="kpi-serif text-3xl font-medium text-[#141414]">{it.stat ?? it.title}</p>
-                      <p className="text-xs font-semibold text-[#141414] mt-1">{it.title}</p>
-                      {it.description && <p className="text-[11px] text-[#666666] mt-0.5">{it.description}</p>}
+                      <p className="kpi-serif text-3xl font-medium text-[#111827]">{it.stat ?? it.title}</p>
+                      <p className="text-xs font-semibold text-[#111827] mt-1">{it.title}</p>
+                      {it.description && <p className="text-[11px] text-[#6B7280] mt-0.5">{it.description}</p>}
                     </Card>
                   ))}
                 </div>
@@ -214,20 +214,20 @@ export function PublicSectionRenderer({
                 <div className="max-w-2xl">
                   {sec.eyebrow && <span className="eyebrow-pill mb-3">{sec.eyebrow}</span>}
                   {sec.heading && (
-                    <h2 className="font-marketing text-3xl md:text-4xl font-bold tracking-tighter text-[#141414]">
+                    <h2 className="font-marketing text-3xl md:text-4xl font-bold tracking-tighter text-[#111827]">
                       {sec.heading}
                     </h2>
                   )}
-                  {sec.subheading && <p className="text-sm text-[#666666] mt-2">{sec.subheading}</p>}
+                  {sec.subheading && <p className="text-sm text-[#6B7280] mt-2">{sec.subheading}</p>}
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   {(sec.items ?? []).map((it) => (
-                    <Card key={it.id} className="p-6 rounded-2xl space-y-2 border-[#E0E0E0]">
+                    <Card key={it.id} className="p-6 rounded-2xl space-y-2 border-[#E5E7EB]">
                       <div className="flex items-center gap-2">
                         <CheckCircle2 className="h-4 w-4 shrink-0" style={{ color: accent }} />
-                        <h3 className="text-base font-bold text-[#141414]">{it.title}</h3>
+                        <h3 className="text-base font-bold text-[#111827]">{it.title}</h3>
                       </div>
-                      {it.description && <p className="text-sm text-[#666666] leading-relaxed">{it.description}</p>}
+                      {it.description && <p className="text-sm text-[#6B7280] leading-relaxed">{it.description}</p>}
                     </Card>
                   ))}
                 </div>
@@ -239,12 +239,12 @@ export function PublicSectionRenderer({
             const items = sec.items ?? [];
             const active = items[activeTabIdx] ?? items[0];
             return (
-              <section key={sec.id} className="bg-[#FCFCFC]">
+              <section key={sec.id} className="bg-[#F8F9FB]">
                 <div className="max-w-6xl mx-auto px-6 py-16 space-y-8">
                   <div className="max-w-2xl">
                     {sec.eyebrow && <span className="eyebrow-pill mb-3">{sec.eyebrow}</span>}
                     {sec.heading && (
-                      <h2 className="font-marketing text-3xl font-bold tracking-tighter text-[#141414]">
+                      <h2 className="font-marketing text-3xl font-bold tracking-tighter text-[#111827]">
                         {sec.heading}
                       </h2>
                     )}
@@ -258,8 +258,8 @@ export function PublicSectionRenderer({
                           onClick={() => setActiveTabIdx(idx)}
                           className={`w-full text-left p-4 rounded-xl border transition-colors ${
                             idx === activeTabIdx
-                              ? 'bg-white border-[#141414] shadow-sm'
-                              : 'bg-white/60 border-[#E5E5E5] hover:border-[#9CA3AF]'
+                              ? 'bg-white border-[#111827] shadow-sm'
+                              : 'bg-white/60 border-[#E5E7EB] hover:border-[#9CA3AF]'
                           }`}
                         >
                           {st.badge && (
@@ -267,14 +267,14 @@ export function PublicSectionRenderer({
                               {st.badge}
                             </p>
                           )}
-                          <p className="text-sm font-semibold text-[#141414] mt-0.5">{st.title}</p>
+                          <p className="text-sm font-semibold text-[#111827] mt-0.5">{st.title}</p>
                         </button>
                       ))}
                     </div>
                     {active && (
                       <Card className="lg:col-span-7 p-6 bg-white rounded-2xl space-y-4">
-                        <h3 className="text-lg font-bold text-[#141414]">{active.title}</h3>
-                        {active.description && <p className="text-sm text-[#666666]">{active.description}</p>}
+                        <h3 className="text-lg font-bold text-[#111827]">{active.title}</h3>
+                        {active.description && <p className="text-sm text-[#6B7280]">{active.description}</p>}
                         {active.bullets && active.bullets.length > 0 && (
                           <ul className="space-y-2 text-xs text-[#374151]">
                             {active.bullets.map((b, idx) => (
@@ -295,10 +295,10 @@ export function PublicSectionRenderer({
 
           if (sec.type === 'integration_tile_grid') {
             return (
-              <section key={sec.id} className="bg-[#FCFCFC]">
+              <section key={sec.id} className="bg-[#F8F9FB]">
                 <div className="max-w-6xl mx-auto px-6 py-16 space-y-6">
                   {sec.heading && (
-                    <h2 className="font-marketing text-3xl font-bold tracking-tighter text-[#141414]">
+                    <h2 className="font-marketing text-3xl font-bold tracking-tighter text-[#111827]">
                       {sec.heading}
                     </h2>
                   )}
@@ -306,10 +306,10 @@ export function PublicSectionRenderer({
                     {(sec.items ?? []).map((tile) => (
                       <div
                         key={tile.id}
-                        className="rounded-xl border border-[#E0E0E0] bg-white px-3 py-3 flex items-center gap-2.5"
+                        className="rounded-xl border border-[#E5E7EB] bg-white px-3 py-3 flex items-center gap-2.5"
                       >
                         <ProviderIcon provider={tile.icon ?? tile.id} size={18} />
-                        <span className="text-xs font-medium text-[#141414] truncate">{tile.title}</span>
+                        <span className="text-xs font-medium text-[#111827] truncate">{tile.title}</span>
                       </div>
                     ))}
                   </div>
@@ -326,11 +326,11 @@ export function PublicSectionRenderer({
             return (
               <section key={sec.id} className="max-w-3xl mx-auto px-6 py-16 space-y-6">
                 {sec.heading && (
-                  <h2 className="font-marketing text-3xl font-bold tracking-tighter text-[#141414] text-center">
+                  <h2 className="font-marketing text-3xl font-bold tracking-tighter text-[#111827] text-center">
                     {sec.heading}
                   </h2>
                 )}
-                <div className="divide-y divide-[#E0E0E0] border-y border-[#E0E0E0]">
+                <div className="divide-y divide-[#E5E7EB] border-y border-[#E5E7EB]">
                   {(sec.items ?? []).map((q) => {
                     const isOpen = openFaq === q.id;
                     return (
@@ -338,13 +338,13 @@ export function PublicSectionRenderer({
                         <button
                           type="button"
                           onClick={() => setOpenFaq(isOpen ? null : q.id)}
-                          className="w-full flex items-center justify-between gap-4 text-left text-sm font-semibold text-[#141414]"
+                          className="w-full flex items-center justify-between gap-4 text-left text-sm font-semibold text-[#111827]"
                         >
                           <span>{q.title}</span>
                           <ChevronDown className={`h-4 w-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                         </button>
                         {isOpen && q.description && (
-                          <p className="text-sm text-[#666666] mt-2 leading-relaxed">{q.description}</p>
+                          <p className="text-sm text-[#6B7280] mt-2 leading-relaxed">{q.description}</p>
                         )}
                       </div>
                     );
@@ -359,11 +359,11 @@ export function PublicSectionRenderer({
               <section key={sec.id} className="max-w-4xl mx-auto px-6 py-14 space-y-4">
                 {sec.eyebrow && <span className="eyebrow-pill">{sec.eyebrow}</span>}
                 {sec.heading && (
-                  <h2 className="font-marketing text-3xl font-bold tracking-tight text-[#141414]">
+                  <h2 className="font-marketing text-3xl font-bold tracking-tight text-[#111827]">
                     {sec.heading}
                   </h2>
                 )}
-                {sec.subheading && <p className="text-sm text-[#666666]">{sec.subheading}</p>}
+                {sec.subheading && <p className="text-sm text-[#6B7280]">{sec.subheading}</p>}
                 <div className="space-y-3 text-sm text-[#374151] leading-relaxed">
                   {(sec.bodyParagraphs ?? []).map((p, i) => (
                     <p key={i}>{p}</p>
@@ -375,7 +375,7 @@ export function PublicSectionRenderer({
 
           // cta_banner
           return (
-            <section key={sec.id} className="bg-[#141414] text-white">
+            <section key={sec.id} className="bg-[#111827] text-white">
               <div className="max-w-4xl mx-auto px-6 py-16 text-center space-y-5">
                 {sec.heading && (
                   <h2 className="font-marketing text-3xl md:text-5xl font-bold tracking-tighter">
@@ -387,7 +387,7 @@ export function PublicSectionRenderer({
                   {sec.ctaPrimary && (
                     <SafeLink
                       to={sec.ctaPrimary.to}
-                      className="inline-flex items-center gap-2 h-11 px-6 rounded-full bg-[#26D968] hover:bg-[#1fc75d] text-[#141414] text-sm font-bold"
+                      className="inline-flex items-center gap-2 h-11 px-6 rounded-full bg-[#10B981] hover:bg-[#1fc75d] text-[#111827] text-sm font-bold"
                     >
                       {sec.ctaPrimary.label} <ArrowRight className="h-4 w-4" />
                     </SafeLink>

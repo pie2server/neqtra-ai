@@ -41,6 +41,9 @@ const BLOCKED_READS: Rule[] = [
   rule('GET', '/leads/export'),
   rule('GET', '/contacts/export'),
   rule('GET', `/reports/${ID}/export`),
+  rule('GET', '/dialer/calls/export'),
+  rule('GET', '/dialer/sip-credentials'),
+  rule('GET', `/organizations/${ID}/export`),
 ];
 
 const matches = (rules: Rule[], method: string, path: string) =>

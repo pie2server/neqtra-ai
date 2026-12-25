@@ -16,6 +16,7 @@ interface AuthState {
   refreshToken: string | null;
   activeOrgId: string | null;
   activeWorkspaceId: string | null;
+  masterView: boolean;
   overrideOrg: AuthUserDTO['organizations'][number] | null;
   impersonation: AuthImpersonationDTO | null;
   adminReturnSnapshot: AdminSessionSnapshot | null;
@@ -46,12 +47,14 @@ export const useAuthStore = create<AuthState>()(
       refreshToken: null,
       activeOrgId: null,
       activeWorkspaceId: null,
+      masterView: false,
       overrideOrg: null,
       impersonation: null,
       adminReturnSnapshot: null,
       setSession: ({ user, accessToken, refreshToken }) => {
         const defaultOrg = user.organizations[0] ?? null;
         const defaultWorkspace = defaultOrg?.workspaces[0] ?? null;
+        const keepMasterView = Boolean(get().masterView && get().activeOrgId === defaultOrg?.id);
         set({
           user,
           accessToken,
@@ -60,23 +63,30 @@ export const useAuthStore = create<AuthState>()(
           impersonation: user.impersonation ?? null,
           adminReturnSnapshot: null,
           activeOrgId: get().activeOrgId ?? defaultOrg?.id ?? null,
-          activeWorkspaceId: get().activeWorkspaceId ?? defaultWorkspace?.id ?? null,
+          activeWorkspaceId: keepMasterView
+            ? null
+            : (get().activeWorkspaceId ?? defaultWorkspace?.id ?? null),
+          masterView: keepMasterView,
         });
       },
       setUser: (user) => {
         const currentOrgId = get().activeOrgId;
         const validOrg =
           user.organizations.find((o) => o.id === currentOrgId) ?? user.organizations[0] ?? null;
+        const sameOrg = Boolean(validOrg && validOrg.id === currentOrgId);
+        const keepMasterView = sameOrg && get().masterView;
         const currentWsId = get().activeWorkspaceId;
-        const validWs =
-          validOrg?.workspaces.find((w) => w.id === currentWsId) ??
-          validOrg?.workspaces[0] ??
-          null;
+        const validWs = keepMasterView
+          ? null
+          : (validOrg?.workspaces.find((w) => w.id === currentWsId) ??
+            validOrg?.workspaces[0] ??
+            null);
         set({
           user,
           impersonation: user.impersonation ?? get().impersonation,
           activeOrgId: validOrg?.id ?? null,
           activeWorkspaceId: validWs?.id ?? null,
+          masterView: keepMasterView,
         });
       },
       setTokens: (accessToken, refreshToken) => set({ accessToken, refreshToken }),
@@ -86,9 +96,11 @@ export const useAuthStore = create<AuthState>()(
           overrideOrg: null,
           activeOrgId: orgId,
           activeWorkspaceId: org?.workspaces[0]?.id ?? null,
+          masterView: false,
         });
       },
-      setActiveWorkspace: (workspaceId) => set({ activeWorkspaceId: workspaceId }),
+      setActiveWorkspace: (workspaceId) =>
+        set({ activeWorkspaceId: workspaceId, masterView: workspaceId === null }),
       setOverrideOrg: (org, workspaceId) => {
         if (!org) {
           const fallbackOrg = get().user?.organizations[0] ?? null;
@@ -96,14 +108,17 @@ export const useAuthStore = create<AuthState>()(
             overrideOrg: null,
             activeOrgId: fallbackOrg?.id ?? null,
             activeWorkspaceId: fallbackOrg?.workspaces[0]?.id ?? null,
+            masterView: false,
           });
           return;
         }
+        const resolvedWorkspaceId =
+          workspaceId !== undefined ? workspaceId : (org.workspaces[0]?.id ?? null);
         set({
           overrideOrg: org,
           activeOrgId: org.id,
-          activeWorkspaceId:
-            workspaceId !== undefined ? workspaceId : (org.workspaces[0]?.id ?? null),
+          activeWorkspaceId: resolvedWorkspaceId,
+          masterView: resolvedWorkspaceId === null,
         });
       },
       startImpersonation: ({ accessToken, impersonation, workspaceId }) => {
@@ -125,6 +140,7 @@ export const useAuthStore = create<AuthState>()(
           overrideOrg: null,
           activeOrgId: impersonation.organizationId,
           activeWorkspaceId: workspaceId ?? null,
+          masterView: (workspaceId ?? null) === null,
         });
       },
       exitImpersonation: () => {
@@ -136,13 +152,14 @@ export const useAuthStore = create<AuthState>()(
             refreshToken: snap.refreshToken,
             activeOrgId: snap.activeOrgId,
             activeWorkspaceId: snap.activeWorkspaceId,
+            masterView: snap.activeWorkspaceId === null,
             overrideOrg: null,
             impersonation: null,
             adminReturnSnapshot: null,
           });
           return;
         }
-        set({ impersonation: null, adminReturnSnapshot: null });
+        set({ impersonation: null, adminReturnSnapshot: null, masterView: false });
       },
       clearSession: () =>
         set({
@@ -151,6 +168,7 @@ export const useAuthStore = create<AuthState>()(
           refreshToken: null,
           activeOrgId: null,
           activeWorkspaceId: null,
+          masterView: false,
           overrideOrg: null,
           impersonation: null,
           adminReturnSnapshot: null,

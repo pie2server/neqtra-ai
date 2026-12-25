@@ -142,9 +142,11 @@ describe('D8 forgot and reset password', () => {
     const unknown = await request(app).post('/api/v1/auth/password/forgot').send({ email: `nobody-${runId}@neqtra-test.com` });
     expect([known.status, unknown.status]).toEqual([200, 200]);
     expect(known.body).toEqual(unknown.body);
-    expect(mails().map((m) => m.to)).toEqual([email]);
-    expect(mails()[0]).toMatchObject({ kind: 'password_reset', subject: 'Reset your Neqtra password' });
-    expect(mails()[0].text).toContain('http://localhost:5173/reset-password?token=');
+    // Registering sends a "confirm your email" message too
+    const resets = mails().filter((m) => m.kind === 'password_reset');
+    expect(resets.map((m) => m.to)).toEqual([email]);
+    expect(resets[0].subject).toBe('Reset your Neqtra password');
+    expect(resets[0].text).toContain('http://localhost:5173/reset-password?token=');
   });
 
   it('reset: single use, ends every session, old password stops working', async () => {

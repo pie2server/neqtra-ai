@@ -1,3 +1,4 @@
+import { sendHeyReachMessage, splitHeyReachThreadId } from './heyreach.js';
 import type {
   CredentialValidationResult,
   NormalizedCampaign,
@@ -92,7 +93,7 @@ function classifyHttpSendFailure(
 ): ProviderSendResult {
   const errObj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
   const detail = String(
-    errObj.error ?? errObj.message ?? errObj.raw ?? `${provider} HTTP ${status}`
+    errObj.error ?? errObj.message ?? errObj.errorMessage ?? errObj.detail ?? errObj.raw ?? `${provider} HTTP ${status}`
   ).slice(0, 280);
   const authIssue = status === 401 || status === 403 ? ' (Authentication/permission error)' : '';
   return failSendResult(provider, `${detail}${authIssue}`, { httpStatus: status, ...classifySendStatus(status) });
@@ -708,7 +709,16 @@ const heyreachAdapter: ProviderAdapter = {
       channel: 'linkedin',
     }));
   },
-  parseWebhook: (p) => defaultWebhookParser(p, 'linkedin'),
+  sendMessage: async (c, input: SendEmailInput) =>
+    runProviderSend('HEYREACH', async () => {
+      if (!input.threadId || !splitHeyReachThreadId(input.threadId)) {
+        return failSendResult('HEYREACH', 'HeyReach can only answer a conversation that was started in HeyReach.');
+      }
+      const res = await sendHeyReachMessage(c.apiKey, input.threadId, input.bodyText);
+      if (!res.ok) return classifyHttpSendFailure('HEYREACH', res.status, res.data);
+      // HeyReach returns no message id
+      return { delivered: true, deliveryStatus: 'SENT', providerName: 'HEYREACH', httpStatus: res.status };
+    }),
 };
 
 const expandiAdapter: ProviderAdapter = {

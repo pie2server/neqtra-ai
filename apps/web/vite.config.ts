@@ -1,8 +1,18 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
+/** Lets phones and computers install Neqtra as an app. */
+const installable: Plugin = {
+  name: 'installable-app',
+  transformIndexHtml: () => [
+    { tag: 'meta', attrs: { name: 'apple-mobile-web-app-capable', content: 'yes' } },
+    { tag: 'meta', attrs: { name: 'apple-mobile-web-app-title', content: 'Neqtra' } },
+    { tag: 'meta', attrs: { name: 'apple-mobile-web-app-status-bar-style', content: 'default' } },
+  ],
+};
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), installable],
   build: {
     rollupOptions: {
       output: {
@@ -29,6 +39,7 @@ export default defineConfig({
     },
   },
   server: {
+    host: true,
     port: 5173,
     proxy: {
       '/api': {

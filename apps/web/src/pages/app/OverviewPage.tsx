@@ -1,160 +1,255 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { motion } from 'framer-motion';
 import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-} from 'recharts';
-import {
-  Users,
   Inbox,
-  Bot,
   CalendarCheck,
   Clock,
-  TrendingUp,
   AlertCircle,
+  AlertTriangle,
   RefreshCw,
   ArrowUpRight,
   ArrowRight,
-  ArrowDownLeft,
-  BarChart2,
   Check,
   X,
   Plus,
-  Plug,
-  PencilLine,
-  Send,
   Mail,
   MessageSquare,
+  Sparkles,
+  ShieldAlert,
+  Headset,
+  Phone,
+  PhoneIncoming,
+  PhoneOutgoing,
 } from 'lucide-react';
-import type { DashboardMetricsDTO, EffectiveAppExperienceDTO } from '@neqtra/types';
 import { api } from '../../lib/api';
+import { DEFAULT_DAYS, useDashboardMetrics, useSetupProgress } from '../../hooks/useDashboard';
+import type { DashboardMetricsDTO } from '@neqtra/types';
 import { useAuthStore } from '../../store/auth';
+import { useAppRuntime } from '../../hooks/useAppRuntime';
 import { Badge, Card, EmptyState, Skeleton } from '../../components/ui/Primitives';
 import { Button } from '../../components/ui/Button';
+import {
+  CorbelCount,
+  CorbelDonut,
+  CorbelGauge,
+  CorbelHatchedBarChart,
+  CorbelSegmented,
+} from '../../components/charts/CorbelCharts';
+import { useCorbelPalette } from '../../styles/corbel-shell-theme';
 
-interface AgentSummaryDTO {
-  id: string;
-  name: string;
-  type: string;
-  status: string;
-  executionMode: string;
+const STEP_ICONS = { receptionist: Headset, number: Phone, call: PhoneIncoming, check: MessageSquare };
+const EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
+
+const readable = (value: string) => {
+  const text = value.replace(/_/g, ' ').toLowerCase();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
+function timeAgo(iso: string | null): string {
+  if (!iso) return '';
+  const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
+  if (minutes < 1) return 'now';
+  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}h ago`;
+  return `${Math.floor(minutes / (24 * 60))}d ago`;
 }
 
 const GRID_BG_STYLE = {
   backgroundImage:
-    'linear-gradient(to right, rgba(17,24,39,0.035) 1px, transparent 1px), linear-gradient(to bottom, rgba(17,24,39,0.035) 1px, transparent 1px)',
+    'linear-gradient(to right, rgba(17,24,39,0.03) 1px, transparent 1px), linear-gradient(to bottom, rgba(17,24,39,0.03) 1px, transparent 1px)',
   backgroundSize: '20px 20px',
 };
 
-const HATCHED_SQUARE_STYLE = {
-  backgroundImage:
-    'repeating-linear-gradient(-45deg, #E5E7EB 0px, #E5E7EB 2px, #F9FAFB 2px, #F9FAFB 5px)',
-};
+/** Interactive donut + message outcome summary built from real DashboardMetricsDTO. */
+function CorbelReplyBreakdown({ data }: { data: DashboardMetricsDTO }) {
+  const { intentBreakdown, receivedBreakdown, sentBreakdown } = data;
+  if (!intentBreakdown) return null;
+  const { positive, other, negative } = intentBreakdown;
+
+  const positiveTotal =
+    positive.meetingRequest + positive.interested + positive.infoRequest + positive.referral;
+  const otherTotal = other.followUp + other.uncategorized;
+  const negativeTotal = negative.notInterested + negative.unsubscribe + negative.doNotContact;
+
+  const donutParts = [
+    { label: 'Positive replies', value: positiveTotal, colorVar: 'var(--cb-c2)' },
+    { label: 'Follow-up / unsorted', value: otherTotal, colorVar: 'var(--cb-c4)' },
+    { label: 'Not interested / opt-out', value: negativeTotal, colorVar: 'var(--cb-c3)' },
+  ];
+
+  const messageRows: Array<[string, number]> = [
+    ['Received from leads', receivedBreakdown?.humanReplies ?? 0],
+    ['Sent by agents', sentBreakdown?.sent ?? 0],
+    ['Waiting for approval', sentBreakdown?.pending ?? 0],
+    ['Could not be sent', sentBreakdown?.failed ?? 0],
+  ];
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div className="cb-pane p-5 lg:col-span-5 flex flex-col justify-between gap-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-[15px] font-semibold text-[var(--cb-text)]">Reply sentiment</h2>
+            <p className="text-[11.5px] text-[var(--cb-faint)]">Classified from real customer replies</p>
+          </div>
+          <span
+            className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+            style={{ background: 'var(--cb-primary-soft)', color: 'var(--cb-primary-ink)' }}
+          >
+            {data.positiveRate ?? 0}% positive
+          </span>
+        </div>
+        <CorbelDonut parts={donutParts} emptyLabel="No classified replies yet" />
+      </div>
+
+      <div className="cb-pane p-5 lg:col-span-4 space-y-3">
+        <h2 className="text-[15px] font-semibold text-[var(--cb-text)]">Good &amp; other replies</h2>
+        <dl className="space-y-2 text-xs">
+          {[
+            ['Want a meeting', positive.meetingRequest],
+            ['Interested', positive.interested],
+            ['Asked for information', positive.infoRequest],
+            ['Partners & customers', positive.referral],
+            ['Later / out of office', other.followUp],
+            ['Unsubscribe / complaint', negative.unsubscribe + negative.doNotContact],
+          ].map(([label, value]) => (
+            <div key={String(label)} className="flex items-center justify-between gap-3 py-0.5">
+              <dt className="text-[var(--cb-muted)]">{label}</dt>
+              <dd className="font-semibold text-[var(--cb-text)] tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+
+      <div className="cb-pane p-5 lg:col-span-3 space-y-3">
+        <h2 className="text-[15px] font-semibold text-[var(--cb-text)]">Messages</h2>
+        <dl className="space-y-2.5 text-xs">
+          {messageRows.map(([label, value]) => (
+            <div
+              key={label}
+              className="flex items-center justify-between gap-3 rounded-xl px-3 py-2"
+              style={{ background: 'var(--cb-well)' }}
+            >
+              <dt className="text-[var(--cb-muted)]">{label}</dt>
+              <dd className="font-bold text-[var(--cb-text)] tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </div>
+  );
+}
 
 export function OverviewPage() {
   const navigate = useNavigate();
-  const { activeOrgId, activeWorkspaceId } = useAuthStore();
-  const [days, setDays] = useState(14);
-  const [selectedAgentId, setSelectedAgentId] = useState('');
+  const { activeOrgId, activeWorkspaceId, setActiveWorkspace } = useAuthStore();
+  const [days, setDays] = useState(DEFAULT_DAYS);
+  const [palette] = useCorbelPalette();
   const [showHowItWorks, setShowHowItWorks] = useState(true);
 
+  // Dismissal is remembered per workspace, so it is looked up again when the workspace changes
   const dismissKey = `neqtra_dashboard_setup_dismissed_${activeWorkspaceId || activeOrgId || 'default'}`;
-  const [setupDismissed, setSetupDismissed] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(dismissKey) === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
+  let setupDismissed = dismissedKey === dismissKey;
+  try {
+    setupDismissed ||= localStorage.getItem(dismissKey) === '1';
+  } catch {
+    // ignore storage errors
+  }
 
-  const runtimeQuery = useQuery({
-    queryKey: ['auth-runtime', activeOrgId],
-    queryFn: () =>
-      api.get<{ effectiveExperience?: EffectiveAppExperienceDTO }>('/auth/runtime'),
-    enabled: Boolean(activeOrgId),
-    staleTime: 15_000,
-  });
-  const dashExp = runtimeQuery.data?.effectiveExperience?.appExperience.dashboard;
-  const widgetMap = new Map((dashExp?.widgets ?? []).map((w) => [w.key, w]));
-  const isWidgetVisible = (key: string) => widgetMap.get(key as never)?.visible !== false;
+  const { data, isLoading, isError, error, refetch, isFetching } = useDashboardMetrics(days);
+  const setup = useSetupProgress();
 
-  const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['dashboard', activeOrgId, activeWorkspaceId, days, selectedAgentId],
+  // The email and sales sections only matter to a workspace that uses them
+  const usesReplies = Boolean(data && data.totalLeads + data.repliesDrafted > 0);
+  const tenantReady = Boolean(activeOrgId && activeWorkspaceId) && usesReplies;
+  const slaQuery = useQuery({
+    queryKey: ['overview-sla', activeOrgId, activeWorkspaceId],
     queryFn: () =>
-      api.get<DashboardMetricsDTO>(
-        `/analytics/dashboard?days=${days}${selectedAgentId ? `&agentId=${encodeURIComponent(selectedAgentId)}` : ''}`
+      api.get<{ totalAlerts: number; criticalCount: number; breachedCount: number }>(
+        '/conversations/sla-alerts?minutes=15'
       ),
-    enabled: Boolean(activeOrgId),
+    enabled: tenantReady,
+    staleTime: 60_000,
+  });
+  const stalledQuery = useQuery({
+    queryKey: ['overview-stalled', activeOrgId, activeWorkspaceId],
+    queryFn: () => api.get<{ count: number }>('/conversations/stalled?days=3'),
+    enabled: tenantReady,
+    staleTime: 60_000,
+  });
+  const mailboxPoolQuery = useQuery({
+    queryKey: ['overview-mailbox-pool', activeOrgId, activeWorkspaceId],
+    queryFn: () =>
+      api.get<{
+        totalMailboxes: number;
+        totalDailyCapacity: number;
+        totalRemainingToday: number;
+        mailboxes: Array<{ healthStatus: string }>;
+      }>('/workflows/outbound/mailbox-pool'),
+    enabled: tenantReady,
+    staleTime: 60_000,
+  });
+  const pipelinesQuery = useQuery({
+    queryKey: ['overview-pipelines', activeOrgId, activeWorkspaceId],
+    queryFn: () =>
+      api.get<Array<{ atRiskCount?: number; staleCount?: number }>>('/pipelines'),
+    enabled: tenantReady,
+    staleTime: 60_000,
+  });
+  const roiQuery = useQuery({
+    queryKey: ['overview-roi', activeOrgId, activeWorkspaceId],
+    queryFn: () =>
+      api.get<{
+        aiInfluencedPipelineCents: number;
+        costPerBookedMeetingUsd: number | null;
+        totalSpendUsd: number;
+        meetingsBooked: number;
+      }>('/analytics/roi-attribution'),
+    enabled: tenantReady,
+    staleTime: 60_000,
   });
 
-  const agentsQuery = useQuery({
-    queryKey: ['ai-agents', activeOrgId, activeWorkspaceId],
-    queryFn: () => api.get<AgentSummaryDTO[]>('/ai/agents'),
-    enabled: Boolean(activeOrgId),
-  });
+  const dealsNeedingAttention = (pipelinesQuery.data ?? []).reduce(
+    (sum, p) => sum + (p.atRiskCount ?? 0) + (p.staleCount ?? 0),
+    0
+  );
+  const pausedBounceMailboxes = (mailboxPoolQuery.data?.mailboxes ?? []).filter(
+    (m) => m.healthStatus === 'PAUSED_BOUNCE'
+  ).length;
+  const { data: runtime } = useAppRuntime();
+  const dashboard = runtime?.effectiveExperience?.appExperience.dashboard;
+  const shows = (key: string) => dashboard?.widgets.find((w) => w.key === key)?.visible !== false;
+  const agentsQuery = setup.agents;
+  const hasAgent = Boolean(agentsQuery.data?.length);
 
-  const integrationsQuery = useQuery({
-    queryKey: ['integrations-list', activeOrgId, activeWorkspaceId],
-    queryFn: () => api.get<Array<{ id: string; status: string }>>('/integrations'),
-    enabled: Boolean(activeOrgId),
-  });
-
-  const hasAgent = (agentsQuery.data?.length ?? 0) > 0;
-  const hasConnectedTool =
-    integrationsQuery.data?.some((c) => c.status === 'CONNECTED') ?? false;
-  const hasDraftedReply =
-    (data?.repliesAwaitingApproval ?? 0) + (data?.aiRepliesSent ?? 0) > 0;
-  const hasSentReply = (data?.aiRepliesSent ?? 0) > 0;
-
-  const setupSteps = [
-    {
-      num: '01',
-      title: 'Create your first agent',
-      description: 'Pick a starting point and answer a few questions.',
-      done: hasAgent,
-      to: '/app/setup',
-      icon: MessageSquare,
-    },
-    {
-      num: '02',
-      title: 'Connect an outbound tool',
-      description: 'Smartlead, Instantly, Gmail, Outlook and more. We verify the connection.',
-      done: hasConnectedTool,
-      to: '/app/integrations',
-      icon: Plug,
-    },
-    {
-      num: '03',
-      title: 'Get your first reply drafted',
-      description: 'Once a lead replies, the draft shows up in Unified Inbox.',
-      done: hasDraftedReply,
-      to: '/app/inbox',
-      icon: PencilLine,
-    },
-    {
-      num: '04',
-      title: 'Send your first reply',
-      description: 'Approve a draft (or let auto-send do it) and you are live.',
-      done: hasSentReply,
-      to: '/app/agents',
-      icon: Send,
-    },
-  ];
-
-  const completedSteps = setupSteps.filter((s) => s.done).length;
+  const setupSteps = setup.steps.map((step, i) => ({
+    ...step,
+    num: `0${i + 1}`,
+    icon: STEP_ICONS[step.id as keyof typeof STEP_ICONS],
+  }));
+  const completedSteps = setup.completed;
   const nextStep = setupSteps.find((s) => !s.done);
-  const showSetupHero = !setupDismissed && completedSteps < setupSteps.length && isWidgetVisible('setup_hero');
+  const showSetupHero =
+    shows('setup_hero') && setup.ready && !setupDismissed && completedSteps < setupSteps.length;
+
+  const refreshAll = () => {
+    void refetch();
+    void agentsQuery.refetch();
+  };
+
+  const openConversation = (c: { id: string; workspaceId: string }) => {
+    if (activeWorkspaceId !== c.workspaceId) setActiveWorkspace(c.workspaceId);
+    navigate(`/app/inbox?conversation=${c.id}`);
+  };
 
   const isEmptyWorkspace =
     !isLoading &&
     !isError &&
     data !== undefined &&
+    data.callsAnswered === 0 &&
     data.totalLeads === 0 &&
     data.totalConversations === 0;
 
@@ -164,47 +259,55 @@ export function OverviewPage() {
     } catch {
       // ignore storage errors
     }
-    setSetupDismissed(true);
+    setDismissedKey(dismissKey);
   };
 
-  const kpis = data
-    ? [
-        { label: 'Total Leads', value: data.totalLeads, sub: `+${data.newLeadsToday} today`, icon: Users },
-        { label: 'Conversations', value: data.totalConversations, sub: `${data.unreadConversations} unread`, icon: Inbox },
-        { label: 'AI Replies Sent', value: data.aiRepliesSent, sub: `${data.activeAgents} active agents`, icon: Bot },
-        { label: 'Awaiting Approval', value: data.repliesAwaitingApproval, sub: 'Human review queue', icon: Clock },
-        { label: 'Qualified Leads', value: data.qualifiedLeads, sub: `${data.meetingsBooked} meetings booked`, icon: CalendarCheck },
-        { label: 'Conversion Rate', value: `${data.conversionRate}%`, sub: 'Leads to meetings', icon: TrendingUp },
-      ]
-    : [];
+  const activityData = useMemo(
+    () =>
+      (data?.dailyActivity ?? []).map((d) => ({
+        label: d.date.slice(5),
+        fullLabel: d.date,
+        primary: d.leads + d.aiReplies + d.meetings,
+        leads: d.leads,
+        aiReplies: d.aiReplies,
+        meetings: d.meetings,
+      })),
+    [data?.dailyActivity]
+  );
 
+  // Transparent health score derived strictly from real workspace metrics
+  const workspaceHealthScore = useMemo(() => {
+    if (!data) return 0;
+    const pos = Math.min(40, (data.positiveRate ?? 0) * 0.6);
+    const conv = Math.min(30, (data.conversionRate ?? 0) * 1.5);
+    const activeBonus = data.activeAgents > 0 ? 20 : 5;
+    const replyBonus = data.aiRepliesSent > 0 ? 10 : 0;
+    return Math.min(100, Math.round(pos + conv + activeBonus + replyBonus));
+  }, [data]);
+
+  
   return (
-    <div className="space-y-6">
+    <div data-palette={palette} className="cb-scope space-y-5 pb-4">
       {/* ==================== SETUP HERO BANNER (NEW USERS) ==================== */}
       {showSetupHero && (
-        <section
-          className="rounded-2xl border border-[#E5E7EB] bg-white p-5 sm:p-6 space-y-5 shadow-[0_1px_2px_rgba(16,24,40,0.03)]"
-          style={GRID_BG_STYLE}
-        >
-          {/* Top Row */}
+        <section className="cb-pane p-5 sm:p-6 space-y-5" style={GRID_BG_STYLE}>
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-widest text-[#6B7280]">
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-[var(--cb-faint)]">
                 Setup
               </p>
-              <h1 className="text-xl sm:text-2xl font-display font-bold text-[#111827] mt-1">
-                {dashExp?.setupHeroTitle ?? 'Get your first agent live'}
+              <h1 className="text-xl sm:text-2xl font-display font-bold text-[var(--cb-text)] mt-1">
+                {dashboard?.setupHeroTitle || 'Get your calls answered'}
               </h1>
-              <p className="text-xs text-[#6B7280] mt-1 flex flex-wrap items-center gap-2">
+              <p className="text-xs text-[var(--cb-muted)] mt-1 flex flex-wrap items-center gap-2">
                 <span>
-                  {dashExp?.setupHeroSubtitle ??
-                    `Next: ${nextStep ? nextStep.title.toLowerCase() : 'all steps completed'}`}
+                  Next: {nextStep ? nextStep.title.toLowerCase() : 'all steps completed'}
                 </span>
-                <span className="text-[#D1D5DB]">·</span>
+                <span className="opacity-40">·</span>
                 <button
                   type="button"
                   onClick={() => setShowHowItWorks((v) => !v)}
-                  className="font-medium text-[#111827] hover:underline"
+                  className="font-semibold text-[var(--cb-text)] hover:underline"
                 >
                   {showHowItWorks ? 'Hide how it works' : 'Show how it works'}
                 </button>
@@ -213,9 +316,9 @@ export function OverviewPage() {
 
             <div className="flex items-start gap-3 shrink-0">
               <div className="text-right">
-                <p className="text-2xl sm:text-3xl font-display font-bold text-[#111827] leading-none tabular-nums">
+                <p className="text-2xl sm:text-3xl font-display font-bold text-[var(--cb-text)] leading-none tabular-nums">
                   {completedSteps}
-                  <span className="text-[#9CA3AF] font-normal">/{setupSteps.length}</span>
+                  <span className="opacity-40 font-normal">/{setupSteps.length}</span>
                 </p>
                 <div className="flex items-center justify-end gap-1.5 mt-2">
                   {setupSteps.map((s) => {
@@ -227,8 +330,8 @@ export function OverviewPage() {
                           s.done
                             ? 'bg-emerald-500'
                             : isCurrent
-                              ? 'border border-[#111827] bg-white'
-                              : 'bg-[#E5E7EB]'
+                              ? 'border border-[#14202a] bg-white'
+                              : 'bg-black/15'
                         }`}
                       />
                     );
@@ -239,15 +342,14 @@ export function OverviewPage() {
                 type="button"
                 onClick={handleDismissSetup}
                 aria-label="Dismiss setup card"
-                className="p-1 rounded-lg text-[#9CA3AF] hover:text-[#111827] hover:bg-white/80 transition-colors"
+                className="p-1 rounded-full text-[var(--cb-faint)] hover:text-[var(--cb-text)] hover:bg-black/5 transition-colors"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
           </div>
 
-          {/* 4-Step Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
             {setupSteps.map((s) => {
               const Icon = s.icon;
               const isCurrent = nextStep?.num === s.num;
@@ -260,10 +362,10 @@ export function OverviewPage() {
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') navigate(s.to);
                   }}
-                  className={`rounded-xl p-4 transition-all cursor-pointer flex flex-col justify-between ${
+                  className={`rounded-[18px] p-4 transition-all cursor-pointer flex flex-col justify-between ${
                     isCurrent
-                      ? 'bg-white border border-[#E5E7EB] shadow-[0_4px_16px_rgba(16,24,40,0.06)]'
-                      : 'bg-white/60 border border-transparent hover:bg-white hover:border-[#E5E7EB]'
+                      ? 'bg-white border border-[var(--cb-line-2)] shadow-[0_8px_24px_rgba(20,40,56,0.08)]'
+                      : 'bg-white/60 border border-transparent hover:bg-white hover:border-[var(--cb-line)]'
                   }`}
                 >
                   <div>
@@ -271,29 +373,31 @@ export function OverviewPage() {
                       <div
                         className={`h-9 w-9 rounded-xl flex items-center justify-center ${
                           s.done
-                            ? 'bg-emerald-50 text-emerald-600 border border-emerald-200'
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                             : isCurrent
-                              ? 'bg-[#111827] text-white'
-                              : 'bg-white text-[#6B7280] border border-[#E5E7EB]'
+                              ? 'bg-[var(--cb-pill)] text-[var(--cb-on-pill)]'
+                              : 'bg-white text-[var(--cb-muted)] border border-[var(--cb-line)]'
                         }`}
                       >
                         {s.done ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
                       </div>
                     </div>
-                    <p className="text-[11px] font-mono text-[#9CA3AF]">{s.num}</p>
+                    <p className="text-[11px] font-mono text-[var(--cb-faint)]">{s.num}</p>
                     <h3
                       className={`text-sm font-semibold mt-0.5 ${
-                        s.done ? 'text-[#6B7280] line-through' : 'text-[#111827]'
+                        s.done ? 'text-[var(--cb-faint)] line-through' : 'text-[var(--cb-text)]'
                       }`}
                     >
                       {s.title}
                     </h3>
-                    <p className="text-xs text-[#6B7280] mt-1 leading-relaxed">{s.description}</p>
+                    <p className="text-xs text-[var(--cb-muted)] mt-1 leading-relaxed">
+                      {s.description}
+                    </p>
                   </div>
 
                   {isCurrent && (
                     <div className="mt-4">
-                      <span className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-[#111827] text-white text-xs font-medium">
+                      <span className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-[var(--cb-pill)] text-[var(--cb-on-pill)] text-xs font-semibold">
                         Start <ArrowRight className="h-3 w-3" />
                       </span>
                     </div>
@@ -303,83 +407,37 @@ export function OverviewPage() {
             })}
           </div>
 
-          {/* Collapsible HOW NEQTRA AI WORKS */}
           {showHowItWorks && (
-            <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5">
-              <p className="text-[10px] font-semibold uppercase tracking-widest text-[#6B7280] mb-3.5">
+            <div className="rounded-[18px] border border-[var(--cb-line)] bg-white/85 p-4 sm:p-5">
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-[var(--cb-faint)] mb-3.5">
                 How Neqtra AI works
               </p>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                <div className="flex items-start gap-3">
-                  <div className="h-8 w-8 rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] flex items-center justify-center text-[#374151] shrink-0">
-                    <Mail className="h-4 w-4" />
+                {[
+                  { icon: PhoneIncoming, title: 'A customer calls', text: 'Your receptionist picks up day and night, and says that it is an AI and that the call is recorded.' },
+                  { icon: MessageSquare, title: 'It answers or takes a message', text: 'It uses only what you told it about your business. It never guesses prices or promises a booking.' },
+                  { icon: AlertTriangle, title: 'You get the summary', text: 'Every call has a summary and everything that was said. Urgent calls are marked, so you can call back first.' },
+                ].map(({ icon: Icon, title, text }, i) => (
+                  <div key={title} className="flex items-start gap-3">
+                    <div className="h-8 w-8 rounded-lg border border-[var(--cb-line)] bg-white flex items-center justify-center text-[var(--cb-text)] shrink-0">
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-[var(--cb-text)]">
+                        <span className="opacity-40 mr-1.5">{i + 1}</span>
+                        {title}
+                      </p>
+                      <p className="text-xs text-[var(--cb-muted)] mt-1 leading-relaxed">{text}</p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-xs font-semibold text-[#111827]">
-                      <span className="text-[#9CA3AF] mr-1.5">1</span>A lead replies
-                    </p>
-                    <p className="text-xs text-[#6B7280] mt-1 leading-relaxed">
-                      Your sequencer (Smartlead, Instantly, Gmail and others) passes every reply to
-                      Neqtra AI.
-                    </p>
-                    <Link
-                      to="/app/integrations"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#111827] hover:underline mt-2"
-                    >
-                      Connected tools <ArrowRight className="h-3 w-3" />
-                    </Link>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-3">
-                  <div className="h-8 w-8 rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] flex items-center justify-center text-[#374151] shrink-0">
-                    <MessageSquare className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-[#111827]">
-                      <span className="text-[#9CA3AF] mr-1.5">2</span>Your agent drafts an answer
-                    </p>
-                    <p className="text-xs text-[#6B7280] mt-1 leading-relaxed">
-                      It reads the thread, your company context and your calendar, sorts the lead,
-                      and writes the reply.
-                    </p>
-                    <Link
-                      to="/app/agents"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#111827] hover:underline mt-2"
-                    >
-                      Your agents <ArrowRight className="h-3 w-3" />
-                    </Link>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-3">
-                  <div className="h-8 w-8 rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] flex items-center justify-center text-[#374151] shrink-0">
-                    <Send className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-[#111827]">
-                      <span className="text-[#9CA3AF] mr-1.5">3</span>You approve, or it sends
-                      itself
-                    </p>
-                    <p className="text-xs text-[#6B7280] mt-1 leading-relaxed">
-                      Manual agents wait for your OK; auto-send agents reply straight away.
-                      Anything unusual is escalated to you.
-                    </p>
-                    <Link
-                      to="/app/inbox"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#111827] hover:underline mt-2"
-                    >
-                      Unified Inbox <ArrowRight className="h-3 w-3" />
-                    </Link>
-                  </div>
-                </div>
+                ))}
               </div>
             </div>
           )}
         </section>
       )}
 
-      {/* ==================== RESULTS SECTION (EMPTY PREVIEW vs LIVE METRICS) ==================== */}
+      {/* ==================== ERROR STATE ==================== */}
       {isError && (
         <Card className="p-6 border-[#FECACA] bg-[#FEF2F2]">
           <div className="flex items-center justify-between gap-4">
@@ -401,446 +459,518 @@ export function OverviewPage() {
         </Card>
       )}
 
-      {isEmptyWorkspace ? (
-        <section
-          className="rounded-2xl border border-[#E5E7EB] bg-white p-5 sm:p-6 shadow-[0_1px_2px_rgba(16,24,40,0.03)]"
-          style={GRID_BG_STYLE}
-        >
+      {/* ==================== EMPTY WORKSPACE vs LIVE CORBEL DASHBOARD ==================== */}
+      {isError && !data ? null : isEmptyWorkspace ? (
+        <section className="cb-pane p-5 sm:p-6" style={GRID_BG_STYLE}>
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-            {/* Left: Sample Waffle Matrix */}
             <div className="lg:col-span-6 space-y-4">
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-widest text-[#6B7280]">
+                <p className="text-[10px] font-semibold uppercase tracking-widest text-[var(--cb-faint)]">
                   Your results
                 </p>
-                <h2 className="text-lg sm:text-xl font-display font-bold text-[#111827] mt-1">
-                  Here&apos;s what you&apos;ll see once leads reply
+                <h2 className="text-lg sm:text-xl font-display font-bold text-[var(--cb-text)] mt-1">
+                  Here&apos;s what you&apos;ll see once customers call
                 </h2>
-                <p className="text-xs text-[#6B7280] mt-1">
-                  Nothing to count yet. As soon as your first lead replies, this fills in on its
-                  own.
+                <p className="text-xs text-[var(--cb-muted)] mt-1">
+                  Nothing to count yet. This fills in on its own after the first call.
                 </p>
               </div>
 
-              <div className="space-y-2">
-                <div className="grid grid-cols-20 gap-1 max-w-md" style={{ gridTemplateColumns: 'repeat(20, minmax(0, 1fr))' }}>
-                  {Array.from({ length: 80 }).map((_, idx) => {
-                    const col = idx % 20;
-                    if (col < 8) {
-                      return (
-                        <div
-                          key={idx}
-                          className="aspect-square rounded-[3px] bg-emerald-200/80"
-                        />
-                      );
-                    }
-                    if (col < 13) {
-                      return (
-                        <div
-                          key={idx}
-                          className="aspect-square rounded-[3px] border border-[#E5E7EB]"
-                          style={HATCHED_SQUARE_STYLE}
-                        />
-                      );
-                    }
-                    return (
-                      <div
-                        key={idx}
-                        className="aspect-square rounded-[3px] bg-rose-200/75"
-                      />
-                    );
-                  })}
-                </div>
-                <p className="text-[11px] text-[#6B7280]">
-                  Sample: each square will be a slice of your leads
-                </p>
-              </div>
             </div>
 
-            {/* Right: 2x2 Metric Explainer Cards */}
             <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#111827]">
-                  <span className="h-6 w-6 rounded-md bg-[#F3F4F6] flex items-center justify-center text-[#374151]">
-                    <Users className="h-3.5 w-3.5" />
-                  </span>
-                  Leads
-                </div>
-                <p className="text-xs text-[#6B7280] mt-2 leading-relaxed">
-                  Every person who replies, counted once and sorted into positive, other and
-                  negative, with the reason behind each.
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#111827]">
-                  <span className="h-6 w-6 rounded-md bg-[#F3F4F6] flex items-center justify-center text-[#374151]">
-                    <ArrowDownLeft className="h-3.5 w-3.5" />
-                  </span>
-                  Received from leads
-                </div>
-                <p className="text-xs text-[#6B7280] mt-2 leading-relaxed">
-                  All replies that came in, with out-of-office and auto-replies split out so they
-                  never count as leads.
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#111827]">
-                  <span className="h-6 w-6 rounded-md bg-[#F3F4F6] flex items-center justify-center text-[#374151]">
-                    <ArrowUpRight className="h-3.5 w-3.5" />
-                  </span>
-                  Sent by your agents
-                </div>
-                <p className="text-xs text-[#6B7280] mt-2 leading-relaxed">
-                  What your agents sent, automatically or after your approval, and what is waiting,
-                  failed or was rejected.
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#111827]">
-                  <span className="h-6 w-6 rounded-md bg-[#F3F4F6] flex items-center justify-center text-[#374151]">
-                    <BarChart2 className="h-3.5 w-3.5" />
-                  </span>
-                  Leads per day
-                </div>
-                <p className="text-xs text-[#6B7280] mt-2 leading-relaxed">
-                  When your leads replied and how each day split, so you can spot good and bad
-                  days.
-                </p>
-              </div>
+              {[
+                { icon: PhoneIncoming, title: 'Calls answered', text: 'How many customers your receptionist talked to.' },
+                { icon: AlertTriangle, title: 'Urgent calls', text: 'Calls that could not wait. You also get an alert.' },
+                { icon: PhoneOutgoing, title: 'Callbacks requested', text: 'Customers who expect a call from your team.' },
+                { icon: MessageSquare, title: 'What was said', text: 'A summary and the full conversation of every call.' },
+              ].map((item) => {
+                const Icon = item.icon;
+                return (
+                  <div
+                    key={item.title}
+                    className="rounded-[18px] border border-[var(--cb-line)] bg-white/80 p-4"
+                  >
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[var(--cb-text)]">
+                      <span
+                        className="h-6 w-6 rounded-md flex items-center justify-center"
+                        style={{ background: 'var(--cb-well)' }}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                      </span>
+                      {item.title}
+                    </div>
+                    <p className="text-xs text-[var(--cb-muted)] mt-2 leading-relaxed">
+                      {item.text}
+                    </p>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </section>
       ) : (
         <>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-display font-bold text-[#111827]">Overview</h2>
-              <p className="text-xs text-[#6B7280] mt-0.5">
-                Live metrics calculated directly from your tenant database records.
+          {/* Corbel Control Header */}
+          <div data-corbel-hero="" className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-display font-bold tracking-[-0.025em] text-[var(--cb-text)]">
+                Overview
+              </h1>
+              <p className="text-xs text-[var(--cb-muted)] mt-0.5 truncate">
+                Every call your receptionist answered.
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label="Filter by agent"
-                value={selectedAgentId}
-                onChange={(e) => setSelectedAgentId(e.target.value)}
-                className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs font-medium text-[#374151] focus:outline-none focus:border-[#2563EB]"
+              {usesReplies && <CorbelSegmented
+                small
+                label="Date range"
+                items={[
+                  { id: '7', label: '7d' },
+                  { id: '14', label: '14d' },
+                  { id: '30', label: '30d' },
+                  { id: '90', label: '90d' },
+                ]}
+                value={String(days)}
+                onChange={(v) => setDays(Number(v))}
+              />}
+              <button
+                type="button"
+                disabled={isFetching}
+                onClick={refreshAll}
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-[var(--cb-line-2)] bg-white/85 text-xs font-semibold text-[var(--cb-text)] hover:bg-white transition-colors"
               >
-                <option value="">All agents</option>
-                {(agentsQuery.data ?? []).map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Date range"
-                value={days}
-                onChange={(e) => setDays(Number(e.target.value))}
-                className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs font-medium text-[#374151] focus:outline-none focus:border-[#2563EB]"
-              >
-                <option value={7}>Last 7 days</option>
-                <option value={14}>Last 14 days</option>
-                <option value={30}>Last 30 days</option>
-                <option value={90}>Last 90 days</option>
-              </select>
-              <Button variant="secondary" size="sm" onClick={() => refetch()}>
-                <RefreshCw className="h-3.5 w-3.5" /> Refresh
-              </Button>
+                <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">Refresh</span>
+              </button>
             </div>
           </div>
 
-          {/* KPI Cards */}
-          {isWidgetVisible('kpi_strip') && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-            {isLoading
-              ? Array.from({ length: 6 }).map((_, idx) => (
-                  <Card key={idx} className="p-4 space-y-3">
-                    <Skeleton className="h-3 w-20" />
-                    <Skeleton className="h-7 w-16" />
-                    <Skeleton className="h-3 w-24" />
-                  </Card>
-                ))
-              : kpis.map((kpi) => {
-                  const Icon = kpi.icon;
-                  return (
-                    <Card key={kpi.label} className="p-4">
-                      <div className="flex items-center justify-between text-[#6B7280]">
-                        <span className="text-xs font-medium">{kpi.label}</span>
-                        <Icon className="h-3.5 w-3.5" />
-                      </div>
-                      <p className="text-2xl font-display font-bold text-[#111827] mt-2 tabular-nums">
-                        {kpi.value}
+          {/* Top 4 Signature Corbel Pastel KPI Tiles */}
+          <div
+            className={`${shows('kpi_strip') ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4`}
+          >
+            {isLoading || !data ? (
+              Array.from({ length: 4 }).map((_, idx) => (
+                <div key={idx} className="cb-pane p-5 space-y-3">
+                  <Skeleton className="h-3 w-24" />
+                  <Skeleton className="h-8 w-20" />
+                  <Skeleton className="h-3 w-32" />
+                </div>
+              ))
+            ) : (
+              <>
+                {[
+                  { icon: PhoneIncoming, title: 'Calls Answered', value: data.callsAnswered, note: `${data.callsToday} today`, tone: 'cb-mint' },
+                  { icon: AlertTriangle, title: 'Urgent Calls', value: data.urgentCalls, note: 'Marked by your receptionist', tone: 'cb-coral' },
+                  { icon: PhoneOutgoing, title: 'Callbacks Requested', value: data.callbacksRequested, note: 'Asked for a call back', tone: 'cb-lemon' },
+                ].map(({ icon: Icon, title, value, note, tone }, i) => (
+                  <motion.article
+                    key={title}
+                    initial={{ opacity: 0, y: 14 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.55, ease: EXPO, delay: 0.04 + i * 0.06 }}
+                    whileHover={{ y: -3 }}
+                    className={`cb-tile ${tone} p-5 flex flex-col justify-between gap-3`}
+                  >
+                    <span className="flex items-center gap-1.5 text-xs font-semibold opacity-80">
+                      <Icon className="h-3.5 w-3.5" /> {title}
+                    </span>
+                    <div>
+                      <p className="text-[30px] font-bold leading-none tracking-[-0.03em]">
+                        <CorbelCount value={value} />
                       </p>
-                      <p className="text-[11px] text-[#6B7280] mt-1">{kpi.sub}</p>
-                    </Card>
-                  );
-                })}
+                      <p className="text-[12px] mt-1.5 opacity-75">{note}</p>
+                    </div>
+                    <Link
+                      to="/app/receptionist"
+                      className="text-[12px] font-semibold border-t border-dashed border-[var(--cb-line-2)] pt-2.5 inline-flex items-center gap-1 opacity-85 hover:opacity-100"
+                    >
+                      See calls <ArrowRight className="h-3 w-3" />
+                    </Link>
+                  </motion.article>
+                ))}
+
+                <motion.article
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.55, ease: EXPO, delay: 0.22 }}
+                  whileHover={{ y: -3 }}
+                  className="cb-tile cb-sky p-5 flex flex-col justify-between gap-3"
+                >
+                  <div className="flex items-center justify-between text-xs font-semibold opacity-80">
+                    <span className="flex items-center gap-1.5">
+                      <Inbox className="h-3.5 w-3.5" /> Conversations
+                    </span>
+                  </div>
+                  <div className="flex items-end justify-between gap-3">
+                    <div>
+                      <p className="text-[30px] font-bold leading-none tracking-[-0.03em]">
+                        <CorbelCount value={data.totalConversations} />
+                      </p>
+                      <p className="text-[12px] mt-1.5 opacity-75">
+                        {data.unreadConversations} unread in inbox
+                      </p>
+                    </div>
+                  </div>
+                  <Link
+                    to="/app/inbox?folder=all"
+                    className="text-[12px] font-semibold border-t border-dashed border-[var(--cb-line-2)] pt-2.5 inline-flex items-center gap-1 opacity-85 hover:opacity-100"
+                  >
+                    Open inbox <ArrowRight className="h-3 w-3" />
+                  </Link>
+                </motion.article>
+              </>
+            )}
           </div>
-          )}
 
-          {/* Reply Funnel Breakdown (Underfive-style) */}
-          {isWidgetVisible('reply_funnel') && data?.intentBreakdown && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <Card className="p-5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
-                    Reply Categories
-                  </h3>
-                  <Badge variant="success">{data.positiveRate ?? 0}% positive</Badge>
-                </div>
-                <div className="space-y-2 text-xs">
-                  <div className="flex items-center justify-between text-[#111827]">
-                    <span>Meeting request</span>
-                    <span className="font-semibold tabular-nums">
-                      {data.intentBreakdown.positive.meetingRequest}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-[#111827]">
-                    <span>Interested</span>
-                    <span className="font-semibold tabular-nums">
-                      {data.intentBreakdown.positive.interested}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-[#111827]">
-                    <span>Information request</span>
-                    <span className="font-semibold tabular-nums">
-                      {data.intentBreakdown.positive.infoRequest}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-[#111827]">
-                    <span>Referral</span>
-                    <span className="font-semibold tabular-nums">
-                      {data.intentBreakdown.positive.referral}
-                    </span>
-                  </div>
-                </div>
-              </Card>
-
-              <Card className="p-5 space-y-3">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
-                  Other &amp; Negative
-                </h3>
-                <div className="space-y-2 text-xs">
-                  <div className="flex items-center justify-between text-[#374151]">
-                    <span>Follow-up / OOO</span>
-                    <span className="font-semibold tabular-nums">
-                      {data.intentBreakdown.other.followUp}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-[#374151]">
-                    <span>Uncategorized</span>
-                    <span className="font-semibold tabular-nums">
-                      {data.intentBreakdown.other.uncategorized}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-[#DC2626]">
-                    <span>Not interested</span>
-                    <span className="font-semibold tabular-nums">
-                      {data.intentBreakdown.negative.notInterested}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-[#DC2626]">
-                    <span>Unsubscribe / Do not contact</span>
-                    <span className="font-semibold tabular-nums">
-                      {data.intentBreakdown.negative.unsubscribe +
-                        data.intentBreakdown.negative.doNotContact}
-                    </span>
-                  </div>
-                </div>
-              </Card>
-
-              <Card className="p-5 space-y-3">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
-                  Inbound &amp; Agent Delivery
-                </h3>
-                <div className="space-y-2 text-xs">
-                  <div className="flex items-center justify-between text-[#111827]">
-                    <span>Received from people</span>
-                    <span className="font-semibold tabular-nums">
-                      {data.receivedBreakdown?.humanReplies ?? 0}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-[#6B7280]">
-                    <span>Automated / OOO</span>
-                    <span className="font-semibold tabular-nums">
-                      {data.receivedBreakdown?.automatedReplies ?? 0}
-                    </span>
-                  </div>
-                  <div className="pt-2 border-t border-[#F1F3F6] flex items-center justify-between text-[#059669]">
-                    <span>Sent by agents</span>
-                    <span className="font-semibold tabular-nums">
-                      {data.sentBreakdown?.sent ?? 0}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-[#D97706]">
-                    <span>Pending approval / Failed</span>
-                    <span className="font-semibold tabular-nums">
-                      {(data.sentBreakdown?.pending ?? 0) + (data.sentBreakdown?.failed ?? 0)}
-                    </span>
-                  </div>
-                </div>
-              </Card>
+          {/* Compact Secondary KPI Strip (preserves Awaiting Approval & Qualified Leads) */}
+          {usesReplies && shows('kpi_strip') && data && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <Link
+                to="/app/agents?tab=approvals"
+                className="cb-pane px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/90 transition-colors"
+              >
+                <span className="flex items-center gap-2.5 text-xs font-semibold text-[var(--cb-text)]">
+                  <span
+                    className="h-8 w-8 rounded-xl flex items-center justify-center"
+                    style={{ background: 'var(--cb-well)' }}
+                  >
+                    <Clock className="h-4 w-4 text-[var(--cb-primary)]" />
+                  </span>
+                  Awaiting Approval
+                </span>
+                <span className="text-lg font-bold tabular-nums text-[var(--cb-text)]">
+                  {data.repliesAwaitingApproval}
+                </span>
+              </Link>
+              <Link
+                to="/app/pipeline"
+                className="cb-pane px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/90 transition-colors"
+              >
+                <span className="flex items-center gap-2.5 text-xs font-semibold text-[var(--cb-text)]">
+                  <span
+                    className="h-8 w-8 rounded-xl flex items-center justify-center"
+                    style={{ background: 'var(--cb-well)' }}
+                  >
+                    <CalendarCheck className="h-4 w-4 text-[var(--cb-primary)]" />
+                  </span>
+                  Qualified Leads
+                </span>
+                <span className="text-lg font-bold tabular-nums text-[var(--cb-text)]">
+                  {data.qualifiedLeads}
+                </span>
+              </Link>
             </div>
           )}
 
-          {/* Charts + Recent Conversations */}
-          {(isWidgetVisible('daily_activity_chart') || isWidgetVisible('recent_conversations')) && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            {isWidgetVisible('daily_activity_chart') && (
-            <Card className="lg:col-span-2 p-5">
-              <div className="flex items-center justify-between mb-4">
+          {usesReplies && (<>
+          {/* Live Command Center Action Strip (SLA, Ghosted Leads, At-Risk Deals, Mailbox Pool) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+            <Link
+              to="/app/inbox"
+              className={`cb-pane px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
+                (slaQuery.data?.criticalCount ?? 0) + (slaQuery.data?.breachedCount ?? 0) > 0
+                  ? 'border-rose-300 bg-rose-50/70 hover:bg-rose-50'
+                  : 'hover:bg-white/90'
+              }`}
+            >
+              <span className="flex items-center gap-2.5 text-xs font-semibold text-[var(--cb-text)]">
+                <span className="h-8 w-8 rounded-xl flex items-center justify-center bg-rose-100/80 text-rose-600 shrink-0">
+                  <AlertTriangle className="h-4 w-4" />
+                </span>
+                <span>
+                  <span className="block">Speed-to-Lead SLA</span>
+                  <span className="block text-[10.5px] font-normal text-[var(--cb-muted)]">
+                    {(slaQuery.data?.criticalCount ?? 0) > 0
+                      ? `${slaQuery.data?.criticalCount} hot critical`
+                      : '15m response target'}
+                  </span>
+                </span>
+              </span>
+              <span className="text-lg font-bold tabular-nums text-[var(--cb-text)]">
+                {slaQuery.data?.totalAlerts ?? 0}
+              </span>
+            </Link>
+
+            <Link
+              to="/app/inbox"
+              className="cb-pane px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/90 transition-colors"
+            >
+              <span className="flex items-center gap-2.5 text-xs font-semibold text-[var(--cb-text)]">
+                <span className="h-8 w-8 rounded-xl flex items-center justify-center bg-amber-100/80 text-amber-700 shrink-0">
+                  <Sparkles className="h-4 w-4" />
+                </span>
+                <span>
+                  <span className="block">Ghosted Leads</span>
+                  <span className="block text-[10.5px] font-normal text-[var(--cb-muted)]">
+                    Ready for Smart Bump
+                  </span>
+                </span>
+              </span>
+              <span className="text-lg font-bold tabular-nums text-[var(--cb-text)]">
+                {stalledQuery.data?.count ?? 0}
+              </span>
+            </Link>
+
+            <Link
+              to="/app/pipeline"
+              className="cb-pane px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/90 transition-colors"
+            >
+              <span className="flex items-center gap-2.5 text-xs font-semibold text-[var(--cb-text)]">
+                <span className="h-8 w-8 rounded-xl flex items-center justify-center bg-orange-100/80 text-orange-700 shrink-0">
+                  <ShieldAlert className="h-4 w-4" />
+                </span>
+                <span>
+                  <span className="block">Deals At Risk / Stale</span>
+                  <span className="block text-[10.5px] font-normal text-[var(--cb-muted)]">
+                    Pipeline health monitor
+                  </span>
+                </span>
+              </span>
+              <span className="text-lg font-bold tabular-nums text-[var(--cb-text)]">
+                {dealsNeedingAttention}
+              </span>
+            </Link>
+
+            <Link
+              to="/app/mailboxes"
+              className={`cb-pane px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
+                pausedBounceMailboxes > 0
+                  ? 'border-rose-300 bg-rose-50/70 hover:bg-rose-50'
+                  : 'hover:bg-white/90'
+              }`}
+            >
+              <span className="flex items-center gap-2.5 text-xs font-semibold text-[var(--cb-text)]">
+                <span className="h-8 w-8 rounded-xl flex items-center justify-center bg-emerald-100/80 text-emerald-700 shrink-0">
+                  <Mail className="h-4 w-4" />
+                </span>
+                <span>
+                  <span className="block">Outbound Capacity</span>
+                  <span className="block text-[10.5px] font-normal text-[var(--cb-muted)]">
+                    {pausedBounceMailboxes > 0
+                      ? `${pausedBounceMailboxes} paused by bounce guard`
+                      : `${mailboxPoolQuery.data?.totalMailboxes ?? 0} mailboxes rotating`}
+                  </span>
+                </span>
+              </span>
+              <span className="text-sm font-bold tabular-nums text-[var(--cb-text)]">
+                {mailboxPoolQuery.data
+                  ? `${mailboxPoolQuery.data.totalRemainingToday}/${mailboxPoolQuery.data.totalDailyCapacity}`
+                  : '—'}
+              </span>
+            </Link>
+          </div>
+
+          {/* AI ROI Pulse Strip */}
+          {roiQuery.data && (
+            <div className="cb-pane px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-6">
                 <div>
-                  <h2 className="text-sm font-semibold text-[#111827]">Activity Trend</h2>
-                  <p className="text-xs text-[#6B7280]">
-                    Daily leads captured, AI replies sent, and meetings booked
+                  <p className="text-[10.5px] uppercase tracking-wider font-semibold text-[var(--cb-faint)]">
+                    AI-Influenced Pipeline
+                  </p>
+                  <p className="text-base font-bold tabular-nums text-[var(--cb-text)]">
+                    ${(roiQuery.data.aiInfluencedPipelineCents / 100).toLocaleString()}
+                  </p>
+                </div>
+                <div className="h-7 w-px bg-[var(--cb-line)] hidden sm:block" />
+                <div>
+                  <p className="text-[10.5px] uppercase tracking-wider font-semibold text-[var(--cb-faint)]">
+                    Cost / Booked Meeting
+                  </p>
+                  <p className="text-base font-bold tabular-nums text-[var(--cb-text)]">
+                    {roiQuery.data.costPerBookedMeetingUsd !== null
+                      ? `$${roiQuery.data.costPerBookedMeetingUsd.toFixed(2)}`
+                      : '—'}
+                  </p>
+                </div>
+                <div className="h-7 w-px bg-[var(--cb-line)] hidden sm:block" />
+                <div>
+                  <p className="text-[10.5px] uppercase tracking-wider font-semibold text-[var(--cb-faint)]">
+                    Total AI + Voice Spend
+                  </p>
+                  <p className="text-base font-bold tabular-nums text-[var(--cb-text)]">
+                    ${roiQuery.data.totalSpendUsd.toFixed(2)}
                   </p>
                 </div>
               </div>
-
-              {isLoading ? (
-                <Skeleton className="h-64 w-full" />
-              ) : (
-                <div className="h-64">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={data?.dailyActivity ?? []}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" vertical={false} />
-                      <XAxis
-                        dataKey="date"
-                        tick={{ fontSize: 11, fill: '#6B7280' }}
-                        tickFormatter={(v: string) => v.slice(5)}
-                        axisLine={false}
-                        tickLine={false}
-                      />
-                      <YAxis
-                        allowDecimals={false}
-                        tick={{ fontSize: 11, fill: '#6B7280' }}
-                        axisLine={false}
-                        tickLine={false}
-                        width={32}
-                      />
-                      <Tooltip
-                        contentStyle={{
-                          backgroundColor: '#FFFFFF',
-                          border: '1px solid #E5E7EB',
-                          borderRadius: '8px',
-                          fontSize: '12px',
-                        }}
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey="leads"
-                        name="Leads"
-                        stroke="#111827"
-                        fill="#111827"
-                        fillOpacity={0.08}
-                        strokeWidth={2}
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey="aiReplies"
-                        name="AI Replies"
-                        stroke="#2563EB"
-                        fill="#2563EB"
-                        fillOpacity={0.08}
-                        strokeWidth={2}
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                </div>
-              )}
-            </Card>
-            )}
-
-            {isWidgetVisible('recent_conversations') && (
-            <Card className="p-5 flex flex-col">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h2 className="text-sm font-semibold text-[#111827]">Recent Conversations</h2>
-                  <p className="text-xs text-[#6B7280]">Latest tenant inbox activity</p>
-                </div>
+              <div className="flex items-center gap-2">
                 <Link
-                  to="/app/inbox"
-                  className="text-xs font-medium text-[#2563EB] hover:underline flex items-center gap-0.5"
+                  to="/app/analytics"
+                  className="inline-flex items-center gap-1 rounded-full bg-[var(--cb-pill)] px-3 py-1.5 text-xs font-semibold text-[var(--cb-on-pill)] hover:opacity-90 transition-opacity"
                 >
-                  Inbox <ArrowUpRight className="h-3 w-3" />
+                  AI ROI &amp; Agency Rollup <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
+            </div>
+          )}
 
+          {/* Hero Chart Row: Deep Ocean Gauge + Hatched Daily Activity Bar Chart */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+            <motion.section
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, ease: EXPO, delay: 0.14 }}
+              className="cb-ocean xl:col-span-4 p-5 flex flex-col justify-between gap-4"
+            >
+              <div>
+                <h2 className="text-[15px] font-semibold">Sales performance</h2>
+                <p className="text-[11.5px] opacity-75 mt-0.5">
+                  Composite score from live reply sentiment, meetings &amp; active agents
+                </p>
+              </div>
+              <CorbelGauge score={workspaceHealthScore} label="Workspace sales performance" />
+              <div className="space-y-1">
+                <p className="text-sm font-semibold">
+                  {workspaceHealthScore >= 75
+                    ? 'Strong pipeline momentum'
+                    : workspaceHealthScore >= 45
+                      ? 'Building steady traction'
+                      : 'Ready to scale outreach'}
+                </p>
+                <p className="text-[12px] opacity-75">
+                  {data
+                    ? `${data.positiveRate ?? 0}% positive replies · ${data.meetingsBooked} meetings booked`
+                    : 'Loading live metrics…'}
+                </p>
+              </div>
+              <Link
+                to="/app/pipeline"
+                className="inline-flex items-center gap-1.5 text-[12px] font-semibold underline underline-offset-4 opacity-90 hover:opacity-100 self-start"
+              >
+                Inspect pipeline <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </motion.section>
+
+            <motion.section
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, ease: EXPO, delay: 0.2 }}
+              className={`${shows('daily_activity_chart') ? 'flex' : 'hidden'} cb-pane xl:col-span-8 p-5 flex-col gap-3`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-[15px] font-semibold text-[var(--cb-text)]">Activity Trend</h2>
+                  <p className="text-xs text-[var(--cb-faint)] mt-0.5">
+                    Hover or click any day to inspect leads, AI replies &amp; meetings
+                  </p>
+                </div>
+                <span className="text-xs text-[var(--cb-faint)]">
+                  Showing last {Math.min(14, activityData.length || days)} days
+                </span>
+              </div>
               {isLoading ? (
-                <div className="space-y-3">
-                  <Skeleton className="h-12 w-full" />
-                  <Skeleton className="h-12 w-full" />
-                  <Skeleton className="h-12 w-full" />
-                </div>
-              ) : !data?.recentConversations.length ? (
-                <EmptyState
-                  icon={<Inbox className="h-5 w-5" />}
-                  title="No conversations yet"
-                  description="Once channels are connected or leads reply, conversations will appear here in real time."
-                  action={
-                    <Link to="/app/integrations">
-                      <Button variant="secondary" size="sm">
-                        Connect Channels
-                      </Button>
-                    </Link>
-                  }
-                />
+                <Skeleton className="h-56 w-full" />
               ) : (
-                <div className="divide-y divide-[#E5E7EB]">
-                  {data.recentConversations.map((c) => (
-                    <div key={c.id} className="py-3 flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[#111827] truncate">
-                          {c.contactName}
-                        </p>
-                        <p className="text-[11px] text-[#6B7280] truncate">{c.contactEmail}</p>
-                      </div>
-                      <Badge variant={c.unreadCount > 0 ? 'brand' : 'neutral'}>{c.status}</Badge>
-                    </div>
-                  ))}
-                </div>
+                <CorbelHatchedBarChart data={activityData} />
               )}
-            </Card>
+            </motion.section>
+          </div>
+
+          {/* Reply Breakdown Donut + Messages */}
+          {shows('reply_funnel') && data?.intentBreakdown && <CorbelReplyBreakdown data={data} />}
+
+          </>)}
+
+          {/* Recent Conversations */}
+          <div className={shows('recent_conversations') ? 'cb-pane p-5' : 'hidden'}>
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div>
+                <h2 className="text-[15px] font-semibold text-[var(--cb-text)]">
+                  Recent Conversations
+                </h2>
+                <p className="text-xs text-[var(--cb-faint)]">Newest first</p>
+              </div>
+              <Link
+                to="/app/inbox"
+                className="text-xs font-semibold hover:underline flex items-center gap-0.5"
+                style={{ color: 'var(--cb-primary-ink)' }}
+              >
+                Open Inbox <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+
+            {isLoading ? (
+              <div className="space-y-3">
+                <Skeleton className="h-12 w-full" />
+                <Skeleton className="h-12 w-full" />
+              </div>
+            ) : !data?.recentConversations.length ? (
+              <EmptyState
+                icon={<Inbox className="h-5 w-5" />}
+                title="No conversations yet"
+                description="Every caller gets a conversation here, with a summary of the call."
+              />
+            ) : (
+              <div className="divide-y divide-[var(--cb-line)]">
+                {data.recentConversations.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => openConversation(c)}
+                    className="w-full text-left py-3 px-2 -mx-2 rounded-xl flex items-center justify-between gap-3 hover:bg-white/70 transition-colors"
+                  >
+                    <span className="min-w-0">
+                      <span
+                        className={`block text-xs text-[var(--cb-text)] truncate ${
+                          c.unreadCount > 0 ? 'font-bold' : 'font-semibold'
+                        }`}
+                      >
+                        {c.contactName}
+                      </span>
+                      <span className="block text-[11px] text-[var(--cb-faint)] truncate">
+                        {c.contactEmail ?? c.company}
+                      </span>
+                    </span>
+                    <span className="flex flex-col items-end gap-1 shrink-0">
+                      <Badge variant={c.unreadCount > 0 ? 'brand' : 'neutral'}>
+                        {readable(c.status)}
+                      </Badge>
+                      <span className="text-[10px] text-[var(--cb-faint)]">
+                        {timeAgo(c.lastMessageAt)}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
             )}
           </div>
-          )}
         </>
       )}
 
       {/* ==================== BOTTOM SECTION: INBOX AGENTS ==================== */}
-      {isWidgetVisible('inbox_agents_summary') && (
-      <section className="space-y-3 pt-1">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-display font-bold text-[#111827]">Inbox agents</h2>
-            <p className="text-xs text-[#6B7280] mt-0.5">
+      <section className={usesReplies && shows('inbox_agents_summary') ? 'space-y-3 pt-1' : 'hidden'}>
+        <div className="flex items-start sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-base font-display font-bold text-[var(--cb-text)]">Inbox agents</h2>
+            <p className="text-xs text-[var(--cb-muted)] mt-0.5">
               Agents read your campaign replies and draft answers for you.
             </p>
           </div>
           {hasAgent && (
             <Link
               to="/app/agents"
-              className="text-xs font-medium text-[#111827] hover:underline inline-flex items-center gap-1"
+              className="text-xs font-semibold hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+              style={{ color: 'var(--cb-primary-ink)' }}
             >
-              Manage all <ArrowRight className="h-3 w-3" />
+              Manage all <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {(agentsQuery.data ?? []).slice(0, 5).map((agent) => (
             <Link key={agent.id} to={`/app/agents/${agent.id}/edit`} className="block">
-              <Card className="p-5 h-full flex flex-col justify-between gap-3 hover:border-[#D1D5DB] transition-colors">
+              <div className="cb-pane p-4 sm:p-5 h-full flex flex-col justify-between gap-3 hover:bg-white/95 transition-colors">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-semibold text-[#111827]">{agent.name}</h3>
-                    <p className="text-[11px] text-[#6B7280] mt-0.5">
-                      {agent.type.replace(/_/g, ' ')}
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-semibold text-[var(--cb-text)] truncate">
+                      {agent.name}
+                    </h3>
+                    <p className="text-[11px] text-[var(--cb-faint)] mt-0.5">
+                      {readable(agent.type)}
                     </p>
                   </div>
                   <Badge
@@ -852,38 +982,49 @@ export function OverviewPage() {
                           : 'neutral'
                     }
                   >
-                    {agent.status}
+                    {readable(agent.status)}
                   </Badge>
                 </div>
-                <div className="flex items-center justify-between pt-2 border-t border-[#F1F3F6] text-[11px] text-[#6B7280]">
-                  <span>{agent.executionMode.replace(/_/g, ' ')}</span>
-                  <span className="font-medium text-[#111827] inline-flex items-center gap-1">
-                    Configure <ArrowRight className="h-3 w-3" />
+                <div className="flex items-center justify-between pt-2 border-t border-[var(--cb-line)] text-[11px] text-[var(--cb-faint)]">
+                  <span>{readable(agent.executionMode)}</span>
+                  <span
+                    className="font-semibold inline-flex items-center gap-1"
+                    style={{ color: 'var(--cb-primary-ink)' }}
+                  >
+                    Open <ArrowRight className="h-3 w-3" />
                   </span>
                 </div>
-              </Card>
+              </div>
             </Link>
           ))}
 
-          {/* Add First / New Agent Dashed Card */}
-          <button
-            type="button"
-            onClick={() => navigate('/app/agents/new')}
-            className="rounded-2xl border border-dashed border-[#D1D5DB] bg-white hover:border-[#9CA3AF] hover:bg-[#FAFAFB] px-6 py-10 text-center flex flex-col items-center justify-center transition-colors min-h-[180px]"
-          >
-            <div className="h-10 w-10 rounded-full bg-[#F3F4F6] flex items-center justify-center text-[#374151] mb-3">
-              <Plus className="h-4 w-4" />
-            </div>
-            <p className="text-sm font-semibold text-[#111827]">
-              {hasAgent ? 'Add another agent' : 'Add your first agent'}
-            </p>
-            <p className="text-xs text-[#6B7280] mt-1 max-w-[240px] leading-relaxed">
-              Pick where it works, connect your tool, and it starts drafting replies for you.
-            </p>
-          </button>
+          {setup.canCreateAgents && (
+            <button
+              type="button"
+              onClick={() => navigate('/app/agents/new')}
+              className="rounded-[22px] border border-dashed border-[var(--cb-line-2)] bg-white/55 hover:bg-white/90 px-4 py-4 sm:px-6 sm:py-10 text-left sm:text-center flex flex-row sm:flex-col items-center sm:justify-center gap-3.5 sm:gap-0 transition-colors sm:min-h-[160px]"
+            >
+              <div
+                className="h-10 w-10 rounded-full flex items-center justify-center shrink-0 sm:mb-3"
+                style={{ background: 'var(--cb-primary-soft)', color: 'var(--cb-primary-ink)' }}
+              >
+                <Plus className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-[var(--cb-text)]">
+                  {hasAgent ? 'Add another agent' : 'Add your first agent'}
+                </p>
+                <p className="text-xs text-[var(--cb-muted)] mt-0.5 sm:mt-1 sm:max-w-[240px] leading-relaxed">
+                  Pick where it works, connect your tool, and it starts drafting replies for you.
+                </p>
+              </div>
+            </button>
+          )}
+          {!setup.canCreateAgents && agentsQuery.data && !hasAgent && (
+            <p className="text-xs text-[var(--cb-muted)]">No agents in this workspace yet.</p>
+          )}
         </div>
       </section>
-      )}
     </div>
   );
 }

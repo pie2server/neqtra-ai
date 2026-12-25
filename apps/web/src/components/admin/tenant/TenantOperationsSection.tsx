@@ -43,7 +43,7 @@ export function TenantOperationsSection({ org }: { org: TenantDetailDTO }) {
               {org.aiUsage.recentRecords.map((rec) => (
                 <div key={rec.id} className="py-2 flex items-center justify-between gap-2">
                   <div>
-                    <p className="font-semibold text-[#141414]">
+                    <p className="font-semibold text-[#111827]">
                       {rec.providerType} · {rec.modelKey}
                     </p>
                     <p className="text-[11px] text-[#6B7280]">
@@ -64,7 +64,7 @@ export function TenantOperationsSection({ org }: { org: TenantDetailDTO }) {
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
               Configuration Release History
             </h3>
-            <Link to="/admin/studio/releases" className="text-xs font-medium text-[#17823E] hover:underline">
+            <Link to="/admin/studio/releases" className="text-xs font-medium text-[#059669] hover:underline">
               Open Governance
             </Link>
           </div>
@@ -75,7 +75,7 @@ export function TenantOperationsSection({ org }: { org: TenantDetailDTO }) {
               {(releasesQuery.data?.versions ?? []).map((v) => (
                 <div key={v.id} className="py-2 flex items-center justify-between gap-2">
                   <div>
-                    <p className="font-mono font-semibold text-[#141414]">
+                    <p className="font-mono font-semibold text-[#111827]">
                       {v.domain} v{v.version}
                     </p>
                     <p className="text-[11px] text-[#6B7280]">{v.releaseNotes ?? 'Draft snapshot'}</p>
@@ -100,7 +100,7 @@ export function TenantOperationsSection({ org }: { org: TenantDetailDTO }) {
               {org.security.apiKeys.map((k) => (
                 <div key={k.id} className="py-2 flex items-center justify-between gap-2">
                   <div>
-                    <p className="font-semibold text-[#141414]">
+                    <p className="font-semibold text-[#111827]">
                       {k.name} (<span className="font-mono">{k.keyPrefix}***</span>)
                     </p>
                     <p className="text-[11px] text-[#6B7280]">Scopes: {k.scopes.join(', ') || 'read'}</p>

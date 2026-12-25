@@ -1,0 +1,222 @@
+# ==============================================================================
+# NEQTRA AI — Full-Stack Production Compose for Hostinger VPS + Coolify
+# Deploy in Coolify: New Resource -> Public/Private Git Repository ->
+#   Build Pack: Docker Compose -> Compose Location: /docker-compose.coolify.yml
+# Assign your public domain (e.g. https://app.yourdomain.com) to the `web` service.
+# ==============================================================================
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-neqtra}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in Coolify env}
+      POSTGRES_DB: ${POSTGRES_DB:-neqtra_ai}
+    volumes:
+      - neqtra_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-neqtra} -d ${POSTGRES_DB:-neqtra_ai}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - neqtra_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  asterisk:
+    build:
+      context: ./infra/telephony/asterisk
+      dockerfile: Dockerfile
+    hostname: neqtra-pbx.local
+    restart: unless-stopped
+    environment:
+      ASTERISK_ARI_USER: ${ASTERISK_ARI_USER:-neqtra_ari}
+      ASTERISK_ARI_PASSWORD: ${ASTERISK_ARI_PASSWORD:?Set ASTERISK_ARI_PASSWORD in Coolify env}
+      ASTERISK_EXTERNAL_IP: ${VPS_PUBLIC_IP:?Set VPS_PUBLIC_IP to your Hostinger VPS public IPv4}
+      SIP_TEST_1001_PASSWORD: ${SIP_TEST_1001_PASSWORD:?Set SIP_TEST_1001_PASSWORD in Coolify env}
+      SIP_TEST_1002_PASSWORD: ${SIP_TEST_1002_PASSWORD:?Set SIP_TEST_1002_PASSWORD in Coolify env}
+      VOBIZ_TRUNK_HOST: ${VOBIZ_TRUNK_HOST:-ff027bd4.sip.vobiz.ai}
+      VOBIZ_TRUNK_USER: ${VOBIZ_TRUNK_USER:-unconfigured}
+      VOBIZ_TRUNK_PASSWORD: ${VOBIZ_TRUNK_PASSWORD:-unconfigured}
+      VOBIZ_CALLER_ID: ${VOBIZ_CALLER_ID:-+917965864419}
+    ports:
+      - "5060:5060/udp"
+      - "5060:5060/tcp"
+      - "5062:5062/udp"
+      - "10000-10099:10000-10099/udp"
+    volumes:
+      - asterisk_recordings:/var/spool/asterisk/recording
+      - asterisk_logs:/var/log/asterisk
+    healthcheck:
+      test: ["CMD-SHELL", "asterisk -rx 'core show version' >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  coturn:
+    image: coturn/coturn:4.6.2
+    restart: unless-stopped
+    command:
+      - -n
+      - --log-file=stdout
+      - --realm=${TURN_REALM:-neqtra.local}
+      - --external-ip=${VPS_PUBLIC_IP:?Set VPS_PUBLIC_IP to your Hostinger VPS public IPv4}
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_STATIC_SECRET:?Set TURN_STATIC_SECRET in Coolify env}
+      - --listening-port=3478
+      - --min-port=49152
+      - --max-port=49200
+      - --no-tlsv1
+      - --no-tlsv1_1
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+    ports:
+      - "3478:3478/udp"
+      - "3478:3478/tcp"
+      - "49152-49200:49152-49200/udp"
+    healthcheck:
+      test: ["CMD-SHELL", "turnutils_stunclient 127.0.0.1 >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      APP_URL: ${APP_URL:-https://neqtra.com}
+      API_URL: ${API_URL:-https://neqtra.com}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://neqtra.com,https://www.neqtra.com}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-neqtra}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-neqtra_ai}?schema=public
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Set JWT_REFRESH_SECRET}
+      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set 64-char hex ENCRYPTION_KEY}
+      # System email (password resets). Without both, no reset email is sent.
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      BILLING_ALERT_FROM_EMAIL: ${BILLING_ALERT_FROM_EMAIL:-}
+      # Alerts when the background jobs or the voice server stop, see docs/BACKUPS_AND_ALERTS.md
+      HEARTBEAT_URL: ${HEARTBEAT_URL:-}
+      OUTBOUND_OUTBOX_ENABLED: ${OUTBOUND_OUTBOX_ENABLED:-false}
+      # AI Providers
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
+      # Telephony / Asterisk / coturn
+      ASTERISK_ARI_URL: http://asterisk:8088/ari
+      ASTERISK_ARI_USER: ${ASTERISK_ARI_USER:-neqtra_ari}
+      ASTERISK_ARI_PASSWORD: ${ASTERISK_ARI_PASSWORD}
+      ASTERISK_ARI_APP: ${ASTERISK_ARI_APP:-neqtra-dialer}
+      SIP_DOMAIN: ${SIP_DOMAIN:-neqtra.local}
+      SIP_WS_PUBLIC_URL: ${SIP_WS_PUBLIC_URL:-wss://neqtra.com/ws}
+      SIP_TEST_1001_PASSWORD: ${SIP_TEST_1001_PASSWORD}
+      SIP_TEST_1002_PASSWORD: ${SIP_TEST_1002_PASSWORD}
+      TURN_REALM: ${TURN_REALM:-neqtra.local}
+      TURN_STATIC_SECRET: ${TURN_STATIC_SECRET}
+      TURN_CREDENTIAL_TTL_SEC: ${TURN_CREDENTIAL_TTL_SEC:-3600}
+      TURN_URLS: stun:${VPS_PUBLIC_IP}:3478,turn:${VPS_PUBLIC_IP}:3478?transport=udp,turn:${VPS_PUBLIC_IP}:3478?transport=tcp
+      # No call is placed unless this is exactly "true"
+      VOICE_OUTBOUND_ENABLED: ${VOICE_OUTBOUND_ENABLED:-false}
+      # Dograh AI Voice
+      DOGRAH_API_URL: ${DOGRAH_API_URL:-https://voice-api.neqtra.com}
+      DOGRAH_API_KEY: ${DOGRAH_API_KEY:-}
+      DOGRAH_UI_URL: ${DOGRAH_UI_URL:-https://voice.neqtra.com}
+      # OAuth / Billing / Storage (optional — fill as needed in Coolify)
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+      S3_BUCKET: ${S3_BUCKET:-neqtra-uploads}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      RECORDINGS_S3_ENDPOINT: ${RECORDINGS_S3_ENDPOINT:-}
+      RECORDINGS_S3_ACCESS_KEY: ${RECORDINGS_S3_ACCESS_KEY:-}
+      RECORDINGS_S3_SECRET_KEY: ${RECORDINGS_S3_SECRET_KEY:-}
+      WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
+      WHISPER_SERVICE_URL: ${WHISPER_SERVICE_URL:-}
+      N8N_BASE_URL: ${N8N_BASE_URL:-}
+      N8N_API_KEY: ${N8N_API_KEY:-}
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.web
+      args:
+        VITE_API_URL: /api/v1
+    restart: unless-stopped
+    environment:
+      - SERVICE_FQDN_WEB_80=https://neqtra.com
+    depends_on:
+      api:
+        condition: service_healthy
+      asterisk:
+        condition: service_started
+    expose:
+      - "80"
+
+  # Daily database backup, see docs/BACKUPS_AND_ALERTS.md
+  backup:
+    build:
+      context: ./infra/backup
+      args:
+        PG_VERSION: "16"
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-neqtra}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-neqtra_ai}
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:-}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      BACKUP_S3_REGION: ${BACKUP_S3_REGION:-us-east-1}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_ACCESS_KEY: ${BACKUP_S3_ACCESS_KEY:-}
+      BACKUP_S3_SECRET_KEY: ${BACKUP_S3_SECRET_KEY:-}
+      BACKUP_HEARTBEAT_URL: ${BACKUP_HEARTBEAT_URL:-}
+    volumes:
+      - neqtra_backups:/backups
+
+volumes:
+  neqtra_backups:
+  neqtra_pgdata:
+  neqtra_redisdata:
+  asterisk_recordings:
+  asterisk_logs:

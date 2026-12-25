@@ -3,6 +3,24 @@ import { ZodError } from 'zod';
 import { AppError } from '@neqtra/shared';
 import { logger } from '../lib/logger.js';
 
+/** Database and body-parser errors that the request caused, not the server. */
+function knownError(err: unknown): { status: number; code: string; message: string } | null {
+  const { code, type } = (err ?? {}) as { code?: string; type?: string };
+  if (code === 'P2002') return { status: 409, code: 'CONFLICT', message: 'This already exists.' };
+  if (code === 'P2003') {
+    return { status: 409, code: 'CONFLICT', message: 'This is linked to something that does not exist or is still in use.' };
+  }
+  if (code === 'P2025') return { status: 404, code: 'NOT_FOUND', message: 'Not found' };
+  if (code === 'P2023') return { status: 400, code: 'INVALID_ID', message: 'That ID is not valid.' };
+  if (type === 'entity.parse.failed') {
+    return { status: 400, code: 'INVALID_JSON', message: 'The request is not valid JSON.' };
+  }
+  if (type === 'entity.too.large') {
+    return { status: 413, code: 'PAYLOAD_TOO_LARGE', message: 'This is too large to send at once.' };
+  }
+  return null;
+}
+
 export function errorHandler(
   err: unknown,
   req: Request,
@@ -35,6 +53,13 @@ export function errorHandler(
         details: fieldErrors,
       },
     });
+    return;
+  }
+
+  const known = knownError(err);
+  if (known) {
+    logger.warn({ err, path: req.path, method: req.method }, 'Request rejected');
+    res.status(known.status).json({ success: false, error: { code: known.code, message: known.message } });
     return;
   }
 

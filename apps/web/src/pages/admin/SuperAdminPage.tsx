@@ -1,13 +1,17 @@
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Shield, Activity, Building2 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useToastStore } from '../../store/toast';
+import { useAuthStore } from '../../store/auth';
 import { Button } from '../../components/ui/Button';
 import { Badge, Card } from '../../components/ui/Primitives';
 
 export function SuperAdminPage() {
   const queryClient = useQueryClient();
   const pushToast = useToastStore((s) => s.push);
+  const myOrganizations = useAuthStore((s) => s.user?.organizations);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
   const overviewQuery = useQuery({
     queryKey: ['admin-overview'],
@@ -58,6 +62,7 @@ export function SuperAdminPage() {
       queryClient.invalidateQueries({ queryKey: ['admin-overview'] });
       pushToast({ title: 'Tenant suspended (data preserved)', variant: 'warning' });
     },
+    onSettled: () => setConfirmingId(null),
   });
 
   const reactivateMutation = useMutation({
@@ -151,8 +156,24 @@ export function SuperAdminPage() {
                   <Button size="sm" variant="secondary" onClick={() => reactivateMutation.mutate(t.id)}>
                     Reactivate
                   </Button>
+                ) : myOrganizations?.some((o) => o.id === t.id) ? (
+                  <span className="text-xs text-[#6B7280]">Your business</span>
+                ) : confirmingId === t.id ? (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      loading={suspendMutation.isPending}
+                      onClick={() => suspendMutation.mutate(t.id)}
+                    >
+                      Yes, block their access
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setConfirmingId(null)}>
+                      Keep
+                    </Button>
+                  </>
                 ) : (
-                  <Button size="sm" variant="ghost" onClick={() => suspendMutation.mutate(t.id)}>
+                  <Button size="sm" variant="ghost" onClick={() => setConfirmingId(t.id)}>
                     Suspend
                   </Button>
                 )}

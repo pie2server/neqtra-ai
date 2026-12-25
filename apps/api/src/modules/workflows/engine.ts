@@ -12,8 +12,10 @@ import {
   resolveProviderRuntimeConfig,
 } from '../ai/ai.runtime.js';
 import { recordActivityEvent } from '../../lib/activity.js';
+import { AppError } from '@neqtra/shared';
+import { dispatchDialerWebhookEvent } from '../dialer/integrations-sync.service.js';
+import { notifyMembers, oncePerDay } from '../notifications/notify.js';
 import { computeScheduledResumeUtc, normalizeIanaTimeZone } from '../../lib/timezone.js';
-import { enqueueWorkflowExecutionJob } from '../../workers/queues.js';
 
 interface WorkflowGraph {
   nodes: WorkflowDefinitionNode[];
@@ -52,7 +54,9 @@ export async function executeWorkflowRun(input: {
 
   const nodeMap = new Map(graph.nodes.map((n) => [n.nodeKey, n]));
   const completedKeys = new Set(
-    exec.nodeExecutions.filter((ne) => ne.status === 'COMPLETED').map((ne) => ne.nodeKey)
+    exec.nodeExecutions
+      .filter((ne) => ne.status === 'COMPLETED' || ne.status === 'WAITING')
+      .map((ne) => ne.nodeKey)
   );
 
   const context: Record<string, unknown> = {
@@ -60,10 +64,38 @@ export async function executeWorkflowRun(input: {
     ...((exec.contextData as Record<string, unknown>) ?? {}),
   };
 
-  await prisma.workflowExecution.update({
-    where: { id: exec.id },
+  // Every status change below leaves a run alone that was cancelled in the meantime
+  const notCancelled = { id: exec.id, status: { not: 'CANCELLED' as const } };
+  const started = await prisma.workflowExecution.updateMany({
+    where: { id: exec.id, status: { notIn: ['CANCELLED', 'COMPLETED'] } },
     data: { status: 'RUNNING' },
   });
+  if (!started.count) return;
+  // Notes need an author: whoever started the run, or else whoever made the workflow
+  const authorId = input.actorId ?? exec.workflow.createdById;
+  // The wait is over. The time also shows the recovery worker that this run is alive.
+  await prisma.workflowNodeExecution.updateMany({
+    where: { executionId: exec.id, status: 'WAITING' },
+    data: { status: 'COMPLETED', completedAt: new Date() },
+  });
+
+  const branchOf = new Map(
+    exec.nodeExecutions.map((ne) => [ne.nodeKey, (ne.outputData as { branch?: string } | null)?.branch])
+  );
+  const nextKey = (nodeKey: string, branch?: string): string | undefined => {
+    const outgoing = graph.edges.filter((e) => e.sourceNodeKey === nodeKey);
+    if (!branch) return outgoing[0]?.targetNodeKey;
+    return (
+      outgoing.find((e) => e.conditionBranch === branch) ??
+      // An intent gate that says no must stop, unless it has a branch for exactly that
+      (nodeMap.get(nodeKey)?.nodeType === 'ai_classify'
+        ? undefined
+        : outgoing.find((e) => e.conditionBranch === 'default')) ??
+      (nodeMap.get(nodeKey)?.nodeType === 'request_approval'
+        ? outgoing.find((e) => !e.conditionBranch)
+        : undefined)
+    )?.targetNodeKey;
+  };
 
   const runStart = Date.now();
   let currentKey: string | undefined =
@@ -71,14 +103,7 @@ export async function executeWorkflowRun(input: {
 
   // If resuming from an approval node, jump straight to the approved/rejected branch target
   if (input.startNodeKey && input.branchOverride) {
-    const branchEdge =
-      graph.edges.find(
-        (e) => e.sourceNodeKey === input.startNodeKey && e.conditionBranch === input.branchOverride
-      ) ??
-      graph.edges.find(
-        (e) => e.sourceNodeKey === input.startNodeKey && (!e.conditionBranch || e.conditionBranch === 'default')
-      );
-    currentKey = branchEdge?.targetNodeKey;
+    currentKey = nextKey(input.startNodeKey, input.branchOverride);
   }
 
   let steps = 0;
@@ -90,15 +115,15 @@ export async function executeWorkflowRun(input: {
       const node = nodeMap.get(currentKey);
       if (!node) break;
 
-      await prisma.workflowExecution.update({
-        where: { id: exec.id },
+      const current = await prisma.workflowExecution.updateMany({
+        where: notCancelled,
         data: { currentNodeKey: node.nodeKey },
       });
+      if (!current.count) return;
 
       // Skip already-completed checkpointed node to prevent duplicate external actions
       if (completedKeys.has(node.nodeKey)) {
-        const nextEdge = graph.edges.find((e) => e.sourceNodeKey === node.nodeKey);
-        currentKey = nextEdge?.targetNodeKey;
+        currentKey = nextKey(node.nodeKey, branchOf.get(node.nodeKey));
         continue;
       }
 
@@ -147,10 +172,18 @@ export async function executeWorkflowRun(input: {
           creditsAlreadyReserved,
         });
         nodeOutput = { classification, safety };
+        if (typeof node.config.intent === 'string') {
+          const matched = classification.intent === node.config.intent;
+          const hasYesBranch = graph.edges.some(
+            (e) => e.sourceNodeKey === node.nodeKey && e.conditionBranch === 'true'
+          );
+          chosenBranch = matched ? (hasYesBranch ? 'true' : undefined) : 'false';
+          nodeOutput = { ...nodeOutput, matched, branch: chosenBranch };
+        }
       } else if (node.nodeType === 'crm_add_note') {
         const leadId = String((context.trigger as Record<string, unknown>)?.leadId ?? '');
         const content = String(node.config.content ?? 'Automated workflow note');
-        if (leadId && input.actorId) {
+        if (leadId && authorId) {
           const lead = await prisma.lead.findFirst({
             where: { id: leadId, organizationId, deletedAt: null },
           });
@@ -160,14 +193,14 @@ export async function executeWorkflowRun(input: {
                 organizationId,
                 workspaceId: lead.workspaceId,
                 leadId: lead.id,
-                authorId: input.actorId,
+                authorId,
                 content,
               },
             });
             await recordActivityEvent({
               organizationId,
               workspaceId: lead.workspaceId,
-              actorId: input.actorId,
+              actorId: authorId,
               leadId: lead.id,
               eventType: 'NOTE_ADDED',
               title: `Workflow "${exec.workflow.name}" added note`,
@@ -195,24 +228,15 @@ export async function executeWorkflowRun(input: {
       } else if (node.nodeType === 'comm_notify_team') {
         const title = String(node.config.title ?? `Workflow alert: ${exec.workflow.name}`);
         const body = String(node.config.body ?? `Triggered by ${exec.triggerEvent ?? 'workflow'}`);
-        const members = await prisma.organizationMember.findMany({
-          where: { organizationId },
-          select: { userId: true },
-          take: 10,
+        const notifiedUsers = await notifyMembers({
+          organizationId,
+          workspaceId: exec.workspaceId,
+          type: 'WORKFLOW_ALERT',
+          title,
+          body,
+          linkUrl: '/app/automations',
         });
-        if (members.length) {
-          await prisma.notification.createMany({
-            data: members.map((m) => ({
-              organizationId,
-              userId: m.userId,
-              type: 'WORKFLOW_ALERT',
-              title,
-              body,
-              linkUrl: `/app/automations`,
-            })),
-          });
-        }
-        nodeOutput = { notifiedUsers: members.length, title };
+        nodeOutput = { notifiedUsers, title };
       } else if (node.nodeType === 'delay') {
         const durationMin = Math.max(1, Number(node.config.durationMinutes ?? 60));
         const ws = await prisma.workspace.findUnique({
@@ -273,19 +297,10 @@ export async function executeWorkflowRun(input: {
             },
           });
 
-          const delayMs = Math.max(0, resumeAt.getTime() - Date.now());
-          await enqueueWorkflowExecutionJob({
-            executionId: exec.id,
-            organizationId,
-            startNodeKey: nextEdge.targetNodeKey,
-            actorId: input.actorId,
-            delayMs,
-            idempotencySuffix: `delay_${node.nodeKey}`,
-          });
         }
 
-        await prisma.workflowExecution.update({
-          where: { id: exec.id },
+        await prisma.workflowExecution.updateMany({
+          where: notCancelled,
           data: {
             status: 'WAITING',
             contextData: redactSensitivePayload(context) as Prisma.InputJsonValue,
@@ -309,6 +324,16 @@ export async function executeWorkflowRun(input: {
             expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
           },
         });
+        await notifyMembers({
+          organizationId,
+          workspaceId,
+          permission: 'inbox:approve',
+          type: 'APPROVAL',
+          title: `Workflow needs your OK: ${exec.workflow.name}`,
+          body: approval.actionSummary,
+          linkUrl: '/app/automations?tab=executions',
+          dedupeKey: `workflow-approval_${approval.id}`,
+        });
 
         await prisma.workflowNodeExecution.upsert({
           where: { executionId_nodeKey: { executionId: exec.id, nodeKey: node.nodeKey } },
@@ -329,8 +354,8 @@ export async function executeWorkflowRun(input: {
           },
         });
 
-        await prisma.workflowExecution.update({
-          where: { id: exec.id },
+        await prisma.workflowExecution.updateMany({
+          where: notCancelled,
           data: {
             status: 'AWAITING_APPROVAL',
             contextData: redactSensitivePayload(context) as Prisma.InputJsonValue,
@@ -338,8 +363,23 @@ export async function executeWorkflowRun(input: {
           },
         });
         return;
+      } else if (node.nodeType === 'n8n_trigger') {
+        const { deliveries } = await dispatchDialerWebhookEvent({
+          organizationId,
+          workspaceId,
+          event: 'workflow.step',
+          entityId: `${exec.id}:${node.nodeKey}`,
+          data: { workflow: exec.workflow.name, step: node.label, ...(context.trigger as object) },
+          toAll: true,
+        });
+        if (deliveries.some((d) => !d.success)) {
+          throw new AppError(502, 'WEBHOOK_FAILED', 'A webhook of this workspace did not accept the data.');
+        }
+        nodeOutput = deliveries.length
+          ? { deliveredTo: deliveries.length }
+          : { skipped: true, reason: 'This workspace has no webhook yet. Add one under Integrations.' };
       } else {
-        nodeOutput = { executed: true, nodeType: node.nodeType };
+        nodeOutput = { skipped: true, reason: `Unknown step type "${node.nodeType}"` };
       }
 
       context[node.nodeKey] = nodeOutput;
@@ -366,16 +406,11 @@ export async function executeWorkflowRun(input: {
         },
       });
 
-      const outgoing = graph.edges.filter((e) => e.sourceNodeKey === node.nodeKey);
-      const nextEdge = chosenBranch
-        ? outgoing.find((e) => e.conditionBranch === chosenBranch) ??
-          outgoing.find((e) => e.conditionBranch === 'default')
-        : outgoing[0];
-      currentKey = nextEdge?.targetNodeKey;
+      currentKey = nextKey(node.nodeKey, chosenBranch);
     }
 
-    await prisma.workflowExecution.update({
-      where: { id: exec.id },
+    const finished = await prisma.workflowExecution.updateMany({
+      where: notCancelled,
       data: {
         status: 'COMPLETED',
         contextData: redactSensitivePayload(context) as Prisma.InputJsonValue,
@@ -383,6 +418,7 @@ export async function executeWorkflowRun(input: {
         completedAt: new Date(),
       },
     });
+    if (!finished.count) return;
 
     await prisma.workflow.update({
       where: { id: exec.workflowId },
@@ -394,8 +430,8 @@ export async function executeWorkflowRun(input: {
     });
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : 'Workflow execution failed';
-    await prisma.workflowExecution.update({
-      where: { id: exec.id },
+    await prisma.workflowExecution.updateMany({
+      where: notCancelled,
       data: {
         status: 'FAILED',
         error: errMsg,
@@ -410,5 +446,37 @@ export async function executeWorkflowRun(input: {
         totalExecutions: { increment: 1 },
       },
     });
+    await notifyMembers({
+      organizationId,
+      workspaceId,
+      permission: 'workflows:write',
+      type: 'PROBLEM',
+      title: `Workflow stopped: ${exec.workflow.name}`,
+      body:
+        err instanceof AppError ? err.message : 'One of its steps failed. Open it to see which one.',
+      linkUrl: '/app/automations?tab=executions',
+      dedupeKey: oncePerDay(`workflow_${exec.workflowId}`),
+    });
   }
+}
+
+/** Stops a run and everything it still waits for. Returns false when it had already ended. */
+export async function cancelWorkflowRun(executionId: string): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    // Checked in the update itself: the run may finish while somebody is looking at it.
+    const cancelled = await tx.workflowExecution.updateMany({
+      where: { id: executionId, status: { in: ['PENDING', 'RUNNING', 'WAITING', 'AWAITING_APPROVAL'] } },
+      data: { status: 'CANCELLED', completedAt: new Date(), cancelledAt: new Date() },
+    });
+    if (cancelled.count === 0) return false;
+    await tx.workflowSchedule.updateMany({
+      where: { executionId, status: 'SCHEDULED' },
+      data: { status: 'CANCELLED' },
+    });
+    await tx.workflowApproval.updateMany({
+      where: { executionId, status: 'PENDING' },
+      data: { status: 'EXPIRED', decidedAt: new Date() },
+    });
+    return true;
+  });
 }

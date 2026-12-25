@@ -10,6 +10,7 @@ const runId = crypto.randomBytes(4).toString('hex');
 const PW = 'Invite-Flow-Phrase-77';
 const emails: string[] = [];
 const orgIds: string[] = [];
+let inviteTestPlanId = '';
 const mail = (label: string) => {
   const e = `inv-${label}-${runId}@neqtra-test.com`;
   emails.push(e);
@@ -22,6 +23,26 @@ async function owner(label: string): Promise<Session> {
   expect(r.status).toBe(201);
   const org = r.body.data.user.organizations[0];
   orgIds.push(org.id);
+  const testPlan = await prisma.plan.upsert({
+    where: { code: `inv-test-${runId}` },
+    create: {
+      code: `inv-test-${runId}`,
+      name: 'Invite Test',
+      monthlyPriceCents: 0,
+      yearlyPriceCents: 0,
+      maxUsers: 500,
+      maxWorkspaces: 100,
+      maxAgents: 250,
+      maxActiveWorkflows: 500,
+      monthlyExecutions: 100000,
+      monthlyAiCredits: 100000,
+      features: {},
+      isActive: false,
+    },
+    update: { maxUsers: 500 },
+  });
+  inviteTestPlanId = testPlan.id;
+  await prisma.subscription.updateMany({ where: { organizationId: org.id }, data: { planId: testPlan.id } });
   return { token: r.body.data.accessToken, orgId: org.id, wsId: org.workspaces[0].id, userId: r.body.data.user.id };
 }
 const as = (s: Session) => ({ Authorization: `Bearer ${s.token}`, 'X-Organization-Id': s.orgId });
@@ -40,6 +61,7 @@ beforeAll(async () => {
 afterAll(async () => {
   for (const id of orgIds) await prisma.organization.deleteMany({ where: { id } }).catch(() => {});
   for (const email of emails) await prisma.user.deleteMany({ where: { email } }).catch(() => {});
+  if (inviteTestPlanId) await prisma.plan.deleteMany({ where: { id: inviteTestPlanId } }).catch(() => {});
 });
 
 describe('D2 invitations', () => {

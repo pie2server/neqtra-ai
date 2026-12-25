@@ -1,0 +1,26 @@
+{
+  "id": "/app",
+  "name": "Neqtra AI",
+  "short_name": "Neqtra",
+  "description": "Your inbox, AI replies and bookings.",
+  "start_url": "/app/inbox",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "/icons/icon-green-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-green-512.png", "sizes": "512x512", "type": "image/png" },
+    {
+      "src": "/icons/icon-green-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    { "name": "Inbox", "url": "/app/inbox" },
+    { "name": "Drafts to approve", "url": "/app/agents?tab=approvals" },
+    { "name": "Bookings", "url": "/app/meetings" }
+  ]
+}

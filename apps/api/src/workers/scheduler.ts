@@ -10,6 +10,18 @@ import {
   type BlockedCode,
 } from '../modules/messaging/outbox.service.js';
 import { logger } from '../lib/logger.js';
+import { runTrialExpirationSweep } from '../modules/billing/trial-lifecycle.service.js';
+import { runSlaAutoEscalationSweep } from '../modules/inbox/sla.service.js';
+import {
+  getMailboxRotationPool,
+  runBounceRateCircuitBreaker,
+} from '../modules/workflows/outbound-rotation.js';
+import { startDailyWorkflows } from '../modules/workflows/events.js';
+import { processDueSequenceSteps } from '../modules/workflows/sequence-runner.js';
+import { reportHealth } from '../lib/heartbeat.js';
+import { syncAllReceptionists } from '../modules/receptionist/receptionist.service.js';
+import { eraseRecordings } from '../modules/dialer/recording-storage.service.js';
+import { stoppedOrganizationIds } from '../lib/org-status.js';
 import { realtimeBus } from '../lib/realtime.js';
 import { createBullMQConnection } from '../lib/redis.js';
 import { registerDistributedRateLimiter } from '../lib/redis-rate-limit.js';
@@ -39,6 +51,8 @@ export interface WorkerTickSummary {
   processedSequenceSteps: number;
   stoppedSequences: number;
   failedDeliveries: number;
+  slaEscalations: number;
+  mailboxesPausedByBounce: number;
   lastRunAt: string;
 }
 
@@ -46,6 +60,7 @@ let workerTimer: NodeJS.Timeout | null = null;
 let inFlightTick: Promise<WorkerTickSummary> | null = null;
 let shuttingDown = false;
 let activeBullMQWorkers: { close: () => Promise<void> } | null = null;
+let lastPeriodicGuardAt = 0;
 
 let lastSummary: WorkerTickSummary = {
   recoveredStalledExecutions: 0,
@@ -54,6 +69,8 @@ let lastSummary: WorkerTickSummary = {
   processedSequenceSteps: 0,
   stoppedSequences: 0,
   failedDeliveries: 0,
+  slaEscalations: 0,
+  mailboxesPausedByBounce: 0,
   lastRunAt: new Date(0).toISOString(),
 };
 
@@ -74,6 +91,7 @@ const stripMarker = (reason: string) => reason.replace(/^\[dispatching (via outb
 const BLOCK_STOPS: Partial<Record<BlockedCode, { status: string; stopReason: string }>> = {
   BLOCKED_OPTED_OUT: { status: 'STOPPED_OPT_OUT', stopReason: 'Contact opted out' },
   BLOCKED_CONTACT_DELETED: { status: 'CANCELLED', stopReason: 'Contact deleted' },
+  BLOCKED_NO_EMAIL: { status: 'STOPPED_NO_EMAIL', stopReason: 'Contact has no email address' },
   BLOCKED_SEQUENCE_CONVERSATION_CLOSED: {
     status: 'STOPPED_CONVERSATION_CLOSED',
     stopReason: "Contact's latest conversation was closed or archived",
@@ -174,6 +192,8 @@ export async function processSingleEnrollmentStep(
   if (!enr || enr.status !== 'ACTIVE' || !enr.nextRunAt || enr.nextRunAt > now) {
     return 'skipped';
   }
+  // Queued just before the customer was suspended or closed: the step waits, like the others
+  if ((await stoppedOrganizationIds()).includes(enr.organizationId)) return 'skipped';
 
   const [contact, workspace] = await Promise.all([
     prisma.contact.findFirst({ where: { id: enr.contactId, deletedAt: null } }),
@@ -270,6 +290,33 @@ export async function processSingleEnrollmentStep(
     }
   }
 
+  // Omnichannel steps (Smart Dialer voice calls & LinkedIn touchpoints) route through sequence-runner
+  if (step.channel === 'voice_call' || step.channel === 'linkedin') {
+    const run = await processDueSequenceSteps({
+      organizationId: enr.organizationId,
+      workspaceId: enr.workspaceId,
+      actorUserId: null,
+      sequenceId: enr.sequenceId,
+      limit: 1,
+    });
+    if (run.stopped > 0) return 'stopped';
+    if (run.deferred > 0) return 'deferred';
+    return run.sent > 0 || run.completed > 0 ? 'processed' : 'skipped';
+  }
+
+  // Enforce mailbox rotation daily send caps & bounce-rate circuit breaker for email steps
+  if (step.channel === 'email') {
+    // No mailbox at all is not a full one: it goes on to the outbox, which reports the failed delivery
+    const pool = await getMailboxRotationPool(enr.organizationId, enr.workspaceId);
+    if (pool.totalMailboxes > 0 && pool.activeMailboxes === 0) {
+      await prisma.workflowEnrollment.updateMany({
+        where: { id: enr.id, status: 'ACTIVE', currentStep: enr.currentStep },
+        data: { nextRunAt: new Date(now.getTime() + 60 * 60 * 1000) },
+      });
+      return 'deferred';
+    }
+  }
+
   // Without the outbox table there is no durable intent to send through: leave the step due.
   if (!(await outboxReady())) return 'deferred';
 
@@ -293,7 +340,7 @@ export async function processSingleEnrollmentStep(
     organizationId: enr.organizationId,
     workspaceId: enr.workspaceId,
     channel: step.channel,
-    recipientAddress: contact.email,
+    recipientAddress: contact.email ?? '', // no email: the outbox guard stops it as BLOCKED_NO_EMAIL
     subject: step.subject ?? `Follow-up: ${enr.sequence.name}`,
     bodyText,
   };
@@ -401,6 +448,8 @@ export async function runWorkerRecoveryTick(options?: {
   organizationId?: string;
 }): Promise<WorkerTickSummary> {
   const now = new Date();
+  // Their work waits, and goes on if the customer comes back
+  const stopped = await stoppedOrganizationIds();
   const staleCutoff = new Date(now.getTime() - (options?.staleThresholdMs ?? 5 * 60 * 1000));
 
   let recoveredStalledExecutions = 0;
@@ -415,7 +464,12 @@ export async function runWorkerRecoveryTick(options?: {
     where: {
       status: 'RUNNING',
       startedAt: { lt: staleCutoff },
+      // A run that waited for days started long ago, but is busy again right now
+      nodeExecutions: {
+        none: { OR: [{ startedAt: { gte: staleCutoff } }, { completedAt: { gte: staleCutoff } }] },
+      },
       ...(options?.organizationId ? { organizationId: options.organizationId } : {}),
+      workflow: { organizationId: { notIn: stopped } },
     },
     take: 20,
   });
@@ -441,7 +495,7 @@ export async function runWorkerRecoveryTick(options?: {
     where: {
       status: 'SCHEDULED',
       resumeAt: { lte: now },
-      ...(options?.organizationId ? { organizationId: options.organizationId } : {}),
+      organizationId: { equals: options?.organizationId, notIn: stopped },
     },
     take: 25,
     orderBy: { resumeAt: 'asc' },
@@ -524,7 +578,7 @@ export async function runWorkerRecoveryTick(options?: {
     where: {
       status: 'ACTIVE',
       nextRunAt: { lte: now },
-      ...(options?.organizationId ? { organizationId: options.organizationId } : {}),
+      organizationId: { equals: options?.organizationId, notIn: stopped },
     },
     select: { id: true },
     take: 25,
@@ -545,6 +599,52 @@ export async function runWorkerRecoveryTick(options?: {
     }
   }
 
+  // 5. Periodic 24/7 operational guards (every 5 minutes):
+  //    - Speed-to-Lead SLA auto-escalation for unworked hot inbound leads
+  //    - Bounce-rate circuit breaker (>3% 24h bounce rate pauses outbound mailbox rotation)
+  //    - 14-day free trial expiration & credit freeze sweep
+  let slaEscalations = 0;
+  let mailboxesPausedByBounce = 0;
+  if (!options?.organizationId && Date.now() - lastPeriodicGuardAt >= 5 * 60 * 1000) {
+    lastPeriodicGuardAt = Date.now();
+    try {
+      const sla = await runSlaAutoEscalationSweep(15);
+      slaEscalations = sla.escalatedCount;
+      if (slaEscalations > 0) {
+        logger.info({ slaEscalations }, 'sla.auto_escalation_sweep');
+      }
+    } catch (err) {
+      logger.error({ error: (err as Error).message?.slice(0, 300) }, 'sla.auto_escalation_failed');
+    }
+    try {
+      const bounce = await runBounceRateCircuitBreaker(0.03);
+      mailboxesPausedByBounce = bounce.pausedMailboxes;
+      if (mailboxesPausedByBounce > 0) {
+        logger.warn({ mailboxesPausedByBounce }, 'mailbox.bounce_guard_triggered');
+      }
+    } catch (err) {
+      logger.error({ error: (err as Error).message?.slice(0, 300) }, 'mailbox.bounce_guard_failed');
+    }
+    await startDailyWorkflows();
+    try {
+      await syncAllReceptionists();
+    } catch (err) {
+      logger.error({ error: (err as Error).message?.slice(0, 300) }, 'receptionist.sweep_failed');
+    }
+    try {
+      const { failed } = await eraseRecordings();
+      if (failed > 0) logger.error({ failed }, 'recordings.erase_failed');
+    } catch (err) {
+      logger.error({ error: (err as Error).message?.slice(0, 300) }, 'recordings.erase_failed');
+    }
+    try {
+      await runTrialExpirationSweep();
+    } catch (err) {
+      logger.error({ error: (err as Error).message?.slice(0, 300) }, 'trial.expiration_sweep_failed');
+    }
+    await reportHealth();
+  }
+
   lastSummary = {
     recoveredStalledExecutions,
     processedSchedules,
@@ -552,6 +652,8 @@ export async function runWorkerRecoveryTick(options?: {
     processedSequenceSteps,
     stoppedSequences,
     failedDeliveries,
+    slaEscalations,
+    mailboxesPausedByBounce,
     lastRunAt: new Date().toISOString(),
   };
 
@@ -566,7 +668,7 @@ export async function dispatchDueSequenceJobsToBullMQ(organizationId?: string): 
     where: {
       status: 'ACTIVE',
       nextRunAt: { lte: new Date() },
-      ...(organizationId ? { organizationId } : {}),
+      organizationId: { equals: organizationId, notIn: await stoppedOrganizationIds() },
     },
     select: { id: true, organizationId: true, currentStep: true, stopReason: true },
     take: 50,
@@ -639,6 +741,7 @@ export function createBullMQWorkers(options?: { workerId?: string; concurrency?:
       if (job.name === 'sequence.coordinator-tick') {
         const queued = await dispatchDueSequenceJobsToBullMQ();
         const summary = await runWorkerRecoveryTick();
+        void runTrialExpirationSweep();
         return { queued, summary, workerId };
       }
 

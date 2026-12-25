@@ -88,7 +88,7 @@ export function AdminReleasesPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-display font-bold text-[#141414]">
+        <h1 className="text-xl font-display font-bold text-[#111827]">
           Publishing &amp; Configuration Governance
         </h1>
         <p className="text-xs text-[#6B7280] mt-0.5">
@@ -100,7 +100,7 @@ export function AdminReleasesPage() {
         <select
           value={domainFilter}
           onChange={(e) => setDomainFilter(e.target.value)}
-          className="h-9 px-3 rounded-lg border border-[#E5E5E5] bg-white text-xs text-[#141414]"
+          className="h-9 px-3 rounded-lg border border-[#E5E7EB] bg-white text-xs text-[#111827]"
         >
           <option value="ALL">All Domains</option>
           <option value="BRAND_TOKENS">Brand Tokens</option>
@@ -112,7 +112,7 @@ export function AdminReleasesPage() {
         <select
           value={scopeFilter}
           onChange={(e) => setScopeFilter(e.target.value)}
-          className="h-9 px-3 rounded-lg border border-[#E5E5E5] bg-white text-xs text-[#141414]"
+          className="h-9 px-3 rounded-lg border border-[#E5E7EB] bg-white text-xs text-[#111827]"
         >
           <option value="ALL">All Scopes</option>
           <option value="GLOBAL">Global</option>
@@ -134,7 +134,7 @@ export function AdminReleasesPage() {
             header: 'Domain / Key',
             render: (r) => (
               <div>
-                <p className="font-semibold text-[#141414]">
+                <p className="font-semibold text-[#111827]">
                   {r.domain} · <span className="font-mono">{r.slugOrKey}</span>
                 </p>
                 <p className="text-[11px] text-[#6B7280]">
@@ -158,7 +158,7 @@ export function AdminReleasesPage() {
             header: 'Release Notes & Author',
             render: (r) => (
               <div className="max-w-xs">
-                <p className="text-xs text-[#141414] truncate">{r.releaseNotes ?? '—'}</p>
+                <p className="text-xs text-[#111827] truncate">{r.releaseNotes ?? '—'}</p>
                 <p className="text-[11px] text-[#6B7280]">{r.createdBy?.email}</p>
               </div>
             ),
@@ -212,8 +212,8 @@ export function AdminReleasesPage() {
               detailQuery.data.version.configJson !== null &&
               typeof detailQuery.data.activePublished.configJson === 'object' &&
               detailQuery.data.activePublished.configJson !== null && (
-                <div className="rounded-lg border border-[#E5E5E5] bg-[#FAFAFA] px-3 py-2 text-xs flex flex-wrap items-center gap-1.5">
-                  <span className="font-semibold text-[#141414]">Changed Top-Level Keys:</span>
+                <div className="rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-2 text-xs flex flex-wrap items-center gap-1.5">
+                  <span className="font-semibold text-[#111827]">Changed Top-Level Keys:</span>
                   {(() => {
                     const a = detailQuery.data!.version.configJson as Record<string, unknown>;
                     const b = detailQuery.data!.activePublished!.configJson as Record<string, unknown>;
@@ -234,15 +234,15 @@ export function AdminReleasesPage() {
               )}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px]">
               <Card className="p-3 space-y-2">
-                <p className="font-semibold text-[#141414] flex items-center gap-1.5">
-                  <GitCompare className="h-3.5 w-3.5 text-[#17823E]" /> Selected Snapshot (v{detailQuery.data.version.version})
+                <p className="font-semibold text-[#111827] flex items-center gap-1.5">
+                  <GitCompare className="h-3.5 w-3.5 text-[#059669]" /> Selected Snapshot (v{detailQuery.data.version.version})
                 </p>
                 <pre className="bg-[#FAFAFA] p-2.5 rounded-lg overflow-auto max-h-96 font-mono">
                   {JSON.stringify(detailQuery.data.version.configJson, null, 2)}
                 </pre>
               </Card>
               <Card className="p-3 space-y-2">
-                <p className="font-semibold text-[#141414]">
+                <p className="font-semibold text-[#111827]">
                   Currently Live ({detailQuery.data.activePublished ? `v${detailQuery.data.activePublished.version}` : 'Code Default'})
                 </p>
                 <pre className="bg-[#FAFAFA] p-2.5 rounded-lg overflow-auto max-h-96 font-mono">

@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { api, ApiClientError } from '../../../lib/api';
 import { useToastStore } from '../../../store/toast';
+import { useAuthStore } from '../../../store/auth';
 import { Badge, Card } from '../../ui/Primitives';
 import { Button } from '../../ui/Button';
 import { AuditTimeline, ConfirmationDialog, StatusIndicator } from '../AdminPrimitives';
@@ -11,6 +12,7 @@ import type { TenantDetailDTO } from './types';
 export function TenantOverviewSection({ org }: { org: TenantDetailDTO }) {
   const qc = useQueryClient();
   const pushToast = useToastStore((s) => s.push);
+  const myOrganizations = useAuthStore((s) => s.user?.organizations);
   const [noteInput, setNoteInput] = useState('');
   const [confirmSuspend, setConfirmSuspend] = useState(false);
 
@@ -59,7 +61,7 @@ export function TenantOverviewSection({ org }: { org: TenantDetailDTO }) {
 
         <Card className="p-4">
           <p className="text-[#6B7280]">Plan &amp; Credits</p>
-          <p className="text-base font-bold text-[#141414] mt-1">
+          <p className="text-base font-bold text-[#111827] mt-1">
             {org.subscription?.plan.name ?? 'No Active Plan'}
           </p>
           <p className="text-[11px] text-[#6B7280] mt-1">
@@ -69,7 +71,7 @@ export function TenantOverviewSection({ org }: { org: TenantDetailDTO }) {
 
         <Card className="p-4">
           <p className="text-[#6B7280]">Seat &amp; Workspace Scale</p>
-          <p className="text-base font-bold text-[#141414] mt-1">
+          <p className="text-base font-bold text-[#111827] mt-1">
             {org._count.members} users · {org._count.workspaces} workspaces
           </p>
           <p className="text-[11px] text-[#6B7280] mt-1">
@@ -93,8 +95,10 @@ export function TenantOverviewSection({ org }: { org: TenantDetailDTO }) {
                 loading={suspendMutation.isPending}
                 onClick={() => suspendMutation.mutate(false)}
               >
-                <ShieldCheck className="h-3.5 w-3.5 text-[#17823E]" /> Reactivate Organization
+                <ShieldCheck className="h-3.5 w-3.5 text-[#059669]" /> Reactivate Organization
               </Button>
+            ) : myOrganizations?.some((o) => o.id === org.id) ? (
+              <p className="text-xs text-[#6B7280]">This is your own business.</p>
             ) : (
               <Button size="sm" variant="danger" className="w-full" onClick={() => setConfirmSuspend(true)}>
                 <ShieldAlert className="h-3.5 w-3.5" /> Suspend Organization
@@ -115,7 +119,7 @@ export function TenantOverviewSection({ org }: { org: TenantDetailDTO }) {
             {org.workspaces.map((w) => (
               <div key={w.id} className="py-2.5 flex items-center justify-between gap-2">
                 <div>
-                  <p className="font-semibold text-[#141414]">{w.name}</p>
+                  <p className="font-semibold text-[#111827]">{w.name}</p>
                   <p className="text-[11px] font-mono text-[#6B7280]">
                     {w.slug} · TZ: {w.timezone}
                   </p>
@@ -138,7 +142,7 @@ export function TenantOverviewSection({ org }: { org: TenantDetailDTO }) {
               value={noteInput}
               onChange={(e) => setNoteInput(e.target.value)}
               placeholder="Record audited internal operator note..."
-              className="flex-1 h-9 px-3 rounded-lg border border-[#E5E5E5] text-xs"
+              className="flex-1 h-9 px-3 rounded-lg border border-[#E5E7EB] text-xs"
             />
             <Button
               size="sm"
@@ -155,7 +159,7 @@ export function TenantOverviewSection({ org }: { org: TenantDetailDTO }) {
             ) : (
               org.adminNotes.map((n) => (
                 <div key={n.id} className="py-2">
-                  <p className="text-[#141414]">{n.content}</p>
+                  <p className="text-[#111827]">{n.content}</p>
                   <p className="text-[10px] text-[#6B7280] mt-0.5">
                     {n.author.email} · {new Date(n.createdAt).toLocaleString()}
                   </p>
@@ -178,7 +182,7 @@ export function TenantOverviewSection({ org }: { org: TenantDetailDTO }) {
               org.supportTickets.map((t) => (
                 <div key={t.id} className="py-2 flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="font-medium text-[#141414] truncate">{t.subject}</p>
+                    <p className="font-medium text-[#111827] truncate">{t.subject}</p>
                     <p className="text-[11px] text-[#6B7280]">
                       Severity: {t.severity} · {new Date(t.createdAt).toLocaleDateString()}
                     </p>

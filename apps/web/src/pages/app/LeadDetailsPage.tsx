@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Building2, Mail, Phone, Globe, Calendar, StickyNote } from 'lucide-react';
+import { ArrowLeft, Building2, Mail, Phone, Globe, Calendar, StickyNote, Sparkles } from 'lucide-react';
 import { api, ApiClientError } from '../../lib/api';
 import { useAuthStore } from '../../store/auth';
 import { useToastStore } from '../../store/toast';
@@ -24,11 +24,25 @@ interface LeadDetail {
   stageId: string | null;
   ownerId: string | null;
   notes: string | null;
+  customFields?: {
+    aiEnrichmentBrief?: {
+      domain: string;
+      websiteUrl: string;
+      companyName: string;
+      industry: string;
+      companySummary: string;
+      valueProposition: string;
+      likelyPainPoints: string[];
+      suggestedAngles: string[];
+      source: 'website' | 'profile';
+      enrichedAt: string;
+    };
+  } | null;
   contact: {
     id: string;
     firstName: string;
     lastName: string | null;
-    email: string;
+    email: string | null;
     phone: string | null;
     company: string | null;
     website: string | null;
@@ -104,6 +118,24 @@ export function LeadDetailsPage() {
     },
   });
 
+  const enrichMutation = useMutation({
+    mutationFn: () =>
+      api.post(`/leads/${id}/enrich`, {
+        websiteUrl: leadQuery.data?.contact.website ?? undefined,
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['lead', id] });
+      pushToast({ title: 'AI company research brief updated', variant: 'success' });
+    },
+    onError: (err) => {
+      pushToast({
+        title: 'Enrichment failed',
+        description: err instanceof ApiClientError ? err.message : 'Unable to research domain',
+        variant: 'warning',
+      });
+    },
+  });
+
   if (leadQuery.isLoading) {
     return (
       <div className="space-y-4">
@@ -141,7 +173,7 @@ export function LeadDetailsPage() {
             </h1>
             <p className="text-xs text-[#6B7280]">
               {lead.contact.jobTitle ? `${lead.contact.jobTitle} at ` : ''}
-              {lead.contact.company ?? lead.contact.email}
+              {lead.contact.company ?? lead.contact.email ?? lead.contact.phone}
             </p>
           </div>
         </div>
@@ -178,10 +210,12 @@ export function LeadDetailsPage() {
             </h2>
             <div className="space-y-2.5 text-xs">
               <p className="flex items-center gap-2 text-[#111827]">
-                <Mail className="h-3.5 w-3.5 text-[#6B7280]" /> {lead.contact.email}
+                <Mail className="h-3.5 w-3.5 text-[#6B7280]" /> {lead.contact.email ?? '—'}
               </p>
-              <p className="flex items-center gap-2 text-[#111827]">
-                <Phone className="h-3.5 w-3.5 text-[#6B7280]" /> {lead.contact.phone ?? '—'}
+              <p className="flex items-center justify-between gap-2 text-[#111827]">
+                <span className="flex items-center gap-2">
+                  <Phone className="h-3.5 w-3.5 text-[#6B7280]" /> {lead.contact.phone ?? '—'}
+                </span>
               </p>
               <p className="flex items-center gap-2 text-[#111827]">
                 <Building2 className="h-3.5 w-3.5 text-[#6B7280]" /> {lead.contact.company ?? '—'}
@@ -233,8 +267,73 @@ export function LeadDetailsPage() {
           </Card>
         </div>
 
-        {/* Right Column: Notes & Activity Timeline */}
+        {/* Right Column: AI Research Brief, Notes & Activity Timeline */}
         <div className="lg:col-span-8 space-y-5">
+          <Card className="p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4" style={{ color: 'var(--cb-primary-ink, #1d5578)' }} />
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--cb-muted,#4c5a65)]">
+                  AI Company Research Brief
+                </h2>
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={enrichMutation.isPending}
+                onClick={() => enrichMutation.mutate()}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {lead.customFields?.aiEnrichmentBrief ? 'Refresh Brief' : 'Research & Enrich'}
+              </Button>
+            </div>
+
+            {lead.customFields?.aiEnrichmentBrief ? (
+              <div className="space-y-3 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="brand">{lead.customFields.aiEnrichmentBrief.industry}</Badge>
+                  <Badge variant="neutral">
+                    {lead.customFields.aiEnrichmentBrief.source === 'website'
+                      ? `Live website: ${lead.customFields.aiEnrichmentBrief.domain}`
+                      : 'Profile synthesis'}
+                  </Badge>
+                  <span className="text-[11px] text-[var(--cb-faint,#64748b)] ml-auto">
+                    Updated {new Date(lead.customFields.aiEnrichmentBrief.enrichedAt).toLocaleString()}
+                  </span>
+                </div>
+                <p className="text-[var(--cb-text,#14202a)] leading-relaxed">
+                  {lead.customFields.aiEnrichmentBrief.companySummary}
+                </p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                  <div className="rounded-2xl border border-[var(--cb-line,rgba(20,32,42,0.08))] bg-[var(--cb-well,rgba(20,32,42,0.04))] p-3 space-y-1.5">
+                    <p className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--cb-muted,#4c5a65)]">
+                      Likely Pain Points
+                    </p>
+                    <ul className="list-disc pl-4 space-y-1 text-[11.5px] text-[var(--cb-text,#14202a)]">
+                      {lead.customFields.aiEnrichmentBrief.likelyPainPoints.map((p, idx) => (
+                        <li key={idx}>{p}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="rounded-2xl border border-[var(--cb-line,rgba(20,32,42,0.08))] bg-[var(--cb-well,rgba(20,32,42,0.04))] p-3 space-y-1.5">
+                    <p className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--cb-muted,#4c5a65)]">
+                      Suggested Sales Angles
+                    </p>
+                    <ul className="list-disc pl-4 space-y-1 text-[11.5px] text-[var(--cb-text,#14202a)]">
+                      {lead.customFields.aiEnrichmentBrief.suggestedAngles.map((a, idx) => (
+                        <li key={idx}>{a}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-[var(--cb-muted,#4c5a65)] leading-relaxed">
+                Click <strong>Research &amp; Enrich</strong> to scan this lead&rsquo;s company domain and generate tailored pain points &amp; outreach angles automatically injected into AI replies.
+              </p>
+            )}
+          </Card>
+
           <Card className="p-5 space-y-3">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280] flex items-center gap-1.5">
               <StickyNote className="h-3.5 w-3.5" /> Internal Notes

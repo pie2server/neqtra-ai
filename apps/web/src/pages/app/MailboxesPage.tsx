@@ -19,8 +19,10 @@ import {
   Check,
   ExternalLink,
   Plug,
+  ShieldCheck,
 } from 'lucide-react';
 import { api, ApiClientError } from '../../lib/api';
+import { startOneClickConnect } from '../../lib/integrations';
 import { useAuthStore } from '../../store/auth';
 import { useToastStore } from '../../store/toast';
 import { Badge, Skeleton } from '../../components/ui/Primitives';
@@ -46,6 +48,26 @@ const GRID_BG_STYLE = {
     'linear-gradient(to right, rgba(16,185,129,0.05) 1px, transparent 1px), linear-gradient(to bottom, rgba(16,185,129,0.05) 1px, transparent 1px)',
   backgroundSize: '20px 20px',
 };
+
+interface DeliverabilityDTO {
+  checkedAt: string;
+  outbound30d: {
+    sent: number;
+    failed: number;
+    bounced: number;
+    deliveryRatePct: number;
+  };
+  domains: Array<{
+    domain: string;
+    mailboxes: string[];
+    score: number;
+    mx: { status: 'pass' | 'warn' | 'fail'; detail: string };
+    spf: { status: 'pass' | 'warn' | 'fail'; record: string | null; detail: string };
+    dmarc: { status: 'pass' | 'warn' | 'fail'; record: string | null; detail: string };
+    dkim: { status: 'pass' | 'warn' | 'fail'; selector: string | null; detail: string };
+    recommendations: string[];
+  }>;
+}
 
 const DIRECT_PROVIDERS = ['gmail', 'outlook', 'smtp', 'imap'];
 const OUTBOUND_PROVIDERS = ['smartlead', 'instantly', 'lemlist'];
@@ -106,36 +128,76 @@ export function MailboxesPage() {
     enabled: Boolean(activeOrgId),
   });
 
-  const startOAuthMutation = useMutation({
-    mutationFn: ({
-      providerKey,
-      accountKind,
-    }: {
-      providerKey: DirectProvider;
-      accountKind: AccountType;
-    }) =>
-      api.post<{ authorizationUrl?: string }>(`/integrations/${providerKey}/connect`, {
-        displayName:
-          providerKey === 'gmail'
-            ? accountKind === 'work'
-              ? 'Google Workspace Mailbox'
-              : 'Personal Gmail'
-            : accountKind === 'work'
-              ? 'Microsoft 365 Mailbox'
-              : 'Personal Outlook',
-      }),
-    onSuccess: (res) => {
-      if (res.authorizationUrl) {
-        window.location.href = res.authorizationUrl;
-      }
+  const deliverabilityQuery = useQuery({
+    queryKey: ['mailbox-deliverability', activeOrgId, activeWorkspaceId],
+    queryFn: () => api.get<DeliverabilityDTO>('/conversations/mailboxes/deliverability'),
+    enabled: Boolean(activeOrgId),
+    staleTime: 60_000,
+  });
+
+  const rotationPoolQuery = useQuery({
+    queryKey: ['outbound-mailbox-pool', activeOrgId, activeWorkspaceId],
+    queryFn: () =>
+      api.get<{
+        totalMailboxes: number;
+        activeMailboxes: number;
+        totalDailyCapacity: number;
+        totalSentToday: number;
+        totalRemainingToday: number;
+        mailboxes: Array<{
+          id: string;
+          displayName: string;
+          provider: string;
+          dailySendLimit: number;
+          sentToday: number;
+          remainingToday: number;
+          utilizationPct: number;
+          healthStatus: 'READY' | 'NEAR_CAP' | 'CAPPED' | 'PAUSED_BOUNCE';
+          pauseReason?: string | null;
+        }>;
+      }>('/workflows/outbound/mailbox-pool'),
+    enabled: Boolean(activeOrgId),
+    staleTime: 30_000,
+  });
+
+  const resumeBounceMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/workflows/outbound/mailbox-pool/${id}/resume`, {}),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['outbound-mailbox-pool'] });
+      pushToast({ title: 'Mailbox resumed for outbound rotation', variant: 'success' });
     },
     onError: (err) => {
       pushToast({
-        title: 'OAuth configuration required',
-        description:
-          err instanceof ApiClientError
-            ? err.message
-            : 'Configure Google or Microsoft OAuth client credentials in the backend .env.',
+        title: 'Could not resume mailbox',
+        description: err instanceof ApiClientError ? err.message : 'Try again',
+        variant: 'error',
+      });
+    },
+  });
+
+  const updateCapMutation = useMutation({
+    mutationFn: ({ id, dailySendLimit }: { id: string; dailySendLimit: number }) =>
+      api.patch(`/workflows/outbound/mailbox-pool/${id}`, { dailySendLimit }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['outbound-mailbox-pool'] });
+      pushToast({ title: 'Daily send cap updated', variant: 'success' });
+    },
+    onError: (err) => {
+      pushToast({
+        title: 'Could not update cap',
+        description: err instanceof ApiClientError ? err.message : 'Try again',
+        variant: 'error',
+      });
+    },
+  });
+
+  const startOAuthMutation = useMutation({
+    mutationFn: ({ providerKey }: { providerKey: DirectProvider; accountKind: AccountType }) =>
+      startOneClickConnect(providerKey),
+    onError: (err) => {
+      pushToast({
+        title: 'Could not start sign-in',
+        description: err instanceof ApiClientError ? err.message : 'Please try again.',
         variant: 'warning',
       });
     },
@@ -374,6 +436,213 @@ export function MailboxesPage() {
       {/* ==================== TAB 1: CONNECTED DIRECTLY ==================== */}
       {tab === 'direct' && (
         <>
+          {/* Live DNS Deliverability & Sender Health Card */}
+          {deliverabilityQuery.data && deliverabilityQuery.data.domains.length > 0 && (
+            <div className="cb-pane p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className="h-9 w-9 rounded-xl flex items-center justify-center shrink-0"
+                    style={{
+                      background: 'var(--cb-primary-soft, #d6e8f5)',
+                      color: 'var(--cb-primary-ink, #1d5578)',
+                    }}
+                  >
+                    <ShieldCheck className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h2 className="text-sm font-semibold text-[var(--cb-text,#14202a)]">
+                      Deliverability &amp; DNS Health
+                    </h2>
+                    <p className="text-[11px] text-[var(--cb-muted,#4c5a65)]">
+                      Live SPF, DKIM, DMARC &amp; MX verification · 30-day delivery rate:{' '}
+                      <strong className="text-[var(--cb-text,#14202a)] tabular-nums">
+                        {deliverabilityQuery.data.outbound30d.deliveryRatePct}%
+                      </strong>{' '}
+                      ({deliverabilityQuery.data.outbound30d.sent} sent
+                      {deliverabilityQuery.data.outbound30d.failed +
+                        deliverabilityQuery.data.outbound30d.bounced >
+                      0
+                        ? `, ${deliverabilityQuery.data.outbound30d.failed + deliverabilityQuery.data.outbound30d.bounced} failed/bounced`
+                        : ''}
+                      )
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={deliverabilityQuery.isFetching}
+                  onClick={() => void deliverabilityQuery.refetch()}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" /> Re-check DNS
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                {deliverabilityQuery.data.domains.map((d) => {
+                  const pillVariant = (s: 'pass' | 'warn' | 'fail') =>
+                    s === 'pass' ? 'success' : s === 'warn' ? 'warning' : 'danger';
+                  return (
+                    <div
+                      key={d.domain}
+                      className="rounded-2xl border border-[var(--cb-line,rgba(20,32,42,0.09))] bg-white/80 p-4 space-y-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[var(--cb-text,#14202a)] truncate">
+                            {d.domain}
+                          </p>
+                          <p className="text-[11px] text-[var(--cb-faint,#64748b)] truncate">
+                            {d.mailboxes.join(', ')}
+                          </p>
+                        </div>
+                        <Badge
+                          variant={
+                            d.score >= 85 ? 'success' : d.score >= 60 ? 'warning' : 'danger'
+                          }
+                        >
+                          Score {d.score}/100
+                        </Badge>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        <Badge variant={pillVariant(d.mx.status)} title={d.mx.detail}>
+                          MX: {d.mx.status.toUpperCase()}
+                        </Badge>
+                        <Badge variant={pillVariant(d.spf.status)} title={d.spf.detail}>
+                          SPF: {d.spf.status.toUpperCase()}
+                        </Badge>
+                        <Badge variant={pillVariant(d.dkim.status)} title={d.dkim.detail}>
+                          DKIM: {d.dkim.status.toUpperCase()}
+                        </Badge>
+                        <Badge variant={pillVariant(d.dmarc.status)} title={d.dmarc.detail}>
+                          DMARC: {d.dmarc.status.toUpperCase()}
+                        </Badge>
+                      </div>
+
+                      {d.recommendations.length > 0 && (
+                        <ul className="space-y-1 text-[11px] text-[var(--cb-muted,#4c5a65)] list-disc pl-4">
+                          {d.recommendations.map((rec, idx) => (
+                            <li key={idx}>{rec}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Outbound Mailbox Rotation & Daily Send Caps */}
+          {rotationPoolQuery.data && rotationPoolQuery.data.mailboxes.length > 0 && (
+            <div className="rounded-2xl border border-[var(--cb-line,rgba(20,32,42,0.1))] bg-white/85 backdrop-blur-md p-5 space-y-4 shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-[var(--cb-text,#14202a)]">
+                    Outbound Mailbox Rotation &amp; Daily Send Caps
+                  </h2>
+                  <p className="text-xs text-[var(--cb-muted,#4c5a65)] mt-0.5">
+                    Sequences automatically load-balance across connected mailboxes and stop when daily caps are reached.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 text-xs">
+                  <Badge variant="brand">
+                    {rotationPoolQuery.data.totalSentToday} / {rotationPoolQuery.data.totalDailyCapacity} sent today
+                  </Badge>
+                  <Badge variant="success">
+                    {rotationPoolQuery.data.totalRemainingToday} remaining
+                  </Badge>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {rotationPoolQuery.data.mailboxes.map((mb) => (
+                  <div
+                    key={mb.id}
+                    className="rounded-xl border border-[var(--cb-line,rgba(20,32,42,0.1))] bg-[var(--cb-surface,#fbfcfd)] p-3.5 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[var(--cb-text,#14202a)] truncate">
+                          {mb.displayName}
+                        </p>
+                        <p className="text-[11px] text-[var(--cb-muted,#4c5a65)]">
+                          {mb.provider} · {mb.sentToday} sent / {mb.remainingToday} left today
+                        </p>
+                      </div>
+                      <Badge
+                        variant={
+                          mb.healthStatus === 'PAUSED_BOUNCE' || mb.healthStatus === 'CAPPED'
+                            ? 'danger'
+                            : mb.healthStatus === 'NEAR_CAP'
+                              ? 'warning'
+                              : 'success'
+                        }
+                        title={mb.pauseReason ?? undefined}
+                      >
+                        {mb.healthStatus === 'PAUSED_BOUNCE'
+                          ? 'Paused (Bounce Guard)'
+                          : mb.healthStatus === 'CAPPED'
+                            ? 'Capped'
+                            : mb.healthStatus === 'NEAR_CAP'
+                              ? 'Near Cap'
+                              : 'Ready'}
+                      </Badge>
+                    </div>
+                    {mb.healthStatus === 'PAUSED_BOUNCE' && (
+                      <div className="flex items-center justify-between gap-2 rounded-lg bg-rose-50 border border-rose-200 px-2.5 py-1.5 text-[11px] text-rose-800">
+                        <span className="truncate">{mb.pauseReason || 'Paused due to >3% bounce rate'}</span>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={resumeBounceMutation.isPending}
+                          onClick={() => resumeBounceMutation.mutate(mb.id)}
+                          className="h-6 px-2 text-[10px] shrink-0"
+                        >
+                          Resume
+                        </Button>
+                      </div>
+                    )}
+                    <div className="h-1.5 w-full rounded-full bg-gray-200 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          mb.healthStatus === 'CAPPED'
+                            ? 'bg-rose-500'
+                            : mb.healthStatus === 'NEAR_CAP'
+                              ? 'bg-amber-500'
+                              : 'bg-emerald-500'
+                        }`}
+                        style={{ width: `${mb.utilizationPct}%` }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <span className="text-[11px] text-[var(--cb-muted,#4c5a65)]">Daily send cap:</span>
+                      <div className="flex items-center gap-1.5">
+                        {[25, 50, 100, 200].map((cap) => (
+                          <button
+                            key={cap}
+                            type="button"
+                            disabled={updateCapMutation.isPending}
+                            onClick={() => updateCapMutation.mutate({ id: mb.id, dailySendLimit: cap })}
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-medium border transition-colors ${
+                              mb.dailySendLimit === cap
+                                ? 'bg-[var(--cb-pill,#14202a)] text-[var(--cb-on-pill,#f3f7f8)] border-transparent'
+                                : 'bg-white text-[var(--cb-muted,#4c5a65)] border-[var(--cb-line-2,rgba(20,32,42,0.14))] hover:bg-gray-50'
+                            }`}
+                          >
+                            {cap}/day
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {!bannerDismissed && (
             <div
               className="relative rounded-2xl border border-emerald-200/80 bg-white p-5 sm:p-6 shadow-[0_1px_2px_rgba(16,24,40,0.03)]"
@@ -579,10 +848,10 @@ export function MailboxesPage() {
                 <Linkedin className="h-4 w-4 text-[#0A66C2]" />
               </div>
               <div>
-                <h2 className="text-sm font-semibold text-[#111827]">LinkedIn senders</h2>
+                <h2 className="text-sm font-semibold text-[#111827]">LinkedIn accounts</h2>
                 <p className="text-xs text-[#6B7280] mt-0.5">
-                  Profiles pulled from authorized LinkedIn partner integrations. Edit them in the
-                  tool; Neqtra AI only reads this list.
+                  Replies from HeyReach arrive in your inbox, and answers go out from the same LinkedIn
+                  profile.
                 </p>
               </div>
             </div>
@@ -606,11 +875,10 @@ export function MailboxesPage() {
               <div className="py-16 flex flex-col items-center justify-center text-center">
                 <Linkedin className="h-8 w-8 text-[#0A66C2] mb-3.5" />
                 <h3 className="text-sm font-semibold text-[#111827]">
-                  No LinkedIn integration senders yet
+                  No LinkedIn tool connected yet
                 </h3>
                 <p className="text-xs text-[#6B7280] mt-1.5 max-w-sm leading-relaxed">
-                  Connect an authorized LinkedIn tool under Integrations, or refresh to pull
-                  sender profiles from the API.
+                  Connect HeyReach under Integrations to read and answer LinkedIn replies here.
                 </p>
                 <div className="mt-5 flex items-center gap-2.5">
                   <button

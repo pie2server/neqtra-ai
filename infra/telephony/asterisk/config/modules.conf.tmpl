@@ -1,0 +1,8 @@
+[modules]
+autoload=yes
+; Disable legacy chan_sip (PJSIP only) and unused risky modules
+noload => chan_sip.so
+noload => chan_iax2.so
+noload => chan_skinny.so
+noload => chan_mgcp.so
+noload => chan_unistim.so

@@ -4,26 +4,30 @@ import { z } from 'zod';
 import { prisma, type IntegrationProvider, type Prisma } from '@neqtra/database';
 import { AppError, NotFoundError, decryptSecret, encryptSecret } from '@neqtra/shared';
 import {
+  OAUTH_PROVIDERS,
   PROVIDER_CATALOG,
-  buildGmailAuthUrl,
-  buildOutlookAuthUrl,
-  exchangeGmailOAuthCode,
-  exchangeOutlookOAuthCode,
+  buildAuthorizationUrl,
+  exchangeOAuthCode,
+  findWhatsAppPhoneNumberId,
   generatePkcePair,
+  getOAuthClient,
   getProviderAdapter,
   getProviderMeta,
+  missingGoogleScopes,
   revokeGoogleToken,
   testExternalConnector,
-  testGmailConnection,
-  testOutlookConnection,
   verifyProviderInboundWebhookSignature,
+  type ConnectionTestResult,
+  type OAuthTokens,
 } from '@neqtra/integrations';
 import { env } from '../../config/env.js';
+import { resolveNotifications } from '../notifications/notify.js';
 import { resolveFreshOAuthAccessToken } from '../../lib/oauth-refresh.js';
 import { logger } from '../../lib/logger.js';
 import { recordActivityEvent } from '../../lib/activity.js';
 import { realtimeBus } from '../../lib/realtime.js';
 import { assertSafeExternalUrl } from '../../lib/ssrf.js';
+import { INBOX_PROVIDERS } from '../inbox/sync.js';
 import { runIntegrationSync, SyncInProgressError } from './sync.service.js';
 import { statusAfterCustomerReply } from '../ai/reply-policy.js';
 import {
@@ -33,6 +37,7 @@ import {
   requireTenantContext,
   type AuthenticatedRequest,
 } from '../../middleware/auth.js';
+import { getAccessToken } from '../../lib/integration-auth.js';
 
 export const integrationsRouter = Router();
 
@@ -86,34 +91,128 @@ async function resolveWorkspaceId(req: AuthenticatedRequest): Promise<string> {
   return ws.id;
 }
 
+/** One address for every provider; the saved state says which one is answering. */
+function oauthRedirectUri(provider: string): string {
+  const legacy =
+    OAUTH_PROVIDERS[provider]?.clientIdEnv === 'GOOGLE_CLIENT_ID'
+      ? process.env.GOOGLE_REDIRECT_URI
+      : OAUTH_PROVIDERS[provider]?.clientIdEnv === 'MICROSOFT_CLIENT_ID'
+        ? process.env.MICROSOFT_REDIRECT_URI
+        : undefined;
+  return legacy || `${env.API_URL}/api/v1/integrations/oauth/callback`;
+}
+
+/** Stores a verified connection. Connecting the same account again refreshes it, not duplicates it. */
+async function saveConnection(input: {
+  organizationId: string;
+  workspaceId: string;
+  provider: IntegrationProvider;
+  displayName?: string;
+  account: ConnectionTestResult;
+  settings?: Record<string, unknown>;
+  tokens?: OAuthTokens;
+  credentials?: Record<string, string>;
+}) {
+  const { organizationId, workspaceId, provider, account, tokens, credentials } = input;
+  const label = account.accountEmail ?? account.accountName ?? getProviderMeta(provider)?.name;
+  // Lets the provider send us replies; shown once, when the connection is made
+  const webhook = generateEncryptedWebhookSecret();
+  const saved = await prisma.$transaction(async (tx) => {
+    const existing = account.externalAccountId
+      ? await tx.integration.findFirst({
+          where: {
+            workspaceId,
+            provider,
+            accounts: { some: { externalAccountId: account.externalAccountId } },
+          },
+          select: { id: true, oauthTokens: { orderBy: { createdAt: 'desc' }, take: 1 } },
+        })
+      : null;
+
+    const data = {
+      status: 'CONNECTED' as const,
+      lastTestedAt: new Date(),
+      lastError: null,
+      ...(input.settings ? { settings: input.settings as Prisma.InputJsonValue } : {}),
+    };
+    if (existing) {
+      await tx.oAuthToken.deleteMany({ where: { integrationId: existing.id } });
+      await tx.integrationCredential.deleteMany({ where: { integrationId: existing.id } });
+    }
+    const integration = existing
+      ? await tx.integration.update({ where: { id: existing.id }, data })
+      : await tx.integration.create({
+          data: {
+            ...data,
+            organizationId,
+            workspaceId,
+            provider,
+            displayName: input.displayName ?? label ?? provider,
+            encryptedWebhookSecret: webhook.encrypted,
+            webhookSecretRotatedAt: new Date(),
+            ...(account.externalAccountId
+              ? {
+                  accounts: {
+                    create: {
+                      organizationId,
+                      workspaceId,
+                      externalAccountId: account.externalAccountId,
+                      accountEmail: account.accountEmail ?? null,
+                      accountName: account.accountName ?? null,
+                    },
+                  },
+                }
+              : {}),
+          },
+        });
+
+    if (tokens) {
+      await tx.oAuthToken.create({
+        data: {
+          organizationId,
+          integrationId: integration.id,
+          encryptedAccessToken: encryptSecret(tokens.accessToken, env.ENCRYPTION_KEY),
+          encryptedRefreshToken: tokens.refreshToken
+            ? encryptSecret(tokens.refreshToken, env.ENCRYPTION_KEY)
+            : (existing?.oauthTokens[0]?.encryptedRefreshToken ?? null),
+          scope: tokens.scope ?? null,
+          expiresAt: tokens.expiresIn ? new Date(Date.now() + tokens.expiresIn * 1000) : null,
+        },
+      });
+    }
+    if (credentials) {
+      await tx.integrationCredential.create({
+        data: {
+          organizationId,
+          integrationId: integration.id,
+          encryptedPayload: encryptSecret(JSON.stringify(credentials), env.ENCRYPTION_KEY),
+        },
+      });
+    }
+    await tx.integrationLog.create({
+      data: {
+        organizationId,
+        workspaceId,
+        integrationId: integration.id,
+        level: 'info',
+        action: existing ? 'RECONNECTED' : 'CONNECTED',
+        message: `Connected ${label ?? provider}`,
+      },
+    });
+    return { ...integration, isNew: !existing };
+  });
+  await resolveNotifications(`connection_${saved.id}`);
+  const { isNew, ...integration } = saved;
+  return {
+    ...stripIntegrationSecrets(integration),
+    ...(isNew ? { webhookSecret: webhook.plaintext } : {}),
+    inboundWebhookUrl: `${env.API_URL}/api/v1/integrations/inbound/${provider.toLowerCase()}/${saved.id}`,
+  };
+}
+
 // ============================================================================
 // PUBLIC OAUTH CALLBACK & PROVIDER WEBHOOK ENDPOINTS (STATE / SIGNATURE VERIFIED)
 // ============================================================================
-
-/** Browser-binding cookie for the OAuth round trip (S-1): holds sha256(state), never the state itself. */
-const OAUTH_COOKIE = 'neqtra_oauth_state';
-const OAUTH_COOKIE_PATH = '/api/v1/integrations';
-const sha256 = (v: string) => crypto.createHash('sha256').update(v).digest('hex');
-const OAUTH_PROVIDERS = new Set<IntegrationProvider>(['GMAIL', 'GOOGLE_CALENDAR', 'OUTLOOK', 'MICROSOFT_CALENDAR']);
-
-/** Fixed result codes shown to the user; provider error text never leaves the server. */
-type OAuthResultCode =
-  | 'OAUTH_DENIED'
-  | 'INVALID_CALLBACK'
-  | 'INVALID_STATE'
-  | 'SESSION_MISMATCH'
-  | 'TOKEN_EXCHANGE_FAILED'
-  | 'IDENTITY_CHECK_FAILED'
-  | 'UNSUPPORTED_PROVIDER'
-  | 'INTERNAL_ERROR';
-
-function oauthRedirect(res: Response, provider: string, result: { code: OAuthResultCode } | { connected: true }) {
-  res.clearCookie(OAUTH_COOKIE, { path: OAUTH_COOKIE_PATH });
-  const params = new URLSearchParams({ provider: provider.toLowerCase() });
-  if ('code' in result) params.set('oauth', 'error'), params.set('code', result.code);
-  else params.set('oauth', 'connected');
-  res.redirect(302, `${env.APP_URL}/app/mailboxes?${params.toString()}`);
-}
 
 /** Best-effort revoke of tokens we will not keep (S-8). */
 async function revokeUnkept(provider: IntegrationProvider, token: string | undefined) {
@@ -123,152 +222,17 @@ async function revokeUnkept(provider: IntegrationProvider, token: string | undef
 }
 
 /**
- * GET /api/v1/integrations/:provider/callback
- * Public (Google redirects here). Requires the browser-binding cookie set at connect (S-1),
- * consumes the state atomically (S-2), and always ends with a redirect into the app (S-4).
- * Tokens are kept only for a verified account (S-8); a reconnect of the same account replaces
- * the existing connection's tokens instead of creating a duplicate (S-7).
+ * GET /api/v1/integrations/oauth/callback
+ * Providers send the browser here. It only hands the answer to the web app, which finishes the
+ * connection as the signed-in user, so nobody can attach an account to someone else's workspace.
  */
-integrationsRouter.get('/:provider/callback', async (req, res) => {
-  const provider = String(req.params.provider).toUpperCase() as IntegrationProvider;
-  const fail = (code: OAuthResultCode, extra: Record<string, unknown> = {}) => {
-    logger.warn({ provider, code, ...extra }, 'oauth.callback_failed');
-    oauthRedirect(res, provider, { code });
-  };
-  try {
-    if (!OAUTH_PROVIDERS.has(provider)) return fail('UNSUPPORTED_PROVIDER');
-    const state = typeof req.query.state === 'string' ? req.query.state : '';
-    const code = typeof req.query.code === 'string' ? req.query.code : '';
-    const providerError = typeof req.query.error === 'string' ? req.query.error : '';
-    if (!state || (!code && !providerError)) return fail('INVALID_CALLBACK');
-
-    const cookie = typeof req.cookies?.[OAUTH_COOKIE] === 'string' ? (req.cookies[OAUTH_COOKIE] as string) : '';
-    const expected = sha256(state);
-    if (cookie.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(cookie), Buffer.from(expected))) {
-      return fail('SESSION_MISMATCH');
-    }
-
-    const now = new Date();
-    const consumed = await prisma.oAuthState.updateMany({
-      where: { stateToken: state, provider, consumedAt: null, expiresAt: { gt: now } },
-      data: { consumedAt: now },
-    });
-    if (consumed.count !== 1) return fail('INVALID_STATE');
-    const oauthState = await prisma.oAuthState.findUniqueOrThrow({ where: { stateToken: state } });
-
-    if (providerError) return fail('OAUTH_DENIED', { providerError: providerError.slice(0, 40) });
-
-    let accessToken = '';
-    let refreshToken: string | undefined;
-    let expiresIn = 3600;
-    let scope = '';
-    try {
-      const isGoogle = provider === 'GMAIL' || provider === 'GOOGLE_CALENDAR';
-      const tokens = await (isGoogle ? exchangeGmailOAuthCode : exchangeOutlookOAuthCode)({
-        clientId: (isGoogle ? process.env.GOOGLE_CLIENT_ID : process.env.MICROSOFT_CLIENT_ID) || '',
-        clientSecret: (isGoogle ? process.env.GOOGLE_CLIENT_SECRET : process.env.MICROSOFT_CLIENT_SECRET) || '',
-        redirectUri: oauthState.redirectUri,
-        code,
-        codeVerifier: oauthState.codeVerifier,
-      });
-      accessToken = tokens.access_token;
-      refreshToken = tokens.refresh_token;
-      expiresIn = tokens.expires_in;
-      scope = tokens.scope ?? '';
-    } catch (err) {
-      // The package's message carries only the HTTP status and the provider's short error code.
-      return fail('TOKEN_EXCHANGE_FAILED', { reason: (err as Error).message.slice(0, 120) });
-    }
-
-    const testResult =
-      provider === 'GMAIL'
-        ? await testGmailConnection(accessToken)
-        : provider === 'OUTLOOK'
-          ? await testOutlookConnection(accessToken)
-          : await testExternalConnector({ provider, credentials: { accessToken } });
-    if (!testResult.ok || !testResult.externalAccountId) {
-      await revokeUnkept(provider, refreshToken ?? accessToken);
-      return fail('IDENTITY_CHECK_FAILED');
-    }
-
-    const tokenData = {
-      organizationId: oauthState.organizationId,
-      encryptedAccessToken: encryptSecret(accessToken, env.ENCRYPTION_KEY),
-      encryptedRefreshToken: refreshToken ? encryptSecret(refreshToken, env.ENCRYPTION_KEY) : null,
-      scope,
-      expiresAt: new Date(Date.now() + expiresIn * 1000),
-    };
-    const accountData = { accountEmail: testResult.accountEmail ?? null, accountName: testResult.accountName ?? null };
-    const logData = {
-      organizationId: oauthState.organizationId,
-      workspaceId: oauthState.workspaceId,
-      level: 'info',
-    };
-
-    const existing = await prisma.integration.findFirst({
-      where: {
-        organizationId: oauthState.organizationId,
-        workspaceId: oauthState.workspaceId,
-        provider,
-        accounts: { some: { externalAccountId: testResult.externalAccountId } },
-      },
-      include: { oauthTokens: { orderBy: { createdAt: 'desc' }, take: 1 } },
-    });
-
-    if (existing) {
-      // Reconnect: one connection per mailbox. Keep the old refresh token if Google sent none.
-      await prisma.$transaction([
-        prisma.oAuthToken.deleteMany({ where: { integrationId: existing.id } }),
-        prisma.integration.update({
-          where: { id: existing.id },
-          data: {
-            displayName: testResult.accountEmail ?? existing.displayName,
-            status: 'CONNECTED',
-            lastError: null,
-            lastTestedAt: new Date(),
-            oauthTokens: {
-              create: {
-                ...tokenData,
-                encryptedRefreshToken: tokenData.encryptedRefreshToken ?? existing.oauthTokens[0]?.encryptedRefreshToken ?? null,
-              },
-            },
-            logs: { create: { ...logData, action: 'OAUTH_RECONNECT', message: `Reconnected ${provider}` } },
-          },
-        }),
-        prisma.integrationAccount.updateMany({
-          where: { integrationId: existing.id, externalAccountId: testResult.externalAccountId },
-          data: accountData,
-        }),
-      ]);
-    } else {
-      const generatedWebhook = generateEncryptedWebhookSecret();
-      await prisma.integration.create({
-        data: {
-          organizationId: oauthState.organizationId,
-          workspaceId: oauthState.workspaceId,
-          provider,
-          displayName: testResult.accountEmail ?? `${provider} Account`,
-          status: 'CONNECTED',
-          encryptedWebhookSecret: generatedWebhook.encrypted,
-          webhookSecretRotatedAt: new Date(),
-          lastTestedAt: new Date(),
-          oauthTokens: { create: tokenData },
-          accounts: {
-            create: {
-              organizationId: oauthState.organizationId,
-              workspaceId: oauthState.workspaceId,
-              externalAccountId: testResult.externalAccountId,
-              ...accountData,
-            },
-          },
-          logs: { create: { ...logData, action: 'OAUTH_CALLBACK', message: `Connected ${provider}` } },
-        },
-      });
-    }
-    oauthRedirect(res, provider, { connected: true });
-  } catch (err) {
-    fail('INTERNAL_ERROR', { error: (err as Error)?.name });
+integrationsRouter.get('/:provider/callback', (req, res) => {
+  const target = new URL('/app/integrations/callback', env.APP_URL);
+  for (const key of ['state', 'code', 'error']) {
+    const value = req.query[key];
+    if (typeof value === 'string') target.searchParams.set(key, value);
   }
+  res.redirect(302, target.toString());
 });
 
 /**
@@ -578,17 +542,140 @@ integrationsRouter.post('/inbound/:provider', handleInboundIntegrationWebhook);
 integrationsRouter.use(requireAuth, requireTenantContext);
 
 integrationsRouter.get('/catalog', requirePermission('integrations:read'), (_req, res) => {
-  res.json({ success: true, data: PROVIDER_CATALOG });
+  res.json({
+    success: true,
+    data: PROVIDER_CATALOG.map((meta) => {
+      const oauth = OAUTH_PROVIDERS[meta.provider];
+      return {
+        ...meta,
+        oauth: oauth
+          ? {
+              ready: Boolean(getOAuthClient(meta.provider)),
+              envVars: [oauth.clientIdEnv, oauth.clientSecretEnv],
+              redirectUri: oauthRedirectUri(meta.provider),
+              consoleUrl: oauth.consoleUrl,
+              setupNote: oauth.setupNote,
+            }
+          : null,
+      };
+    }),
+  });
 });
+
+/**
+ * POST /api/v1/integrations/oauth/complete
+ * Finishes one-click sign-in: checks the one-time state belongs to this user, swaps the code for
+ * tokens, verifies them against the live provider and stores them encrypted.
+ */
+integrationsRouter.post(
+  '/oauth/complete',
+  requirePermission('integrations:manage'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const input = z
+        .object({ state: z.string().min(1).max(200), code: z.string().min(1).max(4000) })
+        .parse(req.body);
+      const saved = await prisma.oAuthState.findUnique({ where: { stateToken: input.state } });
+      // Claiming it atomically means the same sign-in can never be completed twice
+      const claimed =
+        saved &&
+        saved.userId === req.auth!.userId &&
+        saved.organizationId === req.tenant!.organizationId &&
+        (
+          await prisma.oAuthState.updateMany({
+            where: { id: saved.id, consumedAt: null, expiresAt: { gt: new Date() } },
+            data: { consumedAt: new Date() },
+          })
+        ).count === 1;
+      if (!claimed) {
+        throw new AppError(
+          400,
+          'INVALID_OAUTH_STATE',
+          'This sign-in link has expired or was already used. Please click Connect again.'
+        );
+      }
+
+      const { provider, organizationId, workspaceId } = saved;
+      let tokens: OAuthTokens;
+      try {
+        tokens = await exchangeOAuthCode(provider, {
+          code: input.code,
+          redirectUri: saved.redirectUri,
+          codeVerifier: saved.codeVerifier,
+        });
+      } catch (err) {
+        throw new AppError(
+          502,
+          'OAUTH_EXCHANGE_FAILED',
+          err instanceof Error ? err.message : 'Sign-in failed'
+        );
+      }
+      if (missingGoogleScopes(provider, tokens.scope).length) {
+        await revokeUnkept(provider, tokens.refreshToken ?? tokens.accessToken);
+        throw new AppError(
+          422,
+          'OAUTH_PERMISSIONS_MISSING',
+          'Some permissions were left unticked. Click Connect again and tick every box.'
+        );
+      }
+
+      const settings: Record<string, string> = {};
+      if (tokens.apiBaseUrl) settings.apiBaseUrl = tokens.apiBaseUrl;
+      if (provider === 'WHATSAPP_BUSINESS') {
+        const phoneNumberId = await findWhatsAppPhoneNumberId(tokens.accessToken);
+        if (!phoneNumberId) {
+          throw new AppError(
+            422,
+            'WHATSAPP_NUMBER_MISSING',
+            'No WhatsApp phone number was shared. Add one to your WhatsApp Business account, then connect again.'
+          );
+        }
+        settings.phoneNumberId = phoneNumberId;
+      }
+
+      const account = await testExternalConnector({
+        provider,
+        credentials: { accessToken: tokens.accessToken, ...settings },
+      });
+      if (!account.ok) {
+        await revokeUnkept(provider, tokens.refreshToken ?? tokens.accessToken);
+        throw new AppError(
+          422,
+          'CONNECTION_FAILED',
+          account.error ?? 'The connection could not be verified'
+        );
+      }
+      const integration = await saveConnection({
+        organizationId,
+        workspaceId,
+        provider,
+        account,
+        settings,
+        tokens,
+      });
+      res.status(201).json({
+        success: true,
+        data: {
+          id: integration.id,
+          provider,
+          name: getProviderMeta(provider)?.name ?? provider,
+          displayName: integration.displayName,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 integrationsRouter.get(
   '/',
   requirePermission('integrations:read'),
   async (req: AuthenticatedRequest, res, next) => {
     try {
-      const workspaceId = await resolveWorkspaceId(req);
+      const { organizationId, workspaceId } = req.tenant!;
       const items = await prisma.integration.findMany({
-        where: { organizationId: req.tenant!.organizationId, workspaceId },
+        where: { organizationId, ...(workspaceId ? { workspaceId } : {}) },
         include: {
           accounts: true,
           permissions: true,
@@ -636,141 +723,84 @@ integrationsRouter.get(
 
 /**
  * POST /api/v1/integrations/:provider/connect
- * Starts OAuth 2.0 + PKCE flow (for Gmail/Outlook) OR stores AES-256-GCM encrypted API credentials.
- * Never marks CONNECTED until a real provider connection test succeeds.
+ * Without credentials: starts one-click sign-in and returns the provider's page.
+ * With credentials: checks the pasted key and stores it encrypted. A key that fails isn't saved.
  */
 integrationsRouter.post(
   '/:provider/connect',
   requirePermission('integrations:manage'),
   async (req: AuthenticatedRequest, res, next) => {
     try {
-      const providerKey = normalizeProviderKey(String(req.params.provider));
-      const meta = getProviderMeta(providerKey);
-      if (!meta) throw new NotFoundError(`Integration provider ${providerKey}`);
-
+      const provider = normalizeProviderKey(String(req.params.provider));
+      const meta = getProviderMeta(provider);
+      if (!meta) throw new NotFoundError(`Integration provider ${provider}`);
+      const organizationId = req.tenant!.organizationId;
       const workspaceId = await resolveWorkspaceId(req);
-
-      if (meta.authMethod === 'oauth2' && (providerKey === 'GMAIL' || providerKey === 'OUTLOOK' || providerKey === 'GOOGLE_CALENDAR' || providerKey === 'MICROSOFT_CALENDAR')) {
-        const isGoogle = providerKey === 'GMAIL' || providerKey === 'GOOGLE_CALENDAR';
-        const clientId = isGoogle ? process.env.GOOGLE_CLIENT_ID : process.env.MICROSOFT_CLIENT_ID;
-        const redirectUri =
-          (providerKey === 'GMAIL'
-            ? process.env.GOOGLE_REDIRECT_URI
-            : providerKey === 'GOOGLE_CALENDAR'
-              ? process.env.GOOGLE_CALENDAR_REDIRECT_URI
-              : providerKey === 'OUTLOOK'
-                ? process.env.MICROSOFT_REDIRECT_URI
-                : process.env.MICROSOFT_CALENDAR_REDIRECT_URI) ||
-          `${env.API_URL}/api/v1/integrations/${providerKey.toLowerCase()}/callback`;
-
-        if (!clientId) {
-          throw new AppError(
-            422,
-            'OAUTH_CREDENTIALS_MISSING',
-            `Missing ${isGoogle ? 'GOOGLE_CLIENT_ID' : 'MICROSOFT_CLIENT_ID'} in server environment. Configure OAuth credentials before connecting ${meta.name}.`,
-            { requiredEnvVars: meta.requiredEnvVars, setupInstructions: meta.setupInstructions }
-          );
-        }
-
-        const stateToken = crypto.randomBytes(24).toString('hex');
-        const { codeVerifier, codeChallenge } = generatePkcePair();
-        // S-1: the callback only completes in the browser that started this flow.
-        res.cookie(OAUTH_COOKIE, sha256(stateToken), {
-          httpOnly: true,
-          sameSite: 'lax',
-          secure: env.NODE_ENV === 'production',
-          path: OAUTH_COOKIE_PATH,
-          maxAge: 10 * 60 * 1000,
-        });
-
-        await prisma.oAuthState.create({
-          data: {
-            organizationId: req.tenant!.organizationId,
-            workspaceId,
-            userId: req.auth!.userId,
-            provider: providerKey,
-            stateToken,
-            codeVerifier,
-            redirectUri,
-            expiresAt: new Date(Date.now() + 10 * 60 * 1000),
-          },
-        });
-
-        const authorizationUrl = isGoogle
-          ? buildGmailAuthUrl({
-              clientId,
-              redirectUri,
-              state: stateToken,
-              codeChallenge,
-              scopes: meta.oauthScopes,
-            })
-          : buildOutlookAuthUrl({
-              clientId,
-              redirectUri,
-              state: stateToken,
-              codeChallenge,
-              scopes: meta.oauthScopes,
-            });
-
-        res.status(201).json({
-          success: true,
-          data: {
-            mode: 'oauth2',
-            authorizationUrl,
-            state: stateToken,
-            scopes: meta.oauthScopes,
-          },
-        });
-        return;
-      }
-
-      // API Key / Bot Token / SMTP credentials flow (encrypted at rest, status = AWAITING_CREDENTIALS)
       const body = z
         .object({
-          displayName: z.string().trim().min(2).max(100).default(meta.name),
-          credentials: z.record(z.string()).default({}),
-          settings: z.record(z.unknown()).optional(),
+          displayName: z.string().trim().min(2).max(100).optional(),
+          credentials: z.record(z.string(), z.string().trim().max(5000)).default({}),
         })
         .parse(req.body ?? {});
 
-      await assertCredentialUrlsSafe(providerKey, body.credentials);
-
-      const generatedWebhook = generateEncryptedWebhookSecret();
-
-      const integration = await prisma.integration.create({
-        data: {
-          organizationId: req.tenant!.organizationId,
+      if (Object.keys(body.credentials).length) {
+        if (!meta.credentialFields) {
+          throw new AppError(422, 'KEY_NOT_SUPPORTED', `${meta.name} can't be connected with a key.`);
+        }
+        await assertCredentialUrlsSafe(provider, body.credentials);
+        const account = await testExternalConnector({ provider, credentials: body.credentials });
+        if (!account.ok) {
+          throw new AppError(
+            422,
+            'CONNECTION_FAILED',
+            `${meta.name}: ${account.error ?? 'the connection could not be verified'}`
+          );
+        }
+        const integration = await saveConnection({
+          organizationId,
           workspaceId,
-          provider: providerKey,
+          provider,
           displayName: body.displayName,
-          status: 'AWAITING_CREDENTIALS',
-          encryptedWebhookSecret: generatedWebhook.encrypted,
-          webhookSecretRotatedAt: new Date(),
-          settings: body.settings as Prisma.InputJsonValue | undefined,
-          credentials: {
-            create: {
-              organizationId: req.tenant!.organizationId,
-              encryptedPayload: encryptSecret(JSON.stringify(body.credentials), env.ENCRYPTION_KEY),
-            },
-          },
-          logs: {
-            create: {
-              organizationId: req.tenant!.organizationId,
-              workspaceId,
-              level: 'info',
-              action: 'CREDENTIALS_SAVED',
-              message: `Encrypted credentials and unique webhook secret initialized for ${meta.name}. Run connection test to verify.`,
-            },
-          },
+          account,
+          credentials: body.credentials,
+        });
+        res.status(201).json({ success: true, data: integration });
+        return;
+      }
+
+      const oauth = OAUTH_PROVIDERS[provider];
+      if (!oauth) {
+        throw new AppError(422, 'CREDENTIALS_REQUIRED', `${meta.name} needs a key to connect.`);
+      }
+      const redirectUri = oauthRedirectUri(provider);
+      if (!getOAuthClient(provider)) {
+        throw new AppError(
+          422,
+          'OAUTH_CREDENTIALS_MISSING',
+          `One-click sign-in for ${meta.name} needs ${oauth.clientIdEnv} and ${oauth.clientSecretEnv} on the server first.`,
+          { requiredEnvVars: [oauth.clientIdEnv, oauth.clientSecretEnv], redirectUri }
+        );
+      }
+
+      const state = crypto.randomBytes(24).toString('hex');
+      const { codeVerifier, codeChallenge } = generatePkcePair();
+      await prisma.oAuthState.create({
+        data: {
+          organizationId,
+          workspaceId,
+          userId: req.auth!.userId,
+          provider,
+          stateToken: state,
+          codeVerifier,
+          redirectUri,
+          expiresAt: new Date(Date.now() + 10 * 60 * 1000),
         },
       });
-
       res.status(201).json({
         success: true,
         data: {
-          ...stripIntegrationSecrets(integration),
-          webhookSecret: generatedWebhook.plaintext,
-          inboundWebhookUrl: `${env.API_URL}/api/v1/integrations/inbound/${providerKey.toLowerCase()}/${integration.id}`,
+          mode: 'oauth2',
+          authorizationUrl: buildAuthorizationUrl(provider, { redirectUri, state, codeChallenge }),
         },
       });
     } catch (err) {
@@ -801,32 +831,19 @@ integrationsRouter.post(
       });
       if (!integration) throw new NotFoundError('Integration');
 
-      let result;
-      if (integration.oauthTokens[0]) {
-        const token = await resolveFreshOAuthAccessToken(
-          integration.provider,
-          integration.oauthTokens[0]
-        );
-        result =
-          integration.provider === 'GMAIL'
-            ? await testGmailConnection(token)
-            : integration.provider === 'OUTLOOK'
-              ? await testOutlookConnection(token)
-              : await testExternalConnector({
-                  provider: integration.provider,
-                  credentials: { accessToken: token },
-                });
-      } else if (integration.credentials[0]) {
-        const creds = JSON.parse(
-          decryptSecret(integration.credentials[0].encryptedPayload, env.ENCRYPTION_KEY)
-        ) as Record<string, string>;
-        result = await testExternalConnector({
-          provider: integration.provider,
-          credentials: creds,
-        });
-      } else {
-        result = { ok: false, latencyMs: 0, error: 'No credentials stored for this integration' };
-      }
+      const credentials = integration.oauthTokens[0]
+        ? {
+            ...(integration.settings as Record<string, string> | null),
+            accessToken: await getAccessToken(integration.id),
+          }
+        : integration.credentials[0]
+          ? (JSON.parse(
+              decryptSecret(integration.credentials[0].encryptedPayload, env.ENCRYPTION_KEY)
+            ) as Record<string, string>)
+          : null;
+      const result = credentials
+        ? await testExternalConnector({ provider: integration.provider, credentials })
+        : { ok: false, latencyMs: 0, error: 'No credentials stored for this integration' };
 
       await prisma.integration.update({
         where: { id: integration.id },
@@ -878,6 +895,14 @@ integrationsRouter.post(
         },
       });
       if (!integration) throw new NotFoundError('Integration');
+      const adapter = getProviderAdapter(integration.provider);
+      if (!adapter?.listMessages && !adapter?.listContacts && !INBOX_PROVIDERS.includes(integration.provider as never)) {
+        throw new AppError(
+          422,
+          'SYNC_NOT_SUPPORTED',
+          `${getProviderMeta(integration.provider)?.name ?? integration.provider} doesn't import data yet.`
+        );
+      }
       if (integration.status !== 'CONNECTED') {
         throw new AppError(
           422,
@@ -1045,7 +1070,7 @@ integrationsRouter.post(
       if (!integration) throw new NotFoundError('Integration');
 
       const { credentials } = z
-        .object({ credentials: z.record(z.string()).refine((o) => Object.keys(o).length > 0) })
+        .object({ credentials: z.record(z.string(), z.string()).refine((o) => Object.keys(o).length > 0) })
         .parse(req.body ?? {});
       // Same destination rules as connect; previously rotation stored URLs unchecked (N4).
       await assertCredentialUrlsSafe(integration.provider, credentials);
@@ -1190,6 +1215,7 @@ integrationsRouter.delete(
           },
         }),
       ]);
+      await resolveNotifications(`connection_${integration.id}`);
       const needsManualRevoke = revoke.attempted && !revoke.ok;
       res.json({
         success: true,

@@ -1,6 +1,6 @@
 # Playwright QA remediation plan
 
-- **Source:** `PLAYWRIGHT_BROWSER_QA_REPORT.md` (2026-12-17) and the screenshots in `qa/playwright-2026-12-17/`.
+- **Source:** `docs/reports/PLAYWRIGHT_BROWSER_QA_REPORT.md` (2026-12-17) and the screenshots in `qa/playwright-2026-12-17/`.
 - **Status:** plan only. Nothing here is fixed. No source, database or environment files were changed to write it.
 - **Counts, checked against the report:** 0 Critical, 2 High (D1, D2), 11 Medium (D3–D13), 11 Low (D14–D24).
   - The medium finding missing from the brief's list is **D13** (lead form: server-only validation and raw field names).

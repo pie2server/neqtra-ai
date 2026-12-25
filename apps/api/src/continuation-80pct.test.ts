@@ -1,8 +1,9 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { prisma } from '@neqtra/database';
+import { acceptAnyKey } from './test-fetch.js';
 import {
   getProviderAdapter,
   listSupportedAdapters,
@@ -73,6 +74,7 @@ describe('Continuation Prompt Pack (Prompts 1–5) — Full Platform Verificatio
 
   beforeAll(async () => {
     setAITransportForTests(new ScenarioMockTransport());
+    vi.stubEnv('OPENAI_API_KEY', 'test');
 
     const reg = await request(app).post('/api/v1/auth/register').send({
       email: `cont-${runId}@neqtra-test.com`,
@@ -83,6 +85,28 @@ describe('Continuation Prompt Pack (Prompts 1–5) — Full Platform Verificatio
     token = reg.body.data.accessToken;
     orgId = reg.body.data.user.organizations[0].id;
     wsId = reg.body.data.user.organizations[0].workspaces[0].id;
+
+    const entPlan = await prisma.plan.upsert({
+      where: { code: 'enterprise' },
+      create: {
+        code: 'enterprise',
+        name: 'Enterprise',
+        monthlyPriceCents: 0,
+        yearlyPriceCents: 0,
+        maxUsers: 500,
+        maxWorkspaces: 100,
+        maxAgents: 250,
+        maxActiveWorkflows: 500,
+        monthlyExecutions: 100000,
+        monthlyAiCredits: 100000,
+        features: {},
+      },
+      update: {},
+    });
+    await prisma.subscription.updateMany({
+      where: { organizationId: orgId },
+      data: { planId: entPlan.id },
+    });
 
     // Second workspace to isolate column preferences
     const ws2 = await request(app)
@@ -216,10 +240,12 @@ describe('Continuation Prompt Pack (Prompts 1–5) — Full Platform Verificatio
     expect(fetchOut.data.attempt).toBe(2);
 
     // Connect new enum provider EMAIL_BISON + rotate credentials safely (gets unique per-integration webhookSecret)
-    const conn = await auth(request(app).post('/api/v1/integrations/email_bison/connect')).send({
+    const conn = await acceptAnyKey(() =>
+      auth(request(app).post('/api/v1/integrations/email_bison/connect')).send({
       displayName: 'Primary Email Bison',
       credentials: { apiKey: 'eb_secret_one' },
-    });
+    })
+    );
     expect(conn.status).toBe(201);
     expect(conn.body.data.webhookSecret).toMatch(/^whsec_in_/);
     const integrationId = conn.body.data.id;

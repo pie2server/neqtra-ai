@@ -79,7 +79,7 @@ export function TenantUsersSection({ org }: { org: TenantDetailDTO }) {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[#E5E5E5] text-[11px] uppercase tracking-wider text-[#6B7280]">
+              <tr className="border-b border-[#E5E7EB] text-[11px] uppercase tracking-wider text-[#6B7280]">
                 <th className="py-2 pr-3">User</th>
                 <th className="py-2 px-3">Role</th>
                 <th className="py-2 px-3">Last Login</th>
@@ -92,7 +92,7 @@ export function TenantUsersSection({ org }: { org: TenantDetailDTO }) {
                 return (
                   <tr key={m.id}>
                     <td className="py-2.5 pr-3">
-                      <p className="font-semibold text-[#141414]">{m.user.fullName}</p>
+                      <p className="font-semibold text-[#111827]">{m.user.fullName}</p>
                       <p className="text-[11px] text-[#6B7280]">{m.user.email}</p>
                     </td>
                     <td className="py-2.5 px-3">
@@ -100,7 +100,7 @@ export function TenantUsersSection({ org }: { org: TenantDetailDTO }) {
                         value={m.role}
                         disabled={roleMutation.isPending || isLastOwner}
                         onChange={(e) => roleMutation.mutate({ userId: m.user.id, role: e.target.value })}
-                        className="h-8 px-2 rounded-md border border-[#E5E5E5] bg-white text-xs disabled:opacity-60"
+                        className="h-8 px-2 rounded-md border border-[#E5E7EB] bg-white text-xs disabled:opacity-60"
                       >
                         {ASSIGNABLE_DOWNGRADE_ROLES.map((r) => (
                           <option key={r} value={r}>
@@ -150,7 +150,7 @@ export function TenantUsersSection({ org }: { org: TenantDetailDTO }) {
             {org.invitations.map((inv) => (
               <div key={inv.id} className="py-2.5 flex items-center justify-between gap-3">
                 <div>
-                  <p className="font-semibold text-[#141414]">{inv.email}</p>
+                  <p className="font-semibold text-[#111827]">{inv.email}</p>
                   <p className="text-[11px] text-[#6B7280]">
                     Role: {inv.role} · Expires {new Date(inv.expiresAt).toLocaleDateString()}
                   </p>

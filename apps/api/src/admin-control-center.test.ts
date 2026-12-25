@@ -159,7 +159,7 @@ describe('Unified Super Admin Control Center — RBAC, Operations, Impersonation
       .set('Authorization', `Bearer ${superAdminToken}`)
       .send({});
     expect(react.status).toBe(200);
-    expect(react.body.data.status).toBe('ACTIVE');
+    expect(react.body.data.status).toBe('TRIAL'); // back to what it was
 
     // 3. Atomic & idempotent credit adjustment (prevents negative balances + deduplicates repeats)
     const negRes = await request(app)

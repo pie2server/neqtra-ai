@@ -1,0 +1,23 @@
+# Neqtra on a plain server (no Coolify). Used on top of docker-compose.coolify.yml, see README.md here.
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      APP_DOMAINS: ${APP_DOMAINS:?Set APP_DOMAINS}
+    volumes:
+      - ./infra/vultr/Caddyfile.app:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [web]
+  # Only the removed browser phone needed these two
+  asterisk:
+    profiles: [browser-phone]
+  coturn:
+    profiles: [browser-phone]
+  web:
+    depends_on: !override
+      api:
+        condition: service_healthy
+volumes:
+  caddy_data:

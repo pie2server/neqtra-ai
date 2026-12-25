@@ -54,7 +54,7 @@ export function AdminBrandStudioPage() {
 
   const orgsQuery = useQuery({
     queryKey: ['admin-tenants-options'],
-    queryFn: () => api.get<Array<{ id: string; name: string }>>('/admin/tenants'),
+    queryFn: () => api.get<Array<{ id: string; name: string }>>('/admin/tenants?limit=500'),
   });
 
   const configsQuery = useQuery({
@@ -197,7 +197,7 @@ export function AdminBrandStudioPage() {
             <select
               value={scopeType}
               onChange={(e) => setScopeType(e.target.value as 'GLOBAL' | 'ORGANIZATION')}
-              className="w-full h-9 mt-1.5 px-2.5 rounded-lg border border-[#E5E5E5] text-xs bg-white"
+              className="w-full h-9 mt-1.5 px-2.5 rounded-lg border border-[#E5E7EB] text-xs bg-white"
             >
               <option value="GLOBAL">Global Default (Website + App)</option>
               <option value="ORGANIZATION">Organization Tenant Override</option>
@@ -212,7 +212,7 @@ export function AdminBrandStudioPage() {
               <select
                 value={organizationId}
                 onChange={(e) => setOrganizationId(e.target.value)}
-                className="w-full h-9 mt-1.5 px-2.5 rounded-lg border border-[#E5E5E5] text-xs bg-white"
+                className="w-full h-9 mt-1.5 px-2.5 rounded-lg border border-[#E5E7EB] text-xs bg-white"
               >
                 <option value="">Choose organization...</option>
                 {(orgsQuery.data ?? []).map((o) => (
@@ -363,8 +363,8 @@ export function AdminBrandStudioPage() {
       }
       inspectorPane={
         <div className="space-y-4">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#141414]">
-            <Palette className="h-4 w-4 text-[#17823E]" /> Brand &amp; Token Properties
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#111827]">
+            <Palette className="h-4 w-4 text-[#059669]" /> Brand &amp; Token Properties
           </div>
           <Input
             label="Brand Name"
@@ -385,13 +385,13 @@ export function AdminBrandStudioPage() {
 
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="text-[11px] font-medium text-[#141414]">Display Font</label>
+              <label className="text-[11px] font-medium text-[#111827]">Display Font</label>
               <select
                 value={tokens.displayFont}
                 onChange={(e) =>
                   setTokens({ ...tokens, displayFont: e.target.value as BrandTokensConfig['displayFont'] })
                 }
-                className="w-full h-8 mt-1 px-2 rounded-lg border border-[#E5E5E5] text-xs bg-white"
+                className="w-full h-8 mt-1 px-2 rounded-lg border border-[#E5E7EB] text-xs bg-white"
               >
                 <option value="DM Sans">DM Sans</option>
                 <option value="Inter">Inter</option>
@@ -399,13 +399,13 @@ export function AdminBrandStudioPage() {
               </select>
             </div>
             <div>
-              <label className="text-[11px] font-medium text-[#141414]">KPI Serif Font</label>
+              <label className="text-[11px] font-medium text-[#111827]">KPI Serif Font</label>
               <select
                 value={tokens.kpiFont}
                 onChange={(e) =>
                   setTokens({ ...tokens, kpiFont: e.target.value as BrandTokensConfig['kpiFont'] })
                 }
-                className="w-full h-8 mt-1 px-2 rounded-lg border border-[#E5E5E5] text-xs bg-white"
+                className="w-full h-8 mt-1 px-2 rounded-lg border border-[#E5E7EB] text-xs bg-white"
               >
                 <option value="Newsreader">Newsreader</option>
                 <option value="Gloock">Gloock</option>
@@ -434,7 +434,7 @@ export function AdminBrandStudioPage() {
                     onChange={(e) =>
                       setTokens({ ...tokens, colors: { ...tokens.colors, [key]: e.target.value } })
                     }
-                    className="h-8 w-8 rounded border border-[#E5E5E5] p-0.5 cursor-pointer"
+                    className="h-8 w-8 rounded border border-[#E5E7EB] p-0.5 cursor-pointer"
                   />
                   <input
                     type="text"
@@ -442,7 +442,7 @@ export function AdminBrandStudioPage() {
                     onChange={(e) =>
                       setTokens({ ...tokens, colors: { ...tokens.colors, [key]: e.target.value } })
                     }
-                    className="w-full h-8 px-2 rounded-lg border border-[#E5E5E5] text-xs font-mono"
+                    className="w-full h-8 px-2 rounded-lg border border-[#E5E7EB] text-xs font-mono"
                   />
                 </div>
               </div>
@@ -450,7 +450,7 @@ export function AdminBrandStudioPage() {
           </div>
 
           <div>
-            <label className="text-[11px] font-medium text-[#141414] flex justify-between">
+            <label className="text-[11px] font-medium text-[#111827] flex justify-between">
               <span>Corner Radius</span>
               <span className="font-mono">{tokens.radiusPx}px</span>
             </label>

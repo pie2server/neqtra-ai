@@ -13,6 +13,14 @@ import {
 
 export const apiKeysRouter = Router();
 
+const AREAS = ['agents', 'analytics', 'inbox', 'integrations', 'knowledge', 'leads', 'meetings', 'workflows', 'workspaces', 'webhooks'];
+/** `*`, or an area with one action: leads:read, inbox:approve, meetings:* */
+const scope = z.string().refine((s) => {
+  if (s === '*') return true;
+  const [area, action, ...rest] = s.split(':');
+  return !rest.length && AREAS.includes(area) && ['read', 'write', 'reply', 'approve', 'trigger', '*'].includes(action);
+}, 'This permission does not exist');
+
 apiKeysRouter.use(requireAuth, requireTenantContext);
 
 apiKeysRouter.get(
@@ -49,7 +57,8 @@ apiKeysRouter.post(
       const input = z
         .object({
           name: z.string().trim().min(2).max(80),
-          scopes: z.array(z.string()).default(['leads:read', 'leads:write', 'webhooks:trigger']),
+          scopes: z.array(scope).min(1).max(50).default(['leads:read', 'leads:write', 'webhooks:trigger']),
+          expiresInDays: z.number().int().min(1).max(3650).nullable().optional(),
         })
         .parse(req.body);
 
@@ -63,8 +72,9 @@ apiKeysRouter.post(
           keyPrefix: rawKey.slice(0, 14),
           keyHash: sha256(rawKey),
           scopes: input.scopes,
+          expiresAt: input.expiresInDays ? new Date(Date.now() + input.expiresInDays * 86_400_000) : null,
         },
-        select: { id: true, name: true, keyPrefix: true, scopes: true, createdAt: true },
+        select: { id: true, name: true, keyPrefix: true, scopes: true, expiresAt: true, createdAt: true },
       });
 
       await prisma.auditLog.create({
@@ -96,8 +106,20 @@ apiKeysRouter.delete(
 
       await prisma.aPIKey.update({
         where: { id: existing.id },
-        data: { revokedAt: new Date() },
+        data: { revokedAt: existing.revokedAt ?? new Date() },
       });
+      if (!existing.revokedAt) {
+        await prisma.auditLog.create({
+          data: {
+            organizationId: req.tenant!.organizationId,
+            userId: req.auth!.userId,
+            action: 'API_KEY_REVOKED',
+            resource: 'APIKey',
+            resourceId: existing.id,
+            details: { name: existing.name, keyPrefix: existing.keyPrefix },
+          },
+        });
+      }
 
       res.json({ success: true, data: { revoked: true } });
     } catch (err) {

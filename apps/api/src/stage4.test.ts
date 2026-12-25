@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { prisma } from '@neqtra/database';
+import { acceptAnyKey } from './test-fetch.js';
 import {
   buildGmailRawMime,
   generatePkcePair,
@@ -107,10 +108,12 @@ describe('Stage 4 — Integration Hub, OAuth/PKCE, Webhooks, CRM Mappings, Calen
   });
 
   it('OAuth callback rejects invalid/replayed OAuth state & Gmail connect reports missing env credentials honestly', async () => {
-    // M2 S-1/S-4: the callback redirects into the app with a fixed code; with no binding cookie it stops first.
-    const badCb = await request(app).get('/api/v1/integrations/gmail/callback?state=fake&code=123');
-    expect(badCb.status).toBe(302);
-    expect(new URL(badCb.headers.location).searchParams.get('code')).toBe('SESSION_MISMATCH');
+    const badCb = await authA(request(app).post('/api/v1/integrations/oauth/complete')).send({
+      state: 'fake',
+      code: '123',
+    });
+    expect(badCb.status).toBe(400);
+    expect(badCb.body.error.code).toBe('INVALID_OAUTH_STATE');
 
     if (!process.env.GOOGLE_CLIENT_ID) {
       const missingEnv = await authA(request(app).post('/api/v1/integrations/gmail/connect')).send({});
@@ -120,12 +123,18 @@ describe('Stage 4 — Integration Hub, OAuth/PKCE, Webhooks, CRM Mappings, Calen
   });
 
   it('Encrypted credential storage, CRM field mappings & conflict resolution policies', async () => {
-    const saveRes = await authA(request(app).post('/api/v1/integrations/hubspot/connect')).send({
+    const hubspot = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => Response.json({ portalId: 42 }));
+    const saveRes = await acceptAnyKey(() =>
+      authA(request(app).post('/api/v1/integrations/hubspot/connect')).send({
       displayName: 'Acme HubSpot',
       credentials: { apiKey: 'pat-na1-secret-hubspot-key' },
-    });
+    })
+    );
     expect(saveRes.status).toBe(201);
-    expect(saveRes.body.data.status).toBe('AWAITING_CREDENTIALS');
+    hubspot.mockRestore();
+    expect(saveRes.body.data.status).toBe('CONNECTED');
     expect(JSON.stringify(saveRes.body)).not.toContain('pat-na1-secret-hubspot-key');
     integrationAId = saveRes.body.data.id;
 
@@ -172,10 +181,12 @@ describe('Stage 4 — Integration Hub, OAuth/PKCE, Webhooks, CRM Mappings, Calen
     expect(missingInteg.status).toBe(400);
 
     // Connect an Instantly integration to receive a unique encrypted per-integration webhook secret
-    const integRes = await authA(request(app).post('/api/v1/integrations/instantly/connect')).send({
+    const integRes = await acceptAnyKey(() =>
+      authA(request(app).post('/api/v1/integrations/instantly/connect')).send({
       displayName: 'Stage4 Instantly',
       credentials: { apiKey: `inst_stage4_${runId}` },
-    });
+    })
+    );
     expect(integRes.status).toBe(201);
     const integId = integRes.body.data.id as string;
     const secret = integRes.body.data.webhookSecret as string;

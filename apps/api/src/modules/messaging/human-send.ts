@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { prisma, type Prisma } from '@neqtra/database';
 import { AppError, NotFoundError } from '@neqtra/shared';
-import { type OutboundMessageResult } from '../../lib/adapters.js';
+import { recipientOf, type OutboundMessageResult } from '../../lib/adapters.js';
 import { recordActivityEvent } from '../../lib/activity.js';
 import { OUTBOUND_DISABLED_CODE, OUTBOUND_DISABLED_MESSAGE } from '../../lib/outbound-guard.js';
 import { realtimeBus } from '../../lib/realtime.js';
@@ -40,6 +40,9 @@ type SentMessage = Prisma.MessageGetPayload<{ include: typeof messageInclude }>;
 function blockedError(code: BlockedCode): AppError {
   if (code === 'BLOCKED_CLOSED') {
     return new AppError(409, 'CONVERSATION_CLOSED', 'This conversation is closed. Reopen it before replying.');
+  }
+  if (code === 'BLOCKED_NO_EMAIL') {
+    return new AppError(422, 'CONTACT_HAS_NO_EMAIL', 'This contact has no email address. The message was not sent.');
   }
   return new AppError(409, 'CONTACT_OPTED_OUT', 'This contact has opted out or was deleted. The message was not sent.');
 }
@@ -147,7 +150,7 @@ async function viaOutbox(input: HumanSendInput, conversation: ConversationWithCo
     conversationId: conversation.id,
     senderUserId: input.senderUserId,
     channel: conversation.channel,
-    recipientAddress: conversation.contact.email ?? '',
+    recipientAddress: recipientOf(conversation),
     subject: conversation.subject,
     bodyText: input.bodyText,
     bodyHtml: input.bodyHtml ?? null,

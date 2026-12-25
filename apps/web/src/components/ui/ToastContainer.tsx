@@ -3,12 +3,10 @@ import { useToastStore } from '../../store/toast';
 
 export function ToastContainer() {
   const { toasts, dismiss } = useToastStore();
-  if (!toasts.length) return null;
-
   return (
     <div
       aria-live="polite"
-      className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 w-80 max-w-[calc(100vw-2rem)]"
+      className="fixed bottom-[4.5rem] lg:bottom-4 right-4 z-[60] flex flex-col gap-2 w-80 max-w-[calc(100vw-2rem)]"
     >
       {toasts.map((t) => {
         const icon =
@@ -25,13 +23,14 @@ export function ToastContainer() {
         return (
           <div
             key={t.id}
+            role={t.variant === 'error' ? 'alert' : undefined}
             className="bg-white border border-[#E5E7EB] rounded-xl shadow-elevated p-3.5 flex items-start gap-3"
           >
             {icon}
             <div className="flex-1 min-w-0">
               <p className="text-xs font-semibold text-[#111827]">{t.title}</p>
               {t.description && (
-                <p className="text-xs text-[#6B7280] mt-0.5 leading-snug">{t.description}</p>
+                <p className="text-xs text-[#6B7280] mt-0.5 leading-snug break-words">{t.description}</p>
               )}
             </div>
             <button

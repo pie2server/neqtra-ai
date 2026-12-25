@@ -1,16 +1,15 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { AlertCircle, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import type { AuthUserDTO } from '@neqtra/types';
 import { api, apiFieldError, ApiClientError } from '../../lib/api';
 import { useAuthStore } from '../../store/auth';
 import { useToastStore } from '../../store/toast';
 import { Button } from '../../components/ui/Button';
-import { Input } from '../../components/ui/Input';
-import { Card } from '../../components/ui/Primitives';
 
 const registerSchema = z.object({
   fullName: z.string().min(2, 'Full name is required'),
@@ -20,10 +19,19 @@ const registerSchema = z.object({
   password: z.string().min(8, 'Password must be at least 8 characters'),
 });
 
-type RegisterForm = z.infer<typeof registerSchema>;
-const orgNameRequired = (v: RegisterForm) => (v.organizationName ?? '').trim().length >= 2;
+type RegisterValues = z.infer<typeof registerSchema>;
+const orgNameRequired = (v: RegisterValues) => (v.organizationName ?? '').trim().length >= 2;
 
-export function RegisterPage() {
+function getPasswordStrength(password: string) {
+  let score = 0;
+  if (password.length >= 8) score += 1;
+  if (password.length >= 12) score += 1;
+  if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1;
+  if (/[0-9]/.test(password) || /[^A-Za-z0-9]/.test(password)) score += 1;
+  return score;
+}
+
+export function RegisterForm() {
   const navigate = useNavigate();
   const setSession = useAuthStore((s) => s.setSession);
   const pushToast = useToastStore((s) => s.push);
@@ -39,19 +47,36 @@ export function RegisterPage() {
     enabled: Boolean(inviteToken),
     retry: false,
   });
+  const [showPassword, setShowPassword] = useState(false);
 
   const {
     register,
     handleSubmit,
     setError,
+    watch,
     formState: { errors, isSubmitting },
-  } = useForm<RegisterForm>({
+  } = useForm<RegisterValues>({
     resolver: zodResolver(registerSchema),
     values: invite.data ? { fullName: '', email: invite.data.email, password: '', organizationName: '' } : undefined,
     resetOptions: { keepDirtyValues: true },
   });
 
-  const onSubmit = async (values: RegisterForm) => {
+  const passwordValue = watch('password') ?? '';
+
+  const passwordScore = useMemo(() => getPasswordStrength(passwordValue), [passwordValue]);
+
+  const strengthLabel =
+    passwordValue.length === 0
+      ? ''
+      : passwordScore <= 1
+        ? 'Weak'
+        : passwordScore === 2
+          ? 'Fair'
+          : passwordScore === 3
+            ? 'Good'
+            : 'Strong';
+
+  const onSubmit = async (values: RegisterValues) => {
     setServerError(null);
     if (!inviteToken && !orgNameRequired(values)) {
       setError('organizationName', { message: 'Organization name is required' }, { shouldFocus: true });
@@ -86,74 +111,114 @@ export function RegisterPage() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center bg-[#F8F9FB] px-4 py-12">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-6">
-          <h1 className="text-2xl font-display font-bold text-[#111827]">
-            Create your Neqtra AI account
-          </h1>
-          <p className="text-xs text-[#6B7280] mt-1">
-            Provision an isolated multi-tenant workspace in seconds.
+    <>
+      <h2 tabIndex={-1}>Create account</h2>
+      <p className="la-sub">
+        {!inviteToken
+          ? 'Let’s get you started.'
+          : invite.isError
+            ? 'This invitation link is invalid, expired or already used.'
+            : invite.data
+              ? `You're joining ${invite.data.organizationName}.`
+              : 'Checking the invitation…'}
+      </p>
+      <form onSubmit={handleSubmit(onSubmit)} noValidate>
+        {serverError && (
+          <div role="alert" className="la-alert">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+            <span>{serverError}</span>
+          </div>
+        )}
+
+        <div className={inviteToken ? undefined : 'la-row'}>
+          <div className="la-field">
+            <label htmlFor="reg-fullname">Full name</label>
+            <div className="la-control">
+              <input
+                id="reg-fullname"
+                type="text"
+                autoComplete="name"
+                placeholder="Alex Rivera"
+                aria-invalid={Boolean(errors.fullName)}
+                aria-describedby={errors.fullName ? 'reg-fullname-error' : undefined}
+                {...register('fullName')}
+              />
+            </div>
+            {errors.fullName && <p id="reg-fullname-error" className="la-error">{errors.fullName.message}</p>}
+          </div>
+          {!inviteToken && (
+            <div className="la-field">
+              <label htmlFor="reg-org">Organization</label>
+              <div className="la-control">
+                <input
+                  id="reg-org"
+                  type="text"
+                  autoComplete="organization"
+                  placeholder="Acme"
+                  aria-invalid={Boolean(errors.organizationName)}
+                  aria-describedby={errors.organizationName ? 'reg-org-error' : undefined}
+                  {...register('organizationName')}
+                />
+              </div>
+              {errors.organizationName && <p id="reg-org-error" className="la-error">{errors.organizationName.message}</p>}
+            </div>
+          )}
+        </div>
+
+        <div className="la-field">
+          <label htmlFor="reg-email">Email address</label>
+          <div className="la-control">
+            <input
+              id="reg-email"
+              type="email"
+              autoComplete="email"
+              placeholder="hello@example.com"
+              readOnly={Boolean(invite.data)}
+              aria-invalid={Boolean(errors.email)}
+              aria-describedby={errors.email ? 'reg-email-error' : undefined}
+              {...register('email')}
+            />
+          </div>
+          {errors.email && <p id="reg-email-error" className="la-error">{errors.email.message}</p>}
+        </div>
+
+        <div className="la-field">
+          <label htmlFor="reg-password">Password</label>
+          <div className="la-control">
+            <input
+              id="reg-password"
+              type={showPassword ? 'text' : 'password'}
+              className="la-has-eye"
+              autoComplete="new-password"
+              placeholder="••••••••••"
+              aria-invalid={Boolean(errors.password)}
+              aria-describedby="reg-password-note"
+              {...register('password')}
+            />
+            <button
+              type="button"
+              className="la-eye"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
+          <p id="reg-password-note" className={errors.password ? 'la-error' : 'la-hint'}>
+            {errors.password?.message ?? `8 characters minimum${strengthLabel && ` · ${strengthLabel}`}`}
           </p>
         </div>
 
-        <Card className="p-6">
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            {serverError && (
-              <div className="p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C]">
-                {serverError}
-              </div>
-            )}
-            <Input
-              label="Full Name"
-              placeholder="Alex Rivera"
-              error={errors.fullName?.message}
-              {...register('fullName')}
-            />
-            {inviteToken ? (
-              <p className="text-xs text-[#374151]">
-                {invite.isError
-                  ? 'This invitation link is invalid, expired or already used.'
-                  : invite.data
-                    ? `You're joining ${invite.data.organizationName}.`
-                    : 'Checking the invitation…'}
-              </p>
-            ) : (
-              <Input
-                label="Organization / Agency Name"
-                placeholder="Acme Revenue Labs"
-                error={errors.organizationName?.message}
-                {...register('organizationName')}
-              />
-            )}
-            <Input
-              label="Work Email"
-              type="email"
-              placeholder="alex@acmelabs.com"
-              error={errors.email?.message}
-              readOnly={Boolean(invite.data)}
-              {...register('email')}
-            />
-            <Input
-              label="Password"
-              type="password"
-              placeholder="At least 8 characters"
-              error={errors.password?.message}
-              {...register('password')}
-            />
-            <Button type="submit" loading={isSubmitting} className="w-full">
-              {inviteToken ? 'Create account and join' : 'Create Workspace'}
-            </Button>
-          </form>
-        </Card>
-
-        <p className="text-xs text-center text-[#6B7280] mt-5">
-          Already have an account?{' '}
-          <Link to="/login" className="text-[#111827] font-semibold hover:underline">
-            Sign in
-          </Link>
-        </p>
-      </div>
-    </div>
+        <Button type="submit" size="lg" loading={isSubmitting} className="la-submit">
+          <span>{inviteToken ? 'Create account and join' : 'Create account'}</span>
+          {!isSubmitting && <ArrowRight className="h-5 w-5" />}
+        </Button>
+      </form>
+      <p className="la-switch">
+        Already a member?
+        <br />
+        <Link to="/login">Sign in</Link>
+      </p>
+    </>
   );
 }

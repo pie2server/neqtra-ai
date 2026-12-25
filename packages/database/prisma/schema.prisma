@@ -138,6 +138,20 @@ enum ConversationStatus {
   CLOSED
 }
 
+enum MailFolder {
+  INBOX
+  PROMOTIONS
+  MARKETING
+  SPAM
+  TRASH
+}
+
+enum AutoReplyMode {
+  OFF
+  DRAFT
+  SEND
+}
+
 enum InvitationStatus {
   PENDING
   ACCEPTED
@@ -240,6 +254,13 @@ enum ExecutionStatus {
   CANCELLED
 }
 
+/// What happens when a customer picks a time in an email
+enum AgentBookingMode {
+  OFF
+  APPROVAL
+  AUTO
+}
+
 enum MeetingStatus {
   PROPOSED
   CONFIRMED
@@ -259,10 +280,20 @@ model User {
   passwordHash    String
   fullName        String
   avatarUrl        String?
+  /// Shown to customers of meetings this person is assigned to
+  jobTitle         String?
+  phone            String?
   isPlatformAdmin  Boolean   @default(false)
   adminPermissions  String[]  @default([])
   sessionsRevokedAt DateTime?
   emailVerified    Boolean   @default(false)
+  /// Encrypted. Set but not enabled while the person is still setting it up
+  twoFactorSecret        String?
+  twoFactorEnabledAt     DateTime?
+  /// Time step of the last accepted code, so a code works once
+  twoFactorLastStep      Int?
+  /// SHA-256 of each unused recovery code
+  twoFactorRecoveryCodes String[]  @default([])
   lastLoginAt      DateTime?
   deletedAt        DateTime?
   createdAt        DateTime  @default(now())
@@ -293,6 +324,9 @@ model User {
   experienceVersionsPub     ExperienceConfigVersion[] @relation("ExperiencePublisher")
   mediaAssetsCreated        ExperienceMediaAsset[]    @relation("MediaAssetCreator")
   announcementsCreated      PlatformAnnouncement[]    @relation("AnnouncementCreator")
+  hostedMeetings          Meeting[]
+  hostedMeetingTypes      MeetingType[]
+  pushDevices             PushDevice[]
 
   @@index([email])
 }
@@ -341,6 +375,8 @@ model Organization {
   website          String?
   logoUrl          String?
   whiteLabelConfig Json?
+  /// Members without two-step sign-in can't open this organization
+  requireTwoFactor Boolean   @default(false)
   deletedAt        DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
@@ -364,6 +400,12 @@ model Organization {
   experienceVersions     ExperienceConfigVersion[]
   experiencePointers     ExperienceActivePointer[]
   platformAnnouncements  PlatformAnnouncement[]
+  receptionists          Receptionist[]
+  voiceSettings          VoiceOrgSettings?
+  voicePhoneNumbers      VoicePhoneNumber[]
+  voiceCalls             VoiceCall[]
+  callConsents           CallConsent[]
+  callingCampaigns       CallingCampaign[]
 
   @@index([slug])
   @@index([status])
@@ -404,6 +446,7 @@ model OrganizationMember {
   userId         String   @db.Uuid
   role           OrgRole  @default(SALES_REP)
   invitedById    String?  @db.Uuid
+  voiceCampaignApprover Boolean @default(false) // explicit grant by ORG_OWNER; audited
   joinedAt       DateTime @default(now())
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -424,6 +467,9 @@ model Workspace {
   timezone        String    @default("UTC")
   defaultLanguage String    @default("en")
   companyProfile  Json?
+  autoReplyMode   AutoReplyMode @default(OFF)
+  /// Only email received after this moment is answered automatically
+  autoReplySince  DateTime?
   deletedAt       DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
@@ -444,11 +490,14 @@ model Workspace {
   followUps           FollowUp[]
   calendarConnections CalendarConnection[]
   meetings            Meeting[]
+  bookingPage         BookingPage?
+  meetingTypes        MeetingType[]
   usageRecords        UsageRecord[]
   apiKeys             APIKey[]
   leadCustomFields    LeadCustomField[]
   deals               Deal[]
   conversationTags    ConversationTag[]
+  inboxFolderRules    InboxFolderRule[]
   internalNotes       InternalNote[]
   activityEvents      ActivityEvent[]
 
@@ -494,6 +543,10 @@ model Subscription {
   externalCustomerId String?
   status             SubscriptionStatus @default(TRIALING)
   creditsRemaining   Int                @default(1000)
+  /// MONTH or YEAR
+  billingInterval    String             @default("MONTH")
+  /// Yearly plans are paid once but get their AI credits every month
+  creditsRenewAt     DateTime?
   currentPeriodStart DateTime           @default(now())
   currentPeriodEnd   DateTime
   gracePeriodEndsAt  DateTime?
@@ -628,6 +681,7 @@ model AIAgent {
   testSessions   AgentTestSession[]
   replyDrafts    AIReplyDraft[]
   policies       AIExecutionPolicy[]
+  voiceProfile   VoiceAgentProfile?
 
   @@index([organizationId, workspaceId])
   @@index([workspaceId, status])
@@ -1020,6 +1074,7 @@ model Integration {
   conflicts     SyncConflict[]
   emailAccounts EmailAccount[]
   webhookEvents WebhookEvent[]
+  meetings      Meeting[]
 
   @@index([organizationId, workspaceId])
   @@index([workspaceId, provider])
@@ -1283,8 +1338,9 @@ model Contact {
   workspaceId    String    @db.Uuid
   firstName      String
   lastName       String?
-  email          String
+  email          String?
   phone          String?
+  phoneE164      String?   // normalized from phone; lookup key for voice
   company        String?
   website        String?
   jobTitle       String?
@@ -1306,6 +1362,7 @@ model Contact {
   activityEvents ActivityEvent[]
 
   @@unique([workspaceId, email])
+  @@index([workspaceId, phoneE164])
   @@index([organizationId, workspaceId])
 }
 
@@ -1373,7 +1430,7 @@ model Lead {
   tags           LeadTagLink[]
   deals          Deal[]
   followUps      FollowUp[]
-  meetings       Meeting[]
+  meetings        Meeting[]
   internalNotes  InternalNote[]
   activityEvents ActivityEvent[]
 
@@ -1470,6 +1527,10 @@ model Conversation {
   tags           String[]           @default([])
   snoozedUntil   DateTime?
   lastMessageAt  DateTime?
+  lastMessageDirection MessageDirection?
+  folder         MailFolder         @default(INBOX)
+  folderReason   String?
+  folderLocked   Boolean            @default(false)
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
 
@@ -1483,8 +1544,10 @@ model Conversation {
   tagLinks        ConversationTagLink[]
   internalNotes   InternalNote[]
   activityEvents  ActivityEvent[]
+  meetings        Meeting[]
 
   @@index([organizationId, workspaceId, lastMessageAt])
+  @@index([workspaceId, folder, lastMessageAt])
   @@index([workspaceId, status])
   @@index([assignedToId])
 }
@@ -1548,6 +1611,23 @@ model ConversationTag {
   conversations ConversationTagLink[]
 
   @@unique([workspaceId, name])
+}
+
+/// "Always file mail from this sender/domain in this folder."
+model InboxFolderRule {
+  id             String     @id @default(uuid()) @db.Uuid
+  organizationId String     @db.Uuid
+  workspaceId    String     @db.Uuid
+  matchType      String // SENDER | DOMAIN
+  value          String
+  folder         MailFolder
+  createdById    String?    @db.Uuid
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, matchType, value])
 }
 
 model ConversationTagLink {
@@ -1665,6 +1745,8 @@ model ApprovalRequest {
   agentId         String?        @db.Uuid
   proposedReply   String
   editedReply     String?
+  /// Booked together with the reply: { typeId, title, start, end, timezone }
+  proposedMeeting Json?
   status          ApprovalStatus @default(PENDING)
   reviewedById    String?        @db.Uuid
   reviewedAt      DateTime?
@@ -1948,6 +2030,79 @@ model CalendarConnection {
   @@index([organizationId, workspaceId])
 }
 
+/// When and how guests can book time with this workspace
+model BookingPage {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  workspaceId    String   @unique @db.Uuid
+  slug           String   @unique
+  enabled        Boolean  @default(false)
+  offerInReplies Boolean  @default(true)
+  timezone       String   @default("UTC")
+  /// Seven entries, Sunday first: { start: "09:00", end: "17:00" }, or null for a day off
+  workingHours   Json
+  /// Holidays and special hours: [{ from, to, hours: { start, end } | null }]
+  dateOverrides  Json     @default("[]")
+  bufferMin      Int      @default(10)
+  minNoticeHours Int      @default(4)
+  maxDaysAhead   Int      @default(30)
+  /// Calendars besides the main one whose events also block time
+  extraCalendars  String[]         @default([])
+  agentBooking    AgentBookingMode @default(APPROVAL)
+  /// Email customers the link and their contact person when a meeting is booked
+  sendDetails     Boolean          @default(true)
+  remindersOn     Boolean          @default(false)
+  reminderMinutes Int[]            @default([1440, 60])
+  /// Null means the standard wording
+  reminderSubject String?
+  reminderText    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+/// A kind of meeting that guests can choose, with its own link
+model MeetingType {
+  id           String   @id @default(uuid()) @db.Uuid
+  workspaceId  String   @db.Uuid
+  slug         String
+  name         String
+  description  String?
+  durationMin  Int      @default(30)
+  /// Same shape as BookingPage.workingHours; null uses the general hours
+  workingHours Json?
+  enabled      Boolean  @default(true)
+  position     Int      @default(0)
+  /// Who takes these meetings; null means whoever handles the customer
+  hostId       String?  @db.Uuid
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  host      User?     @relation(fields: [hostId], references: [id], onDelete: SetNull)
+  meetings  Meeting[]
+
+  @@unique([workspaceId, slug])
+}
+
+/// Claims a reminder before it is sent, so that nobody gets the same one twice
+model MeetingReminder {
+  id            String   @id @default(uuid()) @db.Uuid
+  meetingId     String   @db.Uuid
+  minutesBefore Int
+  startTime     DateTime
+  /// SENDING, SENT, FAILED or SKIPPED
+  status        String
+  attempts      Int      @default(1)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@unique([meetingId, minutesBefore, startTime])
+}
+
 model Meeting {
   id                   String        @id @default(uuid()) @db.Uuid
   organizationId       String        @db.Uuid
@@ -1961,6 +2116,23 @@ model Meeting {
   timezone             String        @default("UTC")
   meetingUrl           String?
   externalEventId      String?
+  /// The connected calendar that holds the event
+  integrationId        String?       @db.Uuid
+  conversationId       String?       @db.Uuid
+  guestName            String?
+  guestEmail           String?
+  /// The guest's answer to the invitation, as reported by the calendar
+  guestResponse        String?
+  /// Lets the guest move or cancel without signing in
+  manageToken          String?       @unique
+  guestTimezone        String?
+  meetingTypeId        String?       @db.Uuid
+  /// The team member the customer will speak with
+  hostId               String?       @db.Uuid
+  /// When the customer was emailed the link and the contact person
+  detailsSentAt        DateTime?
+  /// When the current time was chosen; reminders due before that are not sent
+  scheduledAt          DateTime      @default(now())
   status               MeetingStatus @default(PROPOSED)
   idempotencyKey       String?       @unique
   createdAt            DateTime      @default(now())
@@ -1969,6 +2141,11 @@ model Meeting {
   workspace          Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   lead               Lead?               @relation(fields: [leadId], references: [id], onDelete: SetNull)
   calendarConnection CalendarConnection? @relation(fields: [calendarConnectionId], references: [id], onDelete: SetNull)
+  host               User?               @relation(fields: [hostId], references: [id], onDelete: SetNull)
+  meetingType        MeetingType?        @relation(fields: [meetingTypeId], references: [id], onDelete: SetNull)
+  reminders          MeetingReminder[]
+  integration        Integration?        @relation(fields: [integrationId], references: [id], onDelete: SetNull)
+  conversation       Conversation?       @relation(fields: [conversationId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, workspaceId, startTime])
 }
@@ -1976,6 +2153,23 @@ model Meeting {
 // ============================================================================
 // OBSERVABILITY, SECURITY, NOTIFICATIONS & PLATFORM CONTROLS
 // ============================================================================
+
+/// A phone or computer that gets notifications while Neqtra is closed.
+model PushDevice {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  label     String
+  types     String[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
 
 model Notification {
   id             String    @id @default(uuid()) @db.Uuid
@@ -1985,13 +2179,19 @@ model Notification {
   title          String
   body           String
   linkUrl        String?
+  /// The workspace the link belongs to
+  workspaceId    String?   @db.Uuid
+  /// What it is about. Nobody gets two open alerts about the same thing.
+  dedupeKey      String?
   readAt         DateTime?
   createdAt      DateTime  @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@unique([userId, dedupeKey])
   @@index([userId, readAt, createdAt])
+  @@index([dedupeKey])
 }
 
 model ActivityLog {
@@ -2392,4 +2592,865 @@ model OutboundDelivery {
   @@index([state, leaseExpiresAt])
   @@index([state, updatedAt])
   @@index([organizationId, state])
+}
+
+// ---------------------------------------------------------------------------
+// Voice AI (phase 1). Outbound and recording are off by default at every level.
+// ---------------------------------------------------------------------------
+
+enum VoiceCallDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum VoiceCallStatus {
+  QUEUED
+  RINGING
+  IN_PROGRESS
+  TRANSFERRING
+  TRANSFERRED
+  COMPLETED
+  NO_ANSWER
+  BUSY
+  FAILED
+  CANCELED
+  BLOCKED
+}
+
+enum PhoneNumberSeries {
+  STANDARD_10_DIGIT
+  SERIES_140
+  SERIES_1600
+  TOLL_FREE
+}
+
+enum CallConsentKind {
+  CONSENT_PROMOTIONAL
+  CONSENT_SERVICE
+  CONSENT_RECORDING
+  DO_NOT_CALL
+}
+
+enum CallingCampaignStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  RUNNING
+  PAUSED
+  COMPLETED
+  CANCELED
+}
+
+model VoiceOrgSettings {
+  id                     String   @id @default(uuid()) @db.Uuid
+  organizationId         String   @unique @db.Uuid
+  recordingEnabled       Boolean  @default(false)
+  recordingRetentionDays Int      @default(30)
+  outboundEnabled        Boolean  @default(false)
+  defaultCallWindow      Json?
+  updatedById            String?  @db.Uuid
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+model VoiceAgentProfile {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String   @db.Uuid
+  workspaceId      String   @db.Uuid
+  agentId          String   @unique @db.Uuid
+  voiceProvider    String
+  voiceId          String
+  sttProvider      String
+  sttLanguage      String   @default("en-IN")
+  greeting         String?
+  disclosureText   String
+  inboundEnabled   Boolean  @default(false)
+  outboundAllowed  Boolean  @default(false)
+  recordingEnabled Boolean  @default(false)
+  maxCallSeconds   Int      @default(600)
+  transferTargets  Json?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  agent AIAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, workspaceId])
+}
+
+model VoicePhoneNumber {
+  id               String            @id @default(uuid()) @db.Uuid
+  organizationId   String            @db.Uuid
+  workspaceId      String            @db.Uuid
+  integrationId    String?           @db.Uuid
+  provider         String
+  providerNumberId String?
+  e164             String
+  series           PhoneNumberSeries @default(STANDARD_10_DIGIT)
+  inboundAgentId   String?           @db.Uuid
+  outboundEnabled  Boolean           @default(false)
+  status           String            @default("ACTIVE")
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, e164])
+  @@index([organizationId, workspaceId])
+}
+
+model VoiceCall {
+  id                 String             @id @default(uuid()) @db.Uuid
+  organizationId     String             @db.Uuid
+  workspaceId        String             @db.Uuid
+  agentId            String?            @db.Uuid
+  phoneNumberId      String?            @db.Uuid
+  conversationId     String?            @unique @db.Uuid
+  contactId          String?            @db.Uuid
+  leadId             String?            @db.Uuid
+  campaignId         String?            @db.Uuid
+  initiatedById      String?            @db.Uuid
+  direction          VoiceCallDirection
+  status             VoiceCallStatus    @default(QUEUED)
+  fromE164           String
+  toE164             String
+  provider           String
+  providerCallId     String?
+  livekitRoom        String?
+  startedAt          DateTime?
+  answeredAt         DateTime?
+  endedAt            DateTime?
+  durationSec        Int                @default(0)
+  endReason          String?
+  transferredTo      String?
+  recordingRef       String?
+  recordingConsentAt DateTime?
+  recordingDeletedAt DateTime?
+  summary            String?
+  outcome            String?
+  idempotencyKey     String?            @unique
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  events       VoiceCallEvent[]
+
+  @@unique([provider, providerCallId])
+  @@index([organizationId, workspaceId, createdAt])
+  @@index([workspaceId, status])
+  @@index([campaignId])
+}
+
+model VoiceCallEvent {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  callId         String   @db.Uuid
+  type           String
+  payload        Json?
+  occurredAt     DateTime @default(now())
+
+  call VoiceCall @relation(fields: [callId], references: [id], onDelete: Cascade)
+
+  @@index([callId, occurredAt])
+  @@index([organizationId, occurredAt])
+}
+
+model CallConsent {
+  id             String          @id @default(uuid()) @db.Uuid
+  organizationId String          @db.Uuid
+  workspaceId    String          @db.Uuid
+  e164           String
+  contactId      String?         @db.Uuid
+  kind           CallConsentKind
+  source         String
+  evidence       Json?
+  recordedById   String?         @db.Uuid
+  revokedAt      DateTime?
+  createdAt      DateTime        @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, e164])
+  @@index([organizationId, kind])
+}
+
+model CallingCampaign {
+  id             String                @id @default(uuid()) @db.Uuid
+  organizationId String                @db.Uuid
+  workspaceId    String                @db.Uuid
+  agentId        String                @db.Uuid
+  phoneNumberId  String                @db.Uuid
+  name           String
+  purpose        String
+  status         CallingCampaignStatus @default(DRAFT)
+  callWindow     Json
+  maxConcurrent  Int                   @default(1)
+  maxPerHour     Int                   @default(30)
+  maxAttempts    Int                   @default(1)
+  createdById    String                @db.Uuid
+  approvedById   String?               @db.Uuid
+  approvedAt     DateTime?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  organization Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  recipients   CallingCampaignRecipient[]
+
+  @@index([organizationId, workspaceId, status])
+}
+
+model CallingCampaignRecipient {
+  id            String    @id @default(uuid()) @db.Uuid
+  campaignId    String    @db.Uuid
+  leadId        String?   @db.Uuid
+  contactId     String?   @db.Uuid
+  e164          String
+  status        String    @default("PENDING")
+  blockReason   String?
+  attempts      Int       @default(0)
+  lastCallId    String?   @db.Uuid
+  nextAttemptAt DateTime?
+
+  campaign CallingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, e164])
+  @@index([campaignId, status, nextAttemptAt])
+}
+
+// ============================================================================
+// SMART DIALER & AI VOICE CALLING ENGINE (Stage 3+ Additive Schema)
+// ============================================================================
+
+enum CallDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum CallMode {
+  MANUAL
+  CLICK_TO_CALL
+  POWER_DIALER
+  AI_VOICE
+}
+
+enum CallLifecycleStatus {
+  QUEUED
+  VALIDATING
+  RESERVED
+  INITIATING
+  RINGING
+  ANSWERED
+  IN_PROGRESS
+  ON_HOLD
+  TRANSFERRING
+  COMPLETED
+  BUSY
+  NO_ANSWER
+  REJECTED
+  CANCELLED
+  FAILED
+  OPTED_OUT
+}
+
+enum CallDispositionType {
+  INTERESTED
+  NOT_INTERESTED
+  QUALIFIED
+  MEETING_BOOKED
+  CALLBACK_REQUESTED
+  NO_ANSWER
+  BUSY
+  WRONG_NUMBER
+  VOICEMAIL
+  DO_NOT_CALL
+  EXISTING_CUSTOMER
+  FOLLOW_UP_REQUIRED
+}
+
+enum DialerSessionStatus {
+  IDLE
+  ACTIVE
+  PAUSED
+  STOPPED
+  COMPLETED
+}
+
+enum DialerQueueItemStatus {
+  QUEUED
+  RESERVED
+  DIALING
+  COMPLETED
+  FAILED
+  SKIPPED
+  REMOVED
+}
+
+enum ConsentStatus {
+  UNKNOWN
+  GRANTED
+  REVOKED
+}
+
+enum PhoneNumberStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  DISABLED
+}
+
+model TelephonyProvider {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String?  @db.Uuid
+  name           String
+  providerType   String   // BYO_SIP_TRUNK | ASTERISK_MANAGED | DOGRAH_VOICE
+  status         String   @default("ACTIVE") // ACTIVE | DISABLED | ERROR
+  configJson     Json?
+  secretEnc      String?
+  lastCheckedAt  DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  sipTrunks    SipTrunk[]
+  phoneNumbers PhoneNumber[]
+
+  @@index([organizationId, status])
+}
+
+model SipTrunk {
+  id                  String   @id @default(uuid()) @db.Uuid
+  organizationId      String?  @db.Uuid
+  telephonyProviderId String   @db.Uuid
+  name                String
+  sipHost             String
+  sipPort             Int      @default(5060)
+  transport           String   @default("UDP") // UDP | TCP | TLS
+  username            String?
+  passwordEnc         String?
+  allowedCountries    String[] @default(["US", "CA", "IN", "GB"])
+  maxConcurrentCalls  Int      @default(10)
+  enabled             Boolean  @default(true)
+  verifiedAt          DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  provider     TelephonyProvider @relation(fields: [telephonyProviderId], references: [id], onDelete: Cascade)
+  phoneNumbers PhoneNumber[]
+
+  @@index([organizationId, enabled])
+}
+
+model SipEndpoint {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String   @db.Uuid
+  workspaceId      String   @db.Uuid
+  userId           String   @db.Uuid
+  sipUsername      String   @unique
+  sipPasswordEnc   String
+  sipDomain        String   @default("neqtra.local")
+  status           String   @default("ACTIVE") // ACTIVE | DISABLED
+  lastRegisteredAt DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([organizationId, workspaceId, userId])
+  @@index([organizationId, workspaceId])
+}
+
+model PhoneNumber {
+  id                  String            @id @default(uuid()) @db.Uuid
+  organizationId      String            @db.Uuid
+  workspaceId         String?           @db.Uuid
+  telephonyProviderId String?           @db.Uuid
+  sipTrunkId          String?           @db.Uuid
+  e164Number          String
+  friendlyName        String
+  countryCode         String            @default("US")
+  inboundEnabled      Boolean           @default(true)
+  outboundEnabled     Boolean           @default(true)
+  verifiedCallerId    Boolean           @default(false)
+  status              PhoneNumberStatus @default(ACTIVE)
+  routingRulesJson    Json?
+  monthlyRentalCents  Int               @default(0)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  provider    TelephonyProvider?      @relation(fields: [telephonyProviderId], references: [id], onDelete: SetNull)
+  sipTrunk    SipTrunk?               @relation(fields: [sipTrunkId], references: [id], onDelete: SetNull)
+  assignments PhoneNumberAssignment[]
+  receptionists Receptionist[]
+
+  @@unique([organizationId, e164Number])
+  @@index([organizationId, workspaceId, status])
+}
+
+model PhoneNumberAssignment {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  workspaceId    String   @db.Uuid
+  phoneNumberId  String   @db.Uuid
+  assignedUserId String?  @db.Uuid
+  voiceAgentId   String?  @db.Uuid
+  isDefaultOut   Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  phoneNumber PhoneNumber @relation(fields: [phoneNumberId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, phoneNumberId])
+  @@index([organizationId, workspaceId])
+}
+
+model DialerList {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  workspaceId    String   @db.Uuid
+  name           String
+  description    String?
+  source         String   @default("MANUAL") // MANUAL | CSV | CRM | SEQUENCE | HUBSPOT | GOHIGHLEVEL | API
+  createdById    String?  @db.Uuid
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  leads DialerLead[]
+
+  @@index([organizationId, workspaceId])
+}
+
+model DialerLead {
+  id                String        @id @default(uuid()) @db.Uuid
+  organizationId    String        @db.Uuid
+  workspaceId       String        @db.Uuid
+  listId            String?       @db.Uuid
+  contactId         String?       @db.Uuid
+  leadId            String?       @db.Uuid
+  sequenceId        String?       @db.Uuid
+  firstName         String
+  lastName          String        @default("")
+  phoneE164         String
+  email             String?
+  company           String?
+  country           String?
+  timezone          String        @default("UTC")
+  assignedSdrUserId String?       @db.Uuid
+  consentStatus     ConsentStatus @default(UNKNOWN)
+  source            String        @default("MANUAL")
+  lastCallStatus    CallLifecycleStatus?
+  lastContactedAt   DateTime?
+  nextCallbackAt    DateTime?
+  queueStatus       DialerQueueItemStatus @default(QUEUED)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  list       DialerList?       @relation(fields: [listId], references: [id], onDelete: SetNull)
+  queueItems DialerQueueItem[]
+  callbacks  CallbackTask[]
+
+  @@unique([workspaceId, phoneE164])
+  @@index([organizationId, workspaceId, queueStatus])
+  @@index([organizationId, workspaceId, assignedSdrUserId])
+  @@index([organizationId, workspaceId, sequenceId])
+}
+
+model DialerSession {
+  id                String              @id @default(uuid()) @db.Uuid
+  organizationId    String              @db.Uuid
+  workspaceId       String              @db.Uuid
+  userId            String              @db.Uuid
+  listId            String?             @db.Uuid
+  mode              CallMode            @default(POWER_DIALER)
+  callerIdNumberId  String?             @db.Uuid
+  voiceAgentId      String?             @db.Uuid
+  status            DialerSessionStatus @default(ACTIVE)
+  callsAttempted    Int                 @default(0)
+  callsConnected    Int                 @default(0)
+  startedAt         DateTime            @default(now())
+  pausedAt          DateTime?
+  endedAt           DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  queueItems DialerQueueItem[]
+  calls      CallSession[]
+
+  @@index([organizationId, workspaceId, status])
+  @@index([userId, status])
+}
+
+model DialerQueueItem {
+  id              String                @id @default(uuid()) @db.Uuid
+  organizationId  String                @db.Uuid
+  workspaceId     String                @db.Uuid
+  dialerSessionId String?               @db.Uuid
+  dialerLeadId    String                @db.Uuid
+  position        Int                   @default(0)
+  status          DialerQueueItemStatus @default(QUEUED)
+  reservedById    String?               @db.Uuid
+  reservedAt      DateTime?
+  attemptsCount   Int                   @default(0)
+  lastAttemptAt   DateTime?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  session    DialerSession? @relation(fields: [dialerSessionId], references: [id], onDelete: SetNull)
+  dialerLead DialerLead     @relation(fields: [dialerLeadId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, workspaceId, status, position])
+}
+
+model CallSession {
+  id                  String              @id @default(uuid()) @db.Uuid
+  organizationId      String              @db.Uuid
+  workspaceId         String              @db.Uuid
+  dialerSessionId     String?             @db.Uuid
+  dialerLeadId        String?             @db.Uuid
+  contactId           String?             @db.Uuid
+  leadId              String?             @db.Uuid
+  conversationId      String?             @db.Uuid
+  userId              String?             @db.Uuid
+  voiceAgentId        String?             @db.Uuid
+  direction           CallDirection       @default(OUTBOUND)
+  mode                CallMode            @default(MANUAL)
+  fromNumber          String
+  toNumber            String
+  providerName        String              @default("ASTERISK_ARI")
+  providerCallId      String?             @unique
+  idempotencyKey      String?             @unique
+  status              CallLifecycleStatus @default(QUEUED)
+  disposition         CallDispositionType?
+  dispositionNotes    String?
+  startedAt           DateTime            @default(now())
+  answeredAt          DateTime?
+  endedAt             DateTime?
+  durationSec         Int                 @default(0)
+  billableSec         Int                 @default(0)
+  estimatedCostMicros Int                 @default(0)
+  finalCostMicros     Int                 @default(0)
+  failureReason       String?
+  metadataJson        Json?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  dialerSession DialerSession?    @relation(fields: [dialerSessionId], references: [id], onDelete: SetNull)
+  events        CallEvent[]
+  attempts      CallAttempt[]
+  dispositions  CallDisposition[]
+  recordings    CallRecording[]
+  transcript    CallTranscript?
+  summary       CallSummary?
+
+  @@index([organizationId, workspaceId, createdAt])
+  @@index([organizationId, workspaceId, status])
+  @@index([organizationId, toNumber])
+}
+
+model CallEvent {
+  id              String              @id @default(uuid()) @db.Uuid
+  organizationId  String              @db.Uuid
+  callSessionId   String              @db.Uuid
+  eventType       String
+  fromStatus      CallLifecycleStatus?
+  toStatus        CallLifecycleStatus?
+  providerEventId String?
+  payloadJson     Json?
+  occurredAt      DateTime            @default(now())
+
+  callSession CallSession @relation(fields: [callSessionId], references: [id], onDelete: Cascade)
+
+  @@unique([callSessionId, providerEventId])
+  @@index([callSessionId, occurredAt])
+}
+
+model CallAttempt {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  callSessionId  String   @db.Uuid
+  attemptNumber  Int      @default(1)
+  providerName   String
+  sipStatusCode  Int?
+  hangupCause    String?
+  startedAt      DateTime @default(now())
+  endedAt        DateTime?
+
+  callSession CallSession @relation(fields: [callSessionId], references: [id], onDelete: Cascade)
+
+  @@index([callSessionId])
+}
+
+model CallDisposition {
+  id             String              @id @default(uuid()) @db.Uuid
+  organizationId String              @db.Uuid
+  workspaceId    String              @db.Uuid
+  callSessionId  String              @db.Uuid
+  disposition    CallDispositionType
+  notes          String?
+  aiSuggested    Boolean             @default(false)
+  validatedById  String?             @db.Uuid
+  createdAt      DateTime            @default(now())
+
+  callSession CallSession @relation(fields: [callSessionId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, workspaceId, disposition])
+}
+
+model CallRecording {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @db.Uuid
+  workspaceId     String   @db.Uuid
+  callSessionId   String   @db.Uuid
+  storageBucket   String
+  storageKey      String   @unique
+  mimeType        String   @default("audio/wav")
+  sizeBytes       Int      @default(0)
+  durationSec     Int      @default(0)
+  consentVerified Boolean  @default(false)
+  retentionUntil  DateTime?
+  deletedAt       DateTime?
+  createdAt       DateTime @default(now())
+
+  callSession CallSession @relation(fields: [callSessionId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, workspaceId, createdAt])
+}
+
+model CallTranscript {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  workspaceId    String   @db.Uuid
+  callSessionId  String   @unique @db.Uuid
+  provider       String   @default("faster-whisper")
+  language       String   @default("en")
+  fullText       String
+  segmentsJson   Json?
+  latencyMs      Int?
+  createdAt      DateTime @default(now())
+
+  callSession CallSession @relation(fields: [callSessionId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, workspaceId])
+}
+
+model CallSummary {
+  id                 String   @id @default(uuid()) @db.Uuid
+  organizationId     String   @db.Uuid
+  workspaceId        String   @db.Uuid
+  callSessionId      String   @unique @db.Uuid
+  summaryText        String
+  detectedIntent     String?
+  leadInterest       String?
+  qualificationJson  Json?
+  objectionsJson     Json?
+  recommendedAction  String?
+  optOutDetected     Boolean  @default(false)
+  meetingRequested   Boolean  @default(false)
+  callbackRequested  Boolean  @default(false)
+  confidenceScore    Float?
+  createdAt          DateTime @default(now())
+
+  callSession CallSession @relation(fields: [callSessionId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, workspaceId])
+}
+
+/// The AI that answers a customer's incoming calls.
+model Receptionist {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  workspaceId    String   @db.Uuid
+  phoneNumberId  String?  @db.Uuid
+  name           String
+  businessName   String
+  greeting       String
+  businessInfo   String
+  instructions   String   @default("")
+  /// What the customer calls urgent, and what callers should hear then
+  urgentInfo     String   @default("")
+  /// Rings when the AI can't take a call (E.164)
+  fallbackNumber String?
+  language       String   @default("English")
+  useKnowledge   Boolean  @default(false)
+  enabled        Boolean  @default(false)
+
+  // What the voice server has
+  dograhWorkflowId     Int?
+  dograhCredentialUuid String?
+  dograhToolUuid       String?
+  /// The saved text is what callers hear
+  published            Boolean @default(false)
+  /// The number that this receptionist answers right now. Unique: a number has one receptionist.
+  lineNumber           String? @unique
+  lineConfigId         Int?
+  lineId               Int?
+  lineError            String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  phoneNumber  PhoneNumber? @relation(fields: [phoneNumberId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, workspaceId])
+}
+
+model VoiceAgent {
+  id                String   @id @default(uuid()) @db.Uuid
+  organizationId    String   @db.Uuid
+  workspaceId       String   @db.Uuid
+  aiAgentId         String?  @db.Uuid
+  name              String
+  dograhWorkflowId  Int?
+  language          String   @default("en-US")
+  voiceProvider     String   @default("piper")
+  voiceId           String   @default("en_US-lessac-medium")
+  sttProvider       String   @default("faster-whisper")
+  llmProvider       String   @default("neqtra-gateway")
+  systemScript      String   @default("")
+  enabled           Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  versions   VoiceAgentVersion[]
+  executions VoiceAgentExecution[]
+
+  @@index([organizationId, workspaceId, enabled])
+}
+
+model VoiceAgentVersion {
+  id           String   @id @default(uuid()) @db.Uuid
+  voiceAgentId String   @db.Uuid
+  version      Int      @default(1)
+  configJson   Json
+  publishedAt  DateTime?
+  createdAt    DateTime @default(now())
+
+  voiceAgent VoiceAgent @relation(fields: [voiceAgentId], references: [id], onDelete: Cascade)
+
+  @@unique([voiceAgentId, version])
+}
+
+model VoiceAgentExecution {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  workspaceId    String   @db.Uuid
+  voiceAgentId   String   @db.Uuid
+  callSessionId  String?  @db.Uuid
+  dograhRunId    Int?
+  status         String   @default("PENDING")
+  avgLatencyMs   Int?
+  outcome        String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  voiceAgent VoiceAgent @relation(fields: [voiceAgentId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, workspaceId, createdAt])
+}
+
+model CallbackTask {
+  id                String   @id @default(uuid()) @db.Uuid
+  organizationId    String   @db.Uuid
+  workspaceId       String   @db.Uuid
+  dialerLeadId      String   @db.Uuid
+  assignedUserId    String?  @db.Uuid
+  scheduledFor      DateTime
+  notes             String?
+  status            String   @default("PENDING") // PENDING | COMPLETED | CANCELLED
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  dialerLead DialerLead @relation(fields: [dialerLeadId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, workspaceId, status, scheduledFor])
+}
+
+model CallingPolicy {
+  id                      String   @id @default(uuid()) @db.Uuid
+  organizationId          String   @db.Uuid
+  workspaceId             String   @unique @db.Uuid
+  callingStartHour        Int      @default(9)
+  callingEndHour          Int      @default(18)
+  allowedCountries        String[] @default(["US", "CA", "GB", "IN"])
+  maxConcurrentCalls      Int      @default(3)
+  maxCallDurationSec      Int      @default(1800)
+  dailyCallLimit          Int      @default(500)
+  dailySpendLimitCents    Int      @default(10000)
+  recordingEnabled        Boolean  @default(false)
+  recordingConsentNotice  Boolean  @default(true)
+  recordingRetentionDays  Int      @default(90)
+  aiVoiceCallingEnabled   Boolean  @default(false)
+  outboundCallingDisabled Boolean  @default(false)
+  defaultCallerIdNumberId String?  @db.Uuid
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+model ContactConsent {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid
+  workspaceId    String        @db.Uuid
+  phoneE164      String
+  status         ConsentStatus @default(UNKNOWN)
+  source         String?
+  recordedById   String?       @db.Uuid
+  recordedAt     DateTime      @default(now())
+
+  @@unique([workspaceId, phoneE164])
+  @@index([organizationId, workspaceId, status])
+}
+
+model DoNotCallEntry {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  workspaceId    String?  @db.Uuid
+  phoneE164      String
+  reason         String   @default("DO_NOT_CALL")
+  source         String   @default("MANUAL") // MANUAL | DISPOSITION | AI_OPTOUT | IMPORT
+  addedById      String?  @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, phoneE164])
+  @@index([organizationId, phoneE164])
+}
+
+model TelephonyRateCard {
+  id                       String   @id @default(uuid()) @db.Uuid
+  organizationId           String?  @db.Uuid
+  countryCode              String
+  direction                CallDirection @default(OUTBOUND)
+  billingIncrementSec      Int      @default(60)
+  telephonyPerMinMicros    Int      @default(15000)  // $0.015/min
+  aiVoicePerMinMicros      Int      @default(60000)  // $0.060/min
+  transcriptionPerMinMicros Int     @default(6000)   // $0.006/min
+  providerCostPerMinMicros Int      @default(8000)   // $0.008/min
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  @@unique([organizationId, countryCode, direction])
+}
+
+model TelephonyUsageEvent {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  workspaceId    String   @db.Uuid
+  callSessionId  String   @db.Uuid
+  usageType      String   // TELEPHONY_MINUTE | AI_VOICE_MINUTE | TRANSCRIPTION_MINUTE | NUMBER_RENTAL
+  quantitySec    Int      @default(0)
+  amountMicros   Int      @default(0)
+  idempotencyKey String   @unique
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, workspaceId, createdAt])
+}
+
+model TelephonyCostRecord {
+  id                  String   @id @default(uuid()) @db.Uuid
+  organizationId      String   @db.Uuid
+  workspaceId         String   @db.Uuid
+  callSessionId       String   @unique @db.Uuid
+  providerCostMicros  Int      @default(0)
+  customerChargeMicros Int     @default(0)
+  marginMicros        Int      @default(0)
+  reconciledAt        DateTime @default(now())
+
+  @@index([organizationId, reconciledAt])
 }

@@ -43,7 +43,7 @@ async function computeTenantUsageSummary(organizationId: string) {
     prisma.aIUsageRecord.aggregate({
       where: { organizationId, createdAt: { gte: startOfMonth } },
       _count: { id: true },
-      _sum: { inputTokens: true, outputTokens: true, estimatedCostUsd: true },
+      _sum: { inputTokens: true, outputTokens: true, estimatedCostUsd: true, creditsDeducted: true },
     }),
   ]);
 
@@ -64,7 +64,7 @@ async function computeTenantUsageSummary(organizationId: string) {
     { key: 'agents', label: 'AI Agents', used: activeAgentsCount, limit: limits.maxAgents },
     { key: 'activeWorkflows', label: 'Active Workflows', used: activeWorkflowsCount, limit: limits.maxActiveWorkflows },
     { key: 'monthlyExecutions', label: 'Workflow Executions (Month)', used: monthlyExecutionsCount, limit: limits.monthlyExecutions },
-    { key: 'aiCredits', label: 'AI Requests / Credits (Month)', used: aiRequests, limit: limits.monthlyAiCredits },
+    { key: 'aiCredits', label: 'AI Credits (Month)', used: aiAgg._sum.creditsDeducted ?? 0, limit: limits.monthlyAiCredits },
   ].map((m) => {
     const pct = m.limit > 0 ? Math.round((m.used / m.limit) * 100) : 0;
     const alertLevel = pct >= 100 ? 'EXHAUSTED' : pct >= 85 ? 'CRITICAL' : pct >= 70 ? 'WARNING' : 'OK';

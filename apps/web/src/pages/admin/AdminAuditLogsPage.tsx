@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ScrollText, Search } from 'lucide-react';
+import { TablePager } from '../../components/admin/AdminDataTable';
 import { api } from '../../lib/api';
 import { Badge, Card, EmptyState, Skeleton } from '../../components/ui/Primitives';
 
@@ -19,15 +20,18 @@ interface AuditLogDTO {
 export function AdminAuditLogsPage() {
   const [search, setSearch] = useState('');
   const [action, setAction] = useState('');
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [search, action]);
 
   const logsQuery = useQuery({
-    queryKey: ['admin-audit-logs', search, action],
+    queryKey: ['admin-audit-logs', search, action, page],
     queryFn: () => {
       const qs = new URLSearchParams();
       if (search.trim()) qs.set('search', search.trim());
       if (action.trim()) qs.set('action', action.trim());
-      qs.set('limit', '150');
-      return api.get<AuditLogDTO[]>(`/admin/audit-logs?${qs.toString()}`);
+      qs.set('page', String(page));
+      qs.set('limit', '100');
+      return api.getPage<AuditLogDTO>(`/admin/audit-logs?${qs.toString()}`);
     },
   });
 
@@ -67,7 +71,7 @@ export function AdminAuditLogsPage() {
               <Skeleton key={i} className="h-14 w-full" />
             ))}
           </div>
-        ) : !logsQuery.data?.length ? (
+        ) : !logsQuery.data?.data.length ? (
           <EmptyState
             icon={<ScrollText className="h-5 w-5" />}
             title="No audit events found"
@@ -75,7 +79,7 @@ export function AdminAuditLogsPage() {
           />
         ) : (
           <div className="divide-y divide-[#E5E7EB]">
-            {logsQuery.data.map((log) => (
+            {logsQuery.data.data.map((log) => (
               <div key={log.id} className="p-4 space-y-1.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
@@ -106,6 +110,14 @@ export function AdminAuditLogsPage() {
               </div>
             ))}
           </div>
+        )}
+        {logsQuery.data && (
+          <TablePager
+            page={page}
+            totalPages={logsQuery.data.meta.totalPages}
+            total={logsQuery.data.meta.total}
+            onPageChange={setPage}
+          />
         )}
       </Card>
     </div>

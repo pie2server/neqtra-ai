@@ -2,9 +2,13 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma, type Prisma } from '@neqtra/database';
-import { AppError, NotFoundError, sha256 } from '@neqtra/shared';
+import { AppError, NotFoundError, sha256, ConflictError } from '@neqtra/shared';
 import { requireAdminPermission, type AuthenticatedRequest } from '../../middleware/auth.js';
+import { env } from '../../config/env.js';
 import { signAccessToken } from '../../lib/jwt.js';
+import { parseSettingValue } from '../../lib/platform-settings.js';
+import { notifyMembers } from '../notifications/notify.js';
+import { paging } from './admin-access.js';
 
 export const adminGovernanceRouter = Router();
 
@@ -118,20 +122,23 @@ adminGovernanceRouter.get(
       const status = typeof req.query.status === 'string' ? req.query.status.trim() : '';
       const severity = typeof req.query.severity === 'string' ? req.query.severity.trim() : '';
 
+      const { args, meta } = paging(req.query, 100);
+      const where: Prisma.SupportTicketWhereInput = {
+        ...(status && status !== 'ALL' ? { status } : {}),
+        ...(severity && severity !== 'ALL' ? { severity } : {}),
+      };
+      const total = await prisma.supportTicket.count({ where });
       const tickets = await prisma.supportTicket.findMany({
-        where: {
-          ...(status && status !== 'ALL' ? { status } : {}),
-          ...(severity && severity !== 'ALL' ? { severity } : {}),
-        },
+        where,
         include: {
           organization: { select: { id: true, name: true, slug: true, status: true } },
           assignedAdmin: { select: { id: true, email: true, fullName: true } },
         },
-        orderBy: { updatedAt: 'desc' },
-        take: 100,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+        ...args,
       });
 
-      res.json({ success: true, data: tickets });
+      res.json({ success: true, data: tickets, meta: meta(total) });
     } catch (err) {
       next(err);
     }
@@ -215,8 +222,12 @@ adminGovernanceRouter.patch(
         where: { id },
         data: {
           ...input,
-          ...(input.status === 'RESOLVED' || input.status === 'CLOSED'
-            ? { resolvedAt: new Date() }
+          ...(input.status
+            ? {
+                resolvedAt: ['RESOLVED', 'CLOSED'].includes(input.status)
+                  ? (existing.resolvedAt ?? new Date())
+                  : null,
+              }
             : {}),
         },
         include: {
@@ -236,6 +247,24 @@ adminGovernanceRouter.patch(
         },
       });
 
+      const answered = input.resolutionNotes && input.resolutionNotes !== existing.resolutionNotes;
+      if (answered || (input.status === 'RESOLVED' && existing.status !== 'RESOLVED')) {
+        const opened = await prisma.auditLog.findFirst({
+          where: { organizationId: existing.organizationId, action: 'SUPPORT_TICKET_OPENED', resourceId: id },
+          select: { userId: true },
+        });
+        await notifyMembers({
+          organizationId: existing.organizationId,
+          workspaceId: null,
+          userIds: opened?.userId ? [opened.userId] : [],
+          permission: 'org:billing',
+          type: 'TEAM',
+          title: `Support answered: ${existing.subject}`,
+          body: input.resolutionNotes || 'Your request was marked as resolved.',
+          linkUrl: '/app/support',
+        });
+      }
+
       res.json({ success: true, data: updated });
     } catch (err) {
       next(err);
@@ -248,6 +277,13 @@ adminGovernanceRouter.post(
   requireAdminPermission('admin:impersonate'),
   async (req: AuthenticatedRequest, res, next) => {
     try {
+      if (!env.ADMIN_IMPERSONATION_ENABLED) {
+        throw new AppError(
+          403,
+          'IMPERSONATION_DISABLED',
+          'Opening the app as a customer is switched off on this server.'
+        );
+      }
       const input = z
         .object({
           organizationId: z.string().uuid(),
@@ -403,6 +439,12 @@ const DEFAULT_SETTINGS: Array<{
     isPublicSafe: true,
   },
   {
+    key: 'admin_two_factor_required',
+    value: false,
+    description: 'Admins must use two-step sign-in to open this console',
+    isPublicSafe: false,
+  },
+  {
     key: 'default_plan_code',
     value: 'starter',
     description: 'Default plan assigned to newly registered organizations',
@@ -455,18 +497,26 @@ adminGovernanceRouter.put(
           isPublicSafe: z.boolean().optional(),
         })
         .parse(req.body);
+      const value = parseSettingValue(input.key, input.value) as Prisma.InputJsonValue;
+      if (input.key === 'admin_two_factor_required' && value === true && !req.auth!.twoFactorEnabled) {
+        throw new ConflictError('Turn on two-step sign-in for your own account first, or you would lock yourself out.');
+      }
+      if (input.key === 'default_plan_code') {
+        const plan = await prisma.plan.findFirst({ where: { code: String(value), isActive: true } });
+        if (!plan) throw new NotFoundError(`Active plan "${String(value)}"`);
+      }
 
       const saved = await prisma.platformSetting.upsert({
         where: { key: input.key },
         update: {
-          value: input.value as Prisma.InputJsonValue,
+          value,
           ...(input.description !== undefined ? { description: input.description } : {}),
           ...(input.isPublicSafe !== undefined ? { isPublicSafe: input.isPublicSafe } : {}),
           updatedById: req.auth!.userId,
         },
         create: {
           key: input.key,
-          value: input.value as Prisma.InputJsonValue,
+          value,
           description: input.description ?? null,
           isPublicSafe: input.isPublicSafe ?? false,
           updatedById: req.auth!.userId,
@@ -479,7 +529,7 @@ adminGovernanceRouter.put(
           action: 'ADMIN_PLATFORM_SETTING_UPDATED',
           resource: 'PlatformSetting',
           resourceId: saved.id,
-          details: { key: saved.key, value: input.value as Prisma.InputJsonValue },
+          details: { key: saved.key, value },
         },
       });
 

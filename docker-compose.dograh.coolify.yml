@@ -1,0 +1,163 @@
+# ==============================================================================
+# DOGRAH OSS — Coolify Production Compose for Hostinger VPS
+# Neqtra is tested with this Dograh version: change both images together, and make a test call after.
+# Uses official dograhai/* images with zero host port conflicts (Coolify uses :8000).
+# Assign domains in Coolify:
+#   - ui  (port 3010) -> https://voice.neqtra.com
+#   - api (port 8000) -> https://voice-api.neqtra.com
+# Existing install: Postgres keeps the password it was created with, so change it there
+# (ALTER USER postgres PASSWORD ...) before setting a new POSTGRES_PASSWORD.
+# ENABLE_SIGNUP=true is only needed while you create the first account.
+# ==============================================================================
+
+services:
+  postgres:
+    image: pgvector/pgvector:1.0.0-pg17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in Coolify env}"
+      POSTGRES_DB: postgres
+    volumes:
+      - dograh_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: >
+      --requirepass ${REDIS_PASSWORD:?Set REDIS_PASSWORD in Coolify env}
+    volumes:
+      - dograh_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in Coolify env}", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: dograhai/minio:2026.09.22
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: "${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in Coolify env}"
+      MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in Coolify env}"
+      MINIO_API_CORS_ALLOW_ORIGIN: "*"
+    volumes:
+      - dograh_minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    image: dograhai/dograh-api:1.55.0
+    restart: unless-stopped
+    expose:
+      - "8000"
+    environment:
+      SERVICE_FQDN_API_8000: "https://voice-api.neqtra.com"
+      ENVIRONMENT: "${ENVIRONMENT:-production}"
+      LOG_LEVEL: "INFO"
+      ENABLE_SIGNUP: "${ENABLE_SIGNUP:-false}"
+      PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-https://voice-api.neqtra.com}"
+      PUBLIC_HOST: "${PUBLIC_HOST:-voice-api.neqtra.com}"
+      BACKEND_API_ENDPOINT: "${BACKEND_API_ENDPOINT:-https://voice-api.neqtra.com}"
+      DATABASE_URL: "postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in Coolify env}@postgres:5432/postgres"
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in Coolify env}@redis:6379"
+      ENABLE_AWS_S3: "${ENABLE_AWS_S3:-false}"
+      MINIO_ENDPOINT: "minio:9000"
+      MINIO_PUBLIC_ENDPOINT: "${MINIO_PUBLIC_ENDPOINT:-https://voice-api.neqtra.com}"
+      MINIO_ACCESS_KEY: "${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in Coolify env}"
+      MINIO_SECRET_KEY: "${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in Coolify env}"
+      MINIO_BUCKET: "voice-audio"
+      MINIO_SECURE: "false"
+      FASTAPI_WORKERS: "${FASTAPI_WORKERS:-1}"
+      ENABLE_ARI_MANAGER: "${ENABLE_ARI_MANAGER:-true}"
+      ENABLE_CAMPAIGN_ORCHESTRATOR: "${ENABLE_CAMPAIGN_ORCHESTRATOR:-true}"
+      FORWARDED_ALLOW_IPS: "*"
+      ENABLE_COTURN: "${ENABLE_COTURN:-true}"
+      TURN_HOST: "${TURN_HOST:?Set TURN_HOST to your VPS public IPv4}"
+      TURN_SECRET: "${TURN_SECRET:-}"
+      FORCE_TURN_RELAY: "${FORCE_TURN_RELAY:-false}"
+      OSS_JWT_SECRET: "${OSS_JWT_SECRET:?OSS_JWT_SECRET must be set to a strong secret}"
+      ENABLE_TELEMETRY: "${ENABLE_TELEMETRY:-false}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'python -c "import urllib.request; urllib.request.urlopen(''http://localhost:8000/api/v1/health'').read()"',
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  ui:
+    image: dograhai/dograh-ui:1.55.0
+    restart: unless-stopped
+    expose:
+      - "3010"
+    environment:
+      SERVICE_FQDN_UI_3010: "https://voice.neqtra.com"
+      HOSTNAME: "0.0.0.0"
+      BACKEND_URL: "http://api:8000"
+      NODE_ENV: "oss"
+      ENABLE_TELEMETRY: "${ENABLE_TELEMETRY:-false}"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://127.0.0.1:3010 || exit 1",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # Daily database backup, see docs/BACKUPS_AND_ALERTS.md
+  backup:
+    build:
+      context: ./infra/backup
+      args:
+        PG_VERSION: "17"
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: postgres
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:-}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      BACKUP_S3_REGION: ${BACKUP_S3_REGION:-us-east-1}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_ACCESS_KEY: ${BACKUP_S3_ACCESS_KEY:-}
+      BACKUP_S3_SECRET_KEY: ${BACKUP_S3_SECRET_KEY:-}
+      BACKUP_HEARTBEAT_URL: ${BACKUP_HEARTBEAT_URL:-}
+    volumes:
+      - dograh_backups:/backups
+
+volumes:
+  dograh_backups:
+  dograh_postgres_data:
+  dograh_redis_data:
+  dograh_minio_data:

@@ -52,16 +52,16 @@ export function AdminDataTable<T>({
   }
 
   return (
-    <Card className="overflow-hidden w-full max-w-full min-w-0">
+    <Card className="overflow-hidden w-full max-w-full min-w-0 rounded-[22px] border-[var(--cb-line,rgba(20,32,42,0.09))] bg-white/80 backdrop-blur-md shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_18px_36px_-26px_rgba(28,60,82,0.22)]">
       <div className="overflow-x-auto w-full">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="border-b border-[#E5E5E5] bg-[#FAFAFA]">
+            <tr className="border-b border-[var(--cb-line,rgba(20,32,42,0.09))] bg-[var(--cb-well,rgba(20,32,42,0.04))]">
               {columns.map((col) => (
                 <th
                   key={col.key}
                   className={cn(
-                    'px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] whitespace-nowrap',
+                    'px-4 py-3 text-[10.5px] font-bold uppercase tracking-[0.06em] text-[var(--cb-muted,#4c5a65)] whitespace-nowrap',
                     col.align === 'right' && 'text-right'
                   )}
                 >
@@ -69,11 +69,14 @@ export function AdminDataTable<T>({
                     <button
                       type="button"
                       onClick={() => onSortChange(col.key)}
-                      className="inline-flex items-center gap-1 hover:text-[#141414]"
+                      className="inline-flex items-center gap-1 hover:text-[var(--cb-text,#14202a)] transition-colors"
                     >
                       {col.header}
                       <ArrowDownUp
-                        className={cn('h-3 w-3', sortBy === col.key ? 'text-[#141414]' : 'opacity-40')}
+                        className={cn(
+                          'h-3 w-3',
+                          sortBy === col.key ? 'text-[var(--cb-primary,#2a6f9a)]' : 'opacity-40'
+                        )}
                       />
                     </button>
                   ) : (
@@ -83,18 +86,18 @@ export function AdminDataTable<T>({
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#F0F0F0]">
+          <tbody className="divide-y divide-[var(--cb-line,rgba(20,32,42,0.07))]">
             {loading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <tr key={i}>
-                  <td colSpan={columns.length} className="px-4 py-3">
-                    <Skeleton className="h-5 w-full" />
+                  <td colSpan={columns.length} className="px-4 py-3.5">
+                    <Skeleton className="h-5 w-full rounded-lg" />
                   </td>
                 </tr>
               ))
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={columns.length}>
+                <td colSpan={columns.length} className="py-6">
                   <EmptyState
                     icon={emptyIcon ?? <span className="text-xs font-mono">0</span>}
                     title={emptyTitle}
@@ -108,14 +111,14 @@ export function AdminDataTable<T>({
                   key={rowKey(row)}
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
                   className={cn(
-                    'text-xs text-[#141414] transition-colors',
-                    onRowClick && 'cursor-pointer hover:bg-[#FAFAFA]'
+                    'text-xs text-[var(--cb-text,#14202a)] transition-colors hover:bg-white/70',
+                    onRowClick && 'cursor-pointer'
                   )}
                 >
                   {columns.map((col) => (
                     <td
                       key={col.key}
-                      className={cn('px-4 py-3 align-middle', col.align === 'right' && 'text-right')}
+                      className={cn('px-4 py-3.5 align-middle', col.align === 'right' && 'text-right')}
                     >
                       {col.render(row)}
                     </td>
@@ -127,32 +130,51 @@ export function AdminDataTable<T>({
         </table>
       </div>
 
-      {page !== undefined && totalPages !== undefined && totalPages > 1 && onPageChange && (
-        <div className="px-4 py-2.5 border-t border-[#E5E5E5] bg-[#FAFAFA] flex items-center justify-between text-xs text-[#6B7280]">
-          <span>
-            Page {page} of {totalPages}
-            {typeof total === 'number' ? ` · ${total} total` : ''}
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => onPageChange(page - 1)}
-              className="p-1.5 rounded-md border border-[#E5E5E5] bg-white disabled:opacity-40 hover:bg-[#F3F4F6]"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={page >= totalPages}
-              onClick={() => onPageChange(page + 1)}
-              className="p-1.5 rounded-md border border-[#E5E5E5] bg-white disabled:opacity-40 hover:bg-[#F3F4F6]"
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
+      {page !== undefined && totalPages !== undefined && onPageChange && (
+        <TablePager page={page} totalPages={totalPages} total={total} onPageChange={onPageChange} />
       )}
     </Card>
+  );
+}
+
+export function TablePager({
+  page,
+  totalPages,
+  total,
+  onPageChange,
+}: {
+  page: number;
+  totalPages: number;
+  total?: number;
+  onPageChange: (nextPage: number) => void;
+}) {
+  if (totalPages <= 1) return null;
+  return (
+    <div className="px-4 py-3 border-t border-[var(--cb-line,rgba(20,32,42,0.09))] bg-[var(--cb-well,rgba(20,32,42,0.035))] flex items-center justify-between text-xs text-[var(--cb-muted,#4c5a65)]">
+      <span className="font-medium">
+        Page <strong className="text-[var(--cb-text,#14202a)]">{page}</strong> of {totalPages}
+        {typeof total === 'number' ? ` · ${total} total` : ''}
+      </span>
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          aria-label="Previous page"
+          disabled={page <= 1}
+          onClick={() => onPageChange(page - 1)}
+          className="p-1.5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/90 disabled:opacity-40 hover:bg-white transition-colors"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          aria-label="Next page"
+          disabled={page >= totalPages}
+          onClick={() => onPageChange(page + 1)}
+          className="p-1.5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/90 disabled:opacity-40 hover:bg-white transition-colors"
+        >
+          <ChevronRight className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
   );
 }

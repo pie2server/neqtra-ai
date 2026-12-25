@@ -1,9 +1,9 @@
-import { prisma, type IntegrationProvider } from '@neqtra/database';
-import { decryptSecret } from '@neqtra/shared';
-import { getProviderAdapter, GMAIL_SEND_SCOPE } from '@neqtra/integrations';
+import { prisma, type IntegrationProvider, type Prisma } from '@neqtra/database';
+import { AppError, decryptSecret } from '@neqtra/shared';
+import { getProviderAdapter, GMAIL_MODIFY_SCOPE, GMAIL_SEND_SCOPE, type SendEmailInput } from '@neqtra/integrations';
 import { env } from '../config/env.js';
+import { getAccessToken } from './integration-auth.js';
 import { logger } from './logger.js';
-import { resolveFreshOAuthAccessToken } from './oauth-refresh.js';
 import { OUTBOUND_DISABLED_CODE, OUTBOUND_DISABLED_MESSAGE, outboundSendBlockReason } from './outbound-guard.js';
 
 export interface OutboundMessageRequest {
@@ -16,6 +16,10 @@ export interface OutboundMessageRequest {
   bodyText: string;
   bodyHtml?: string;
   threadId?: string;
+  /** Lets email replies go out from the mailbox, and in the thread, they belong to. */
+  conversationId?: string;
+  /** Sent without a person reviewing it. */
+  automated?: boolean;
   inReplyTo?: string;
   campaignId?: string;
   emailStatsId?: string;
@@ -72,6 +76,13 @@ export interface MessagingProviderAdapter {
   sendMessage(req: OutboundMessageRequest): Promise<OutboundMessageResult>;
 }
 
+const connectionInclude = {
+  oauthTokens: { orderBy: { createdAt: 'desc' }, take: 1 },
+  credentials: { orderBy: { createdAt: 'desc' }, take: 1 },
+  accounts: { orderBy: { createdAt: 'desc' }, take: 1 },
+} satisfies Prisma.IntegrationInclude;
+type Connection = Prisma.IntegrationGetPayload<{ include: typeof connectionInclude }>;
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 class BaseChannelAdapter implements MessagingProviderAdapter {
@@ -94,7 +105,10 @@ class BaseChannelAdapter implements MessagingProviderAdapter {
     if (!active) {
       return {
         connected: false,
-        message: `No connected ${this.channel} integration found. Connect a provider (${this.supportedProviders.join(', ')}) in Integrations before sending live outbound messages.`,
+        message:
+          this.channel === 'linkedin'
+            ? 'LinkedIn is not connected. Connect HeyReach in Integrations to answer from here.'
+            : `No connected ${this.channel} integration found. Connect a provider (${this.supportedProviders.join(', ')}) in Integrations before sending live outbound messages.`,
       };
     }
 
@@ -105,6 +119,61 @@ class BaseChannelAdapter implements MessagingProviderAdapter {
       message: `Connected via ${active.displayName}`,
     };
   }
+
+  /** The connection a message goes out through. */
+  protected findConnection(req: OutboundMessageRequest): Promise<Connection | null> {
+    return prisma.integration.findFirst({
+      where: {
+        organizationId: req.organizationId,
+        workspaceId: req.workspaceId,
+        provider: { in: this.supportedProviders },
+        status: 'CONNECTED',
+      },
+      include: connectionInclude,
+      orderBy: [{ lastTestedAt: 'desc' }, { updatedAt: 'desc' }],
+    });
+  }
+
+  /** The connection this conversation came in through, even if it needs to be reconnected. */
+  protected async connectionOfThread(req: OutboundMessageRequest): Promise<Connection | null> {
+    if (!req.conversationId) return null;
+    const messages = await prisma.message.findMany({
+      where: { conversationId: req.conversationId },
+      select: { id: true },
+    });
+    const mapping = await prisma.externalRecordMapping.findFirst({
+      where: {
+        workspaceId: req.workspaceId,
+        entityType: 'message',
+        internalId: { in: messages.map((m) => m.id) },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { integrationId: true },
+    });
+    if (!mapping) return null;
+    return prisma.integration.findFirst({
+      where: {
+        id: mapping.integrationId,
+        organizationId: req.organizationId,
+        workspaceId: req.workspaceId,
+        provider: { in: this.supportedProviders },
+      },
+      include: connectionInclude,
+    });
+  }
+
+  /** What makes the message an answer in the customer's thread. */
+  protected async threadFields(
+    _req: OutboundMessageRequest,
+    _provider: IntegrationProvider
+  ): Promise<Partial<SendEmailInput>> {
+    return {};
+  }
+
+  protected async afterSend(
+    _req: OutboundMessageRequest,
+    _response?: Record<string, unknown>
+  ): Promise<void> {}
 
   private async logDeliveryEvent(input: {
     organizationId: string;
@@ -193,20 +262,7 @@ class BaseChannelAdapter implements MessagingProviderAdapter {
       }
     }
 
-    const active = await prisma.integration.findFirst({
-      where: {
-        organizationId: req.organizationId,
-        workspaceId: req.workspaceId,
-        provider: { in: this.supportedProviders },
-        status: 'CONNECTED',
-      },
-      include: {
-        oauthTokens: { orderBy: { createdAt: 'desc' }, take: 1 },
-        credentials: { orderBy: { createdAt: 'desc' }, take: 1 },
-        accounts: { orderBy: { createdAt: 'desc' }, take: 1 },
-      },
-      orderBy: [{ lastTestedAt: 'desc' }, { updatedAt: 'desc' }],
-    });
+    const active = await this.findConnection(req);
 
     if (!active) {
       return {
@@ -217,6 +273,18 @@ class BaseChannelAdapter implements MessagingProviderAdapter {
         retryable: false,
         failureCode: 'MISSING_CONNECTION',
         errorMessage: `No connected ${this.channel} integration found. Connect a supported provider (${this.supportedProviders.join(', ')}) before sending outbound messages.`,
+      };
+    }
+
+    if (active.status !== 'CONNECTED') {
+      return {
+        delivered: false,
+        requiresConnection: true,
+        providerName: active.provider,
+        deliveryStatus: 'FAILED',
+        retryable: false,
+        failureCode: 'MISSING_CONNECTION',
+        errorMessage: `${active.displayName} needs to be reconnected in Integrations before you can reply from it.`,
       };
     }
 
@@ -243,7 +311,7 @@ class BaseChannelAdapter implements MessagingProviderAdapter {
 
     // S-3: a read-only Gmail grant cannot send; fail before any token refresh or Google call.
     const grantedScope = active.oauthTokens[0]?.scope;
-    if (active.provider === 'GMAIL' && grantedScope && !grantedScope.split(/\s+/).includes(GMAIL_SEND_SCOPE)) {
+    if (active.provider === 'GMAIL' && grantedScope && !grantedScope.split(/\s+/).some((s) => s === GMAIL_SEND_SCOPE || s === GMAIL_MODIFY_SCOPE)) {
       return {
         delivered: false,
         requiresConnection: false,
@@ -277,16 +345,12 @@ class BaseChannelAdapter implements MessagingProviderAdapter {
 
     if (active.oauthTokens[0]) {
       try {
-        creds.accessToken = await resolveFreshOAuthAccessToken(
-          active.provider,
-          active.oauthTokens[0]
-        );
+        creds.accessToken = await getAccessToken(active.id);
       } catch (err) {
+        // getAccessToken already asked for a new sign-in if the old one was refused. Anything else
+        // (network, provider outage) passes by itself, so the mailbox stays connected.
         const msg = err instanceof Error ? err.message : 'OAuth token refresh failed';
-        await prisma.integration.update({
-          where: { id: active.id },
-          data: { status: 'ERROR', lastError: msg.slice(0, 300) },
-        });
+        const refused = err instanceof AppError;
         await this.logDeliveryEvent({
           organizationId: req.organizationId,
           workspaceId: req.workspaceId,
@@ -300,9 +364,9 @@ class BaseChannelAdapter implements MessagingProviderAdapter {
           requiresConnection: false,
           providerName: active.provider,
           deliveryStatus: 'FAILED',
-          httpStatus: 401,
-          retryable: false,
-          failureCode: 'PROVIDER_AUTH_FAILED',
+          ...(refused ? { httpStatus: 401 } : {}),
+          retryable: !refused,
+          failureCode: refused ? 'PROVIDER_AUTH_FAILED' : 'PROVIDER_TRANSIENT_ERROR',
           errorMessage: msg,
         };
       }
@@ -330,6 +394,8 @@ class BaseChannelAdapter implements MessagingProviderAdapter {
           `No valid credentials stored for connected provider ${active.provider}.`,
       };
     }
+
+    const thread = await this.threadFields(req, active.provider);
 
     const cancelled = await req.beforeDispatch?.();
     if (cancelled) {
@@ -360,12 +426,17 @@ class BaseChannelAdapter implements MessagingProviderAdapter {
       contactId: req.contactId,
       replyToActivityId: req.replyToActivityId,
       idempotencyKey: req.idempotencyKey,
+      automated: req.automated,
+      ...thread,
     });
 
     if (!providerResult.delivered) {
       // A throttle answered with 403 (Gmail) is not a credentials problem: never disconnect for it.
       const isAuthError =
-        (providerResult.httpStatus === 401 || providerResult.httpStatus === 403) && !providerResult.rateLimited;
+        (providerResult.httpStatus === 401 ||
+          // HeyReach answers 403 when one LinkedIn profile can't write; its key still works
+          (providerResult.httpStatus === 403 && active.provider !== 'HEYREACH')) &&
+        !providerResult.rateLimited;
       if (isAuthError) {
         await prisma.integration.update({
           where: { id: active.id },
@@ -409,6 +480,7 @@ class BaseChannelAdapter implements MessagingProviderAdapter {
       };
     }
 
+    await this.afterSend(req, providerResult.rawResponse).catch(() => {});
     await this.logDeliveryEvent({
       organizationId: req.organizationId,
       workspaceId: req.workspaceId,
@@ -429,8 +501,75 @@ class BaseChannelAdapter implements MessagingProviderAdapter {
   }
 }
 
+const MAILBOX_PROVIDERS: IntegrationProvider[] = ['GMAIL', 'OUTLOOK'];
+
+/** Answers from the mailbox, and in the thread, that the customer wrote to. */
+class EmailChannelAdapter extends BaseChannelAdapter {
+  protected async findConnection(req: OutboundMessageRequest) {
+    return (
+      (await this.connectionOfThread(req)) ??
+      (await prisma.integration.findFirst({
+        where: {
+          organizationId: req.organizationId,
+          workspaceId: req.workspaceId,
+          provider: { in: MAILBOX_PROVIDERS },
+          status: 'CONNECTED',
+        },
+        include: connectionInclude,
+        orderBy: { createdAt: 'asc' },
+      })) ??
+      super.findConnection(req)
+    );
+  }
+
+  protected async threadFields(req: OutboundMessageRequest, provider: IntegrationProvider) {
+    if (!req.conversationId || !MAILBOX_PROVIDERS.includes(provider)) return {};
+    const replyingTo = await prisma.message.findFirst({
+      where: {
+        conversationId: req.conversationId,
+        direction: 'INBOUND',
+        externalMessageId: { not: null },
+        providerName: provider,
+      },
+      orderBy: { sentAt: 'desc' },
+      select: { externalMessageId: true, metadata: true },
+    });
+    if (!replyingTo) return {};
+    const rfcMessageId = (replyingTo.metadata as { rfcMessageId?: string } | null)?.rfcMessageId;
+    const subject = req.subject?.trim() || '(No Subject)';
+    return {
+      subject: /^re:/i.test(subject) ? subject : `Re: ${subject}`,
+      ...(rfcMessageId ? { inReplyTo: rfcMessageId, references: rfcMessageId } : {}),
+      ...(provider === 'OUTLOOK' ? { replyToMessageId: replyingTo.externalMessageId! } : {}),
+    };
+  }
+
+  protected async afterSend(req: OutboundMessageRequest, response?: Record<string, unknown>) {
+    // So the customer's answer lands in this conversation
+    if (req.conversationId && !req.threadId && typeof response?.threadId === 'string') {
+      await prisma.conversation.update({
+        where: { id: req.conversationId },
+        data: { externalThreadId: response.threadId },
+      });
+    }
+  }
+}
+
+/** Answers from the LinkedIn profile that the person wrote to. */
+class LinkedInChannelAdapter extends BaseChannelAdapter {
+  protected async findConnection(req: OutboundMessageRequest) {
+    return (await this.connectionOfThread(req)) ?? super.findConnection(req);
+  }
+}
+
+/** Where a reply in this conversation goes. */
+export const recipientOf = (c: {
+  channel: string;
+  contact: { email: string | null; linkedinUrl: string | null };
+}): string => (c.channel === 'linkedin' ? (c.contact.linkedinUrl ?? 'LinkedIn') : (c.contact.email ?? ''));
+
 export const channelAdapters: Record<string, MessagingProviderAdapter> = {
-  email: new BaseChannelAdapter('email', [
+  email: new EmailChannelAdapter('email', [
     'GMAIL',
     'OUTLOOK',
     'SMARTLEAD',
@@ -440,12 +579,8 @@ export const channelAdapters: Record<string, MessagingProviderAdapter> = {
     'PLUSVIBE',
     'SMTP_IMAP',
   ]),
-  linkedin: new BaseChannelAdapter('linkedin', [
-    'LINKEDIN_PARTNER',
+  linkedin: new LinkedInChannelAdapter('linkedin', [
     'HEYREACH',
-    'EXPANDI',
-    'AIMFOX',
-    'GETSALES',
   ]),
   whatsapp: new BaseChannelAdapter('whatsapp', ['WHATSAPP_BUSINESS']),
   webhook: new BaseChannelAdapter('webhook', ['WEBHOOK']),

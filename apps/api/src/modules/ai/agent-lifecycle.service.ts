@@ -1,5 +1,7 @@
 import { prisma, type Prisma } from '@neqtra/database';
-import { detectEscalationKeyword, rankKnowledgeChunks } from '@neqtra/ai-engine';
+import { searchKnowledge } from '../../lib/knowledge.js';
+import { AppError } from '@neqtra/shared';
+import { detectEscalationKeyword } from '@neqtra/ai-engine';
 import {
   executeMeteredAICall,
   getAIEngine,
@@ -13,6 +15,8 @@ import {
   selectExecutionAgent,
   statusAfterCustomerReply,
 } from './reply-policy.js';
+import { mustAskFirst } from './reply.service.js';
+import { leadHappened, messageArrived } from '../workflows/events.js';
 import { recordActivityEvent } from '../../lib/activity.js';
 import { realtimeBus } from '../../lib/realtime.js';
 import { isBusinessHourInTimeZone, normalizeIanaTimeZone } from '../../lib/timezone.js';
@@ -143,6 +147,7 @@ export async function processIncomingMessageLifecycle(input: ProcessIncomingInpu
         score: 20,
       },
     });
+    void leadHappened(lead.id, 'lead.created');
   }
 
   // 2. Conversation thread matching & inbound message persistence
@@ -198,6 +203,7 @@ export async function processIncomingMessageLifecycle(input: ProcessIncomingInpu
       sentAt: now,
     },
   });
+  void messageArrived(inboundMessage.id);
 
   if (isHumanTakeover(conversation)) {
     // A person owns this conversation: record the inbound message, but run no AI and spend no credits.
@@ -247,76 +253,118 @@ export async function processIncomingMessageLifecycle(input: ProcessIncomingInpu
   ]);
 
   // 4. Budget, Atomic Credit Reservation & AI Classification/Scoring/Drafting
-  const chunks = await prisma.knowledgeChunk.findMany({
-    where: {
-      organizationId: input.organizationId,
-      document: { workspaceId: input.workspaceId, status: 'READY' },
-    },
-    include: { document: { select: { id: true, title: true } } },
-    take: 120,
-  });
-  const citations = rankKnowledgeChunks(
-    input.bodyText,
-    chunks.map((c) => ({
-      documentId: c.document.id,
-      documentTitle: c.document.title,
-      chunkIndex: c.chunkIndex,
-      content: c.content,
-      embedding: Array.isArray(c.embeddingJson) ? (c.embeddingJson as number[]) : null,
-    })),
-    4
-  );
+  const citations = await searchKnowledge(input, input.bodyText, 4);
 
   const engine = getAIEngine();
-  const { result: clsResult, creditsAlreadyReserved } = await executeMeteredAICall(
-    {
+  let clsResult: {
+    classification: Awaited<ReturnType<typeof engine.classifyMessage>>['classification'];
+    safety: Awaited<ReturnType<typeof engine.classifyMessage>>['safety'];
+    clsComp: Awaited<ReturnType<typeof engine.classifyMessage>>['completion'];
+    availableSlots: string[];
+    reply: Awaited<ReturnType<typeof engine.generateReply>>['reply'];
+    repComp: Awaited<ReturnType<typeof engine.generateReply>>['completion'];
+    grounding: Awaited<ReturnType<typeof engine.generateReply>>['grounding'];
+  };
+  let creditsAlreadyReserved = false;
+
+  try {
+    const metered = await executeMeteredAICall(
+      {
+        organizationId: input.organizationId,
+        workspaceId: input.workspaceId,
+        creditsCost: 1,
+      },
+      async () => {
+        const runtime = await resolveProviderRuntimeConfig({
+          organizationId: input.organizationId,
+          providerId: agent?.model?.providerId,
+          modelKey: agent?.model?.modelKey,
+          temperature: agent?.configuration?.temperature,
+          maxOutputTokens: agent?.configuration?.maxOutputTokens,
+          fallbackModelKey: agent?.configuration?.fallbackModelKey ?? undefined,
+        });
+
+        const { classification, safety, completion: clsComp } = await engine.classifyMessage({
+          config: runtime,
+          messageText: input.bodyText,
+          conversationHistory: history.slice(0, -1).map((m) => m.bodyText),
+          confidenceThreshold: agent?.policies[0]?.confidenceThreshold ?? 0.75,
+        });
+
+        const availableSlots =
+          classification.intent === 'MEETING_REQUEST'
+            ? await computeNextOpenMeetingSlots(input.organizationId, input.workspaceId, 3)
+            : [];
+
+        const { reply, completion: repComp, grounding } = await engine.generateReply({
+          config: runtime,
+          systemInstructions:
+            agent?.configuration?.systemInstructions ??
+            'You are a helpful B2B sales specialist. Rely strictly on approved company knowledge.',
+          communicationStyle: agent?.configuration?.communicationStyle ?? 'professional',
+          contactName: `${contact.firstName} ${contact.lastName ?? ''}`.trim(),
+          company: contact.company,
+          conversationHistory: history.map((m) => ({
+            role: m.direction === 'INBOUND' ? ('user' as const) : ('assistant' as const),
+            content: m.bodyText,
+          })),
+          knowledgeCitations: citations,
+          maxMessageLength: agent?.configuration?.maxMessageLength ?? 1500,
+          detectedIntent: classification.intent,
+          availableSlots,
+        });
+
+        return { classification, safety, clsComp, availableSlots, reply, repComp, grounding };
+      }
+    );
+    clsResult = metered.result;
+    creditsAlreadyReserved = metered.creditsAlreadyReserved;
+  } catch (err) {
+    const isMissingConfig =
+      err instanceof AppError &&
+      (err.code === 'AI_PROVIDER_NOT_CONFIGURED' ||
+        (err.code === 'AI_PROVIDER_ERROR' && /API key is not configured/i.test(err.message)));
+    if (!isMissingConfig) {
+      throw err;
+    }
+
+    await recordActivityEvent({
       organizationId: input.organizationId,
       workspaceId: input.workspaceId,
-      creditsCost: 1,
-    },
-    async () => {
-      const runtime = await resolveProviderRuntimeConfig({
-        organizationId: input.organizationId,
-        providerId: agent?.model?.providerId,
-        modelKey: agent?.model?.modelKey,
-        temperature: agent?.configuration?.temperature,
-        maxOutputTokens: agent?.configuration?.maxOutputTokens,
-        fallbackModelKey: agent?.configuration?.fallbackModelKey ?? undefined,
-      });
-
-      const { classification, safety, completion: clsComp } = await engine.classifyMessage({
-        config: runtime,
-        messageText: input.bodyText,
-        conversationHistory: history.slice(0, -1).map((m) => m.bodyText),
-        confidenceThreshold: agent?.policies[0]?.confidenceThreshold ?? 0.75,
-      });
-
-      const availableSlots =
-        classification.intent === 'MEETING_REQUEST'
-          ? await computeNextOpenMeetingSlots(input.organizationId, input.workspaceId, 3)
-          : [];
-
-      const { reply, completion: repComp, grounding } = await engine.generateReply({
-        config: runtime,
-        systemInstructions:
-          agent?.configuration?.systemInstructions ??
-          'You are a helpful B2B sales specialist. Rely strictly on approved company knowledge.',
-        communicationStyle: agent?.configuration?.communicationStyle ?? 'professional',
-        contactName: `${contact.firstName} ${contact.lastName ?? ''}`.trim(),
-        company: contact.company,
-        conversationHistory: history.map((m) => ({
-          role: m.direction === 'INBOUND' ? ('user' as const) : ('assistant' as const),
-          content: m.bodyText,
-        })),
-        knowledgeCitations: citations,
-        maxMessageLength: agent?.configuration?.maxMessageLength ?? 1500,
-        detectedIntent: classification.intent,
-        availableSlots,
-      });
-
-      return { classification, safety, clsComp, availableSlots, reply, repComp, grounding };
-    }
-  );
+      actorId: input.actorId ?? null,
+      leadId: lead.id,
+      contactId: contact.id,
+      conversationId: conversation.id,
+      eventType: 'MESSAGE_RECEIVED',
+      title: 'Inbound message stored — AI provider unavailable',
+      description: err.message,
+      metadata: { outcome: 'AI_UNAVAILABLE' },
+    });
+    realtimeBus.emit(
+      input.organizationId,
+      'conversation.updated',
+      { conversationId: conversation.id, outcome: 'AI_UNAVAILABLE' },
+      input.workspaceId
+    );
+    return {
+      contact,
+      leadId: lead.id,
+      conversationId: conversation.id,
+      inboundMessageId: inboundMessage.id,
+      outboundMessage: null,
+      draft: null,
+      approvalRequest: null,
+      classification: null,
+      leadScore: null,
+      safety: null,
+      grounding: null,
+      matchedEscalationKeyword: null,
+      withinWorkingHours: null,
+      availableSlots: [],
+      aiUnavailableReason: err.message,
+      outcome: 'AI_UNAVAILABLE' as const,
+    };
+  }
 
   const { classification, safety, clsComp, availableSlots, reply, repComp, grounding } = clsResult;
 
@@ -413,6 +461,7 @@ export async function processIncomingMessageLifecycle(input: ProcessIncomingInpu
     safety.safeToAutoSend &&
     grounding.ok &&
     !matchedEscalationKeyword &&
+    !mustAskFirst(agent, classification.intent) &&
     withinWorkingHours &&
     !contact.optedOut &&
     classification.intent !== 'OUT_OF_OFFICE' &&

@@ -30,7 +30,7 @@ interface LeadRow {
   contact: {
     firstName: string;
     lastName: string | null;
-    email: string;
+    email: string | null;
     phone: string | null;
     company: string | null;
     jobTitle: string | null;
@@ -65,7 +65,7 @@ function sanitizeVisibleCols(raw: unknown): VisibleColsState {
 
 export function LeadsPage() {
   const queryClient = useQueryClient();
-  const { activeOrgId, activeWorkspaceId, accessToken } = useAuthStore();
+  const { activeOrgId, activeWorkspaceId } = useAuthStore();
   const pushToast = useToastStore((s) => s.push);
 
   const [search, setSearch] = useState('');
@@ -140,7 +140,8 @@ export function LeadsPage() {
   const validateLead = () => {
     const errs: Record<string, string> = {};
     if (!form.firstName.trim()) errs.firstName = 'Enter a first name';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) errs.email = 'Enter a valid email address';
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) errs.email = 'Enter a valid email address';
+    if (!form.email.trim() && !form.phone.trim()) errs.email = 'Enter an email or a phone number';
     const score = Number(form.score);
     if (form.score === '' || !Number.isInteger(score) || score < 0 || score > 100) errs.score = 'Use a whole number from 0 to 100';
     const deal = Number(form.dealValueUsd);
@@ -154,7 +155,7 @@ export function LeadsPage() {
       api.post('/leads', {
         firstName: form.firstName,
         lastName: form.lastName || undefined,
-        email: form.email,
+        email: form.email.trim() || undefined,
         company: form.company || undefined,
         jobTitle: form.jobTitle || undefined,
         phone: form.phone || undefined,
@@ -237,20 +238,15 @@ export function LeadsPage() {
   });
 
   const handleExport = async () => {
-    const res = await fetch('/api/v1/leads/export', {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        ...(activeOrgId ? { 'X-Organization-Id': activeOrgId } : {}),
-        ...(activeWorkspaceId ? { 'X-Workspace-Id': activeWorkspaceId } : {}),
-      },
-    });
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'neqtra-leads.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      await api.download('/leads/export', 'neqtra-leads.csv');
+    } catch (err) {
+      pushToast({
+        title: 'Export failed',
+        description: err instanceof ApiClientError ? err.message : 'Try again in a moment.',
+        variant: 'error',
+      });
+    }
   };
 
   const toggleSelect = (id: string) =>
@@ -278,7 +274,7 @@ export function LeadsPage() {
               </Button>
             }
           >
-            <p className="text-[11px] font-semibold text-[#141414] mb-2">Visible columns</p>
+            <p className="text-[11px] font-semibold text-[#111827] mb-2">Visible columns</p>
             <div className="space-y-1.5 text-xs">
               {(
                 [
@@ -291,7 +287,7 @@ export function LeadsPage() {
               ).map(([key, label]) => (
                 <label
                   key={key}
-                  className="flex items-center justify-between gap-2 px-1.5 py-1 rounded hover:bg-[#F5F5F5] cursor-pointer"
+                  className="flex items-center justify-between gap-2 px-1.5 py-1 rounded hover:bg-[#F1F3F6] cursor-pointer"
                 >
                   <span className="text-[#374151]">{label}</span>
                   <input
@@ -304,7 +300,7 @@ export function LeadsPage() {
                         persistColsMutation.mutate(next);
                       }
                     }}
-                    className="accent-[#17823E]"
+                    className="accent-[#059669]"
                   />
                 </label>
               ))}
@@ -448,7 +444,7 @@ export function LeadsPage() {
                     type="checkbox"
                     checked={selectedIds.includes(l.id)}
                     onChange={() => toggleSelect(l.id)}
-                    aria-label={`Select ${l.contact.email}`}
+                    aria-label={`Select ${l.contact.firstName} ${l.contact.lastName ?? ''}`.trim()}
                   />
                 ),
               },
@@ -467,17 +463,17 @@ export function LeadsPage() {
                         size="sm"
                       />
                       <div className="min-w-0">
-                        <p className="font-semibold text-[#111827] group-hover:text-[#17823E] truncate">
+                        <p className="font-semibold text-[#111827] group-hover:text-[#059669] truncate">
                           {l.contact.firstName} {l.contact.lastName ?? ''}
                         </p>
-                        <p className="text-[11px] text-[#6B7280] truncate">{l.contact.email}</p>
+                        <p className="text-[11px] text-[#6B7280] truncate">{l.contact.email ?? l.contact.phone ?? '—'}</p>
                       </div>
                     </Link>
                     <button
                       type="button"
                       onClick={() => setSelectedLead(l)}
                       title="Quick preview"
-                      className="h-7 w-7 rounded-md text-[#666666] hover:text-[#141414] hover:bg-[#F5F5F5] flex items-center justify-center shrink-0"
+                      className="h-7 w-7 rounded-md text-[#6B7280] hover:text-[#111827] hover:bg-[#F1F3F6] flex items-center justify-center shrink-0"
                     >
                       <Eye className="h-3.5 w-3.5" />
                     </button>
@@ -551,48 +547,48 @@ export function LeadsPage() {
             ? `${selectedLead.contact.firstName} ${selectedLead.contact.lastName ?? ''}`.trim()
             : 'Lead details'
         }
-        subtitle={selectedLead?.contact.email}
+        subtitle={selectedLead?.contact.email ?? selectedLead?.contact.phone ?? undefined}
       >
         {selectedLead && (
           <div className="space-y-4 text-xs">
-            <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-[#FAF8F5] border border-[#E5E5E5]">
+            <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-[#FAFAFA] border border-[#E5E7EB]">
               <div>
-                <p className="text-[11px] text-[#666666]">Stage</p>
-                <p className="font-semibold text-[#141414] mt-0.5">
+                <p className="text-[11px] text-[#6B7280]">Stage</p>
+                <p className="font-semibold text-[#111827] mt-0.5">
                   {selectedLead.stage?.name ?? selectedLead.status}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] text-[#666666]">Score</p>
-                <p className="font-semibold text-[#141414] mt-0.5">{selectedLead.score}/100</p>
+                <p className="text-[11px] text-[#6B7280]">Score</p>
+                <p className="font-semibold text-[#111827] mt-0.5">{selectedLead.score}/100</p>
               </div>
               <div>
-                <p className="text-[11px] text-[#666666]">Deal Value</p>
-                <p className="font-semibold text-[#141414] mt-0.5">
+                <p className="text-[11px] text-[#6B7280]">Deal Value</p>
+                <p className="font-semibold text-[#111827] mt-0.5">
                   {selectedLead.dealValueCents
                     ? `$${(selectedLead.dealValueCents / 100).toLocaleString()}`
                     : 'Not set'}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] text-[#666666]">Company</p>
-                <p className="font-semibold text-[#141414] mt-0.5">
+                <p className="text-[11px] text-[#6B7280]">Company</p>
+                <p className="font-semibold text-[#111827] mt-0.5">
                   {selectedLead.contact.company || '—'}
                 </p>
               </div>
             </div>
             <div>
-              <p className="text-[11px] font-semibold text-[#141414] mb-1">Title</p>
+              <p className="text-[11px] font-semibold text-[#111827] mb-1">Title</p>
               <p className="text-[#4B5563]">{selectedLead.contact.jobTitle || 'No job title recorded'}</p>
             </div>
             <div className="flex items-center justify-between pt-2">
               <div>
-                <p className="text-[11px] font-semibold text-[#141414] mb-1">Lead Source</p>
+                <p className="text-[11px] font-semibold text-[#111827] mb-1">Lead Source</p>
                 <p className="text-[#4B5563]">{selectedLead.source || 'Manual / CRM'}</p>
               </div>
               <Link
                 to={`/app/leads/${selectedLead.id}`}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#17823E] hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#059669] hover:underline"
               >
                 Open Full Record →
               </Link>
@@ -638,6 +634,7 @@ export function LeadsPage() {
             <Input
               label="Email"
               type="email"
+              hint="Email or phone is required"
               error={formErrors.email}
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}

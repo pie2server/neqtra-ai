@@ -19,7 +19,7 @@ interface ContactRow {
   id: string;
   firstName: string;
   lastName: string | null;
-  email: string;
+  email: string | null;
   phone: string | null;
   company: string | null;
   jobTitle: string | null;
@@ -32,7 +32,7 @@ interface ContactRow {
 
 export function ContactsPage() {
   const queryClient = useQueryClient();
-  const { activeOrgId, activeWorkspaceId, accessToken } = useAuthStore();
+  const { activeOrgId, activeWorkspaceId } = useAuthStore();
   const pushToast = useToastStore((s) => s.push);
 
   const [search, setSearch] = useState('');
@@ -64,7 +64,8 @@ export function ContactsPage() {
   });
 
   const createMutation = useMutation({
-    mutationFn: () => api.post('/contacts', form),
+    mutationFn: () =>
+      api.post('/contacts', { ...form, email: form.email.trim() || null, phone: form.phone.trim() || null }),
     onSuccess: () => {
       setCreateOpen(false);
       setForm({
@@ -123,20 +124,15 @@ export function ContactsPage() {
   });
 
   const handleExport = async () => {
-    const res = await fetch('/api/v1/contacts/export', {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        ...(activeOrgId ? { 'X-Organization-Id': activeOrgId } : {}),
-        ...(activeWorkspaceId ? { 'X-Workspace-Id': activeWorkspaceId } : {}),
-      },
-    });
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'neqtra-contacts.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      await api.download('/contacts/export', 'neqtra-contacts.csv');
+    } catch (err) {
+      pushToast({
+        title: 'Export failed',
+        description: err instanceof ApiClientError ? err.message : 'Try again in a moment.',
+        variant: 'error',
+      });
+    }
   };
 
   return (
@@ -203,14 +199,18 @@ export function ContactsPage() {
                       <p className="font-semibold text-[#111827]">
                         {c.firstName} {c.lastName ?? ''}
                       </p>
-                      <p className="text-[11px] text-[#6B7280]">{c.email}</p>
+                      <p className="text-[11px] text-[#6B7280]">{c.email ?? c.phone ?? '—'}</p>
                     </div>
                   </div>
                 ),
               },
               { key: 'company', header: 'Company', render: (c) => c.company ?? '—' },
               { key: 'title', header: 'Job Title', render: (c) => c.jobTitle ?? '—' },
-              { key: 'phone', header: 'Phone', render: (c) => c.phone ?? '—' },
+              {
+                key: 'phone',
+                header: 'Phone',
+                render: (c) => c.phone ?? '—',
+              },
               {
                 key: 'source',
                 header: 'Source',
@@ -267,6 +267,7 @@ export function ContactsPage() {
                 <Input
                   label="Email"
                   type="email"
+                  hint="Email or phone is required"
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                 />
@@ -299,7 +300,7 @@ export function ContactsPage() {
               <Button
                 size="sm"
                 loading={createMutation.isPending}
-                disabled={!form.firstName || !form.email}
+                disabled={!form.firstName || (!form.email.trim() && !form.phone.trim())}
                 onClick={() => createMutation.mutate()}
               >
                 Save Contact

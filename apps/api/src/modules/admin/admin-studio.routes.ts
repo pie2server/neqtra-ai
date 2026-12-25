@@ -2,8 +2,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import {
   prisma,
-  type ExperienceDomain,
-  type ExperienceScopeType,
+  ExperienceDomain,
+  ExperienceScopeType,
   type Prisma,
 } from '@neqtra/database';
 import {
@@ -15,6 +15,7 @@ import {
 } from '@neqtra/shared';
 import { isSafeNavTarget } from '@neqtra/types';
 import { requireAdminPermission, type AuthenticatedRequest } from '../../middleware/auth.js';
+import { enumFilter } from '../../lib/enum-filter.js';
 import { assertSafeExternalUrl } from '../../lib/ssrf.js';
 import {
   buildExperienceScopeKey,
@@ -57,14 +58,8 @@ adminStudioRouter.get(
   requireAdminPermission('admin:studio:read'),
   async (req, res, next) => {
     try {
-      const scopeType =
-        typeof req.query.scopeType === 'string' && req.query.scopeType !== 'ALL'
-          ? (req.query.scopeType as ExperienceScopeType)
-          : undefined;
-      const domain =
-        typeof req.query.domain === 'string' && req.query.domain !== 'ALL'
-          ? (req.query.domain as ExperienceDomain)
-          : undefined;
+      const scopeType = enumFilter('scopeType', ExperienceScopeType, req.query.scopeType);
+      const domain = enumFilter('domain', ExperienceDomain, req.query.domain);
       const organizationId =
         typeof req.query.organizationId === 'string' && req.query.organizationId
           ? req.query.organizationId
@@ -548,7 +543,7 @@ adminStudioRouter.get(
         take: 100,
         include: { createdBy: { select: { email: true, fullName: true } } },
       });
-      const storageConfigured = Boolean(process.env.S3_BUCKET && process.env.S3_ACCESS_KEY_ID);
+      const storageConfigured = Boolean(process.env.S3_BUCKET && process.env.S3_ACCESS_KEY);
       res.json({ success: true, data: { assets, storageConfigured } });
     } catch (err) {
       next(err);
@@ -572,11 +567,11 @@ adminStudioRouter.post(
         })
         .parse(req.body);
 
-      if (input.mode === 's3_upload' && !(process.env.S3_BUCKET && process.env.S3_ACCESS_KEY_ID)) {
+      if (input.mode === 's3_upload' && !(process.env.S3_BUCKET && process.env.S3_ACCESS_KEY)) {
         throw new AppError(
           503,
           'STORAGE_UNCONFIGURED',
-          'S3-compatible object storage credentials (S3_BUCKET, S3_ACCESS_KEY_ID) are not configured. Register a verified HTTPS asset URL instead.'
+          'S3-compatible object storage credentials (S3_BUCKET, S3_ACCESS_KEY) are not configured. Register a verified HTTPS asset URL instead.'
         );
       }
 
