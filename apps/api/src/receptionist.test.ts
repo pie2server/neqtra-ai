@@ -311,6 +311,66 @@ describe('after a call', () => {
   });
 });
 
+describe('when the AI fails', () => {
+  const phone = '+919876543210';
+  const save = (fallbackNumber: string | null) =>
+    request(app).put(`/api/v1/receptionists/${id}`).set(owner.headers).send({ ...TEXT, phoneNumberId: numberId, fallbackNumber });
+  const failed = (from: string, uuid: string, token = hookToken('no-answer')) =>
+    request(app)
+      .post(`/api/v1/receptionist-hooks/no-answer/${token}`)
+      .type('form')
+      .send({ From: from, To: NUMBER.slice(1), CallUUID: `${runId}-${uuid}` });
+  const alerts = (title: string) =>
+    prisma.notification.count({ where: { organizationId: owner.orgId, title: { contains: title }, readAt: null } });
+
+  it('rings only an Indian phone that the AI does not answer itself', async () => {
+    for (const wrong of ['+14155550100', 'my phone', NUMBER]) expect((await save(wrong)).status).toBeGreaterThanOrEqual(400);
+    expect((await save('98765 43210').expect(200)).body.data.fallbackNumber).toBe(phone);
+  });
+
+  it('sends the call to that phone and tells the team once', async () => {
+    const res = await failed('919812345678', 'a').expect(200);
+    expect(res.headers['content-type']).toContain('application/xml');
+    expect(res.text).toContain(`<Dial callerId="${NUMBER}"`);
+    expect(res.text).toContain(`<Number>${phone}</Number>`);
+    await failed('919812345678', 'a').expect(200);
+    expect(await alerts('could not take a call')).toBe(1);
+  });
+
+  it('never rings in circles, and gives the phone number to nobody else', async () => {
+    expect((await failed(NUMBER.slice(1), 'b').expect(200)).text).not.toContain('<Dial');
+    expect((await failed('919812345678', 'c', 'x'.repeat(64)).expect(401)).text).not.toContain(phone);
+  });
+
+  it('without a backup phone, asks the caller to try later', async () => {
+    await save(null).expect(200);
+    expect((await failed('919812345678', 'd').expect(200)).text).toMatch(/try again later.*<Hangup\/>/);
+  });
+
+  it('a failed voice test is told once, until the voice is back', async () => {
+    const check = (ok: boolean) =>
+      request(app).post(`/api/v1/receptionist-hooks/voice-check/${hookToken('no-answer')}`).send({ ok }).expect(200);
+    await check(false);
+    await check(false);
+    expect(await alerts('can’t speak')).toBe(1);
+    await check(true);
+    expect(await alerts('can’t speak')).toBe(0);
+  });
+
+  it('notices a voice server that is down, and a line that somebody took off', async () => {
+    server.down = true;
+    await syncAllReceptionists();
+    await syncAllReceptionists();
+    expect(await alerts('stopped answering')).toBe(1);
+    server.down = false;
+    await syncAllReceptionists();
+    expect(await alerts('stopped answering')).toBe(0);
+    server.line = null;
+    await syncAllReceptionists();
+    expect(server.line).not.toBeNull();
+  });
+});
+
 describe('looking up answers', () => {
   const ask = () =>
     request(app)

@@ -2,7 +2,12 @@
 services:
   # Dograh's own MinIO mode lets anyone read, change and delete recordings. Its S3 mode uses signed links.
   api:
+    volumes:
+      # Checked against Dograh 1.55.0: compare it with the original file before changing the version
+      - ./infra/vultr/call-fallback.py:/app/api/services/telephony/providers/vobiz/serializers.py:ro
     environment:
+      NEQTRA_HOOK_URL: ${NEQTRA_HOOK_URL:-}
+      NEQTRA_HOOK_TOKEN: ${NEQTRA_HOOK_TOKEN:-}
       ENABLE_AWS_S3: "true"
       S3_BUCKET: voice-audio
       S3_ENDPOINT_URL: https://${PUBLIC_HOST}
@@ -10,6 +15,21 @@ services:
       S3_ADDRESSING_STYLE: path
       AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
       AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+  # Tries the AI voice now and then, and tells Neqtra when it doesn't speak
+  check:
+    extends:
+      file: docker-compose.dograh.coolify.yml
+      service: api
+    entrypoint: ["python", "/check-voice.py"]
+    command: []
+    healthcheck:
+      disable: true
+    expose: !reset []
+    environment:
+      NEQTRA_HOOK_URL: ${NEQTRA_HOOK_URL:-}
+      NEQTRA_HOOK_TOKEN: ${NEQTRA_HOOK_TOKEN:-}
+    volumes:
+      - ./infra/vultr/check-voice.py:/check-voice.py:ro
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped

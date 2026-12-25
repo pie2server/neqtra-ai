@@ -20,6 +20,7 @@ interface Receptionist {
   businessInfo: string;
   instructions: string;
   urgentInfo: string;
+  fallbackNumber: string | null;
   language: string;
   useKnowledge: boolean;
   enabled: boolean;
@@ -101,6 +102,7 @@ export function ReceptionistPage() {
         businessInfo: '',
         instructions: '',
         urgentInfo: '',
+        fallbackNumber: null,
         language: 'English',
         useKnowledge: false,
         enabled: true,
@@ -451,6 +453,19 @@ function ReceptionistForm({ id, initial, onClose }: { id: string | null; initial
           Our team checks and connects each new number. To keep the number your customers already know, ask your phone
           company to forward its calls to this one.
         </p>
+        <div>
+          <Input
+            label="Backup phone (optional)"
+            type="tel"
+            maxLength={40}
+            placeholder="+91 98765 43210"
+            value={form.fallbackNumber ?? ''}
+            onChange={(e) => set({ fallbackNumber: e.target.value || null })}
+          />
+          <p className="mt-1 text-xs text-[#6B7280]">
+            Rings if the AI ever can’t take a call. Use a phone that doesn’t forward its calls to the number above.
+          </p>
+        </div>
         <p className="text-xs text-[#6B7280]">Answered calls use 2 AI credits for each started minute.</p>
 
         {saveMutation.isError && (

@@ -3263,6 +3263,8 @@ model Receptionist {
   instructions   String   @default("")
   /// What the customer calls urgent, and what callers should hear then
   urgentInfo     String   @default("")
+  /// Rings when the AI can't take a call (E.164)
+  fallbackNumber String?
   language       String   @default("English")
   useKnowledge   Boolean  @default(false)
   enabled        Boolean  @default(false)

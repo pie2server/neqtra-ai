@@ -310,36 +310,90 @@ export async function syncReceptionist(id: string): Promise<void> {
   const blocked = whyNotAnswering(r);
   const wanted = blocked ? null : r.phoneNumber!.e164Number;
   const wasAnswering = Boolean(r.lineNumber && !r.lineError);
+  let problem = blocked;
   try {
     if (r.lineNumber && r.lineNumber !== wanted) await releaseLine(r);
     if (wanted) {
       const current = r.published ? r : await publish(r);
-      if (r.lineNumber !== wanted || r.lineError || !r.lineId) await attachLine(current, wanted);
+      const attached =
+        r.lineNumber === wanted && !r.lineError && r.lineId
+          ? await dograhAdapter.send<VoiceLine>('GET', `${linesUrl(r.lineConfigId!)}/${r.lineId}`)
+          : null;
+      if (!attached?.is_active || attached.inbound_workflow_id !== current.dograhWorkflowId) await attachLine(current, wanted);
     }
     if (r.lineError) await prisma.receptionist.update({ where: { id }, data: { lineError: null } });
   } catch (err) {
     logger.error({ receptionistId: id, error: (err as Error).message?.slice(0, 300) }, 'receptionist.sync_failed');
     const known = err instanceof AppError && !err.code.startsWith('DOGRAH_');
-    await prisma.receptionist.updateMany({
-      where: { id },
-      data: { lineError: known ? err.message : 'The voice server can’t be reached. We keep trying.' },
-    });
+    problem = known ? err.message : 'The voice server can’t be reached. We keep trying.';
+    await prisma.receptionist.updateMany({ where: { id }, data: { lineError: problem } });
   }
 
   // Only when it stopped by itself: nobody has to be told about their own click
-  if (blocked && r.enabled && wasAnswering) {
+  if (problem && r.enabled && wasAnswering) {
     await notifyMembers({
       organizationId: r.organizationId,
       workspaceId: r.workspaceId,
       permission: 'agents:activate',
       type: 'PROBLEM',
       title: 'Your AI receptionist stopped answering',
-      body: blocked,
+      body: problem,
       linkUrl: '/app/receptionist',
       dedupeKey: `receptionist_${id}`,
     });
-  } else if (wanted) {
+  } else if (!problem) {
     await resolveNotifications(`receptionist_${id}`);
+  }
+}
+
+const say = (text: string) => `<Speak voice="WOMAN" language="en-IN">${text}</Speak>`;
+
+/** What the phone company does with a call that the AI can't take: rings the customer's own phone, and tells the team. */
+export async function answerForAI(call: { From: string; To: string; CallUUID: string }): Promise<string> {
+  const from = toE164(call.From);
+  const line = toE164(call.To);
+  const r = line ? await prisma.receptionist.findUnique({ where: { lineNumber: line } }) : null;
+  // We call that phone from the line itself. A call like that coming back was forwarded here again, without end.
+  const forwardTo = r && from !== line ? r.fallbackNumber : null;
+  logger.error({ receptionistId: r?.id, callUuid: call.CallUUID, forwarded: Boolean(forwardTo) }, 'receptionist.call_not_taken');
+  if (r && from !== line) {
+    await notifyMembers({
+      organizationId: r.organizationId,
+      workspaceId: r.workspaceId,
+      permission: 'agents:activate',
+      type: 'PROBLEM',
+      title: `${r.name} could not take a call`,
+      body: forwardTo
+        ? `The call from ${from ?? 'a hidden number'} was sent to ${forwardTo}. If nobody picked up, call back.`
+        : `${from ? `${from} was` : 'A hidden number was'} asked to try again later. Call back, and add a backup phone to your receptionist.`,
+      linkUrl: '/app/receptionist',
+      dedupeKey: `not_taken_${call.CallUUID}`,
+    });
+  }
+  return `<?xml version="1.0" encoding="UTF-8"?><Response>${
+    forwardTo
+      ? `${say('One moment please, I am connecting you.')}<Dial callerId="${line}" timeout="30" timeLimit="${MAX_CALL_SECONDS}"><Number>${forwardTo}</Number></Dial>`
+      : `${say('Sorry, we cannot take your call right now. Please try again later.')}<Hangup/>`
+  }</Response>`;
+}
+
+/** The AI voice was tried without a caller, so that a failure is known before one rings. */
+export async function reportVoiceCheck(ok: boolean): Promise<void> {
+  const rows = await prisma.receptionist.findMany({ where: { enabled: true, lineNumber: { not: null } } });
+  for (const r of rows) {
+    const dedupeKey = `voice_check_${r.id}`;
+    if (ok) await resolveNotifications(dedupeKey);
+    else
+      await notifyMembers({
+        organizationId: r.organizationId,
+        workspaceId: r.workspaceId,
+        permission: 'agents:activate',
+        type: 'PROBLEM',
+        title: `${r.name} can’t speak right now`,
+        body: `The AI voice failed our regular test. ${r.fallbackNumber ? `Calls it can’t take ring ${r.fallbackNumber}.` : 'Add a backup phone to your receptionist, so that callers reach you.'}`,
+        linkUrl: '/app/receptionist',
+        dedupeKey,
+      });
   }
 }
 

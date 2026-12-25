@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
-import { Router } from 'express';
+import { Router, urlencoded } from 'express';
 import { z } from 'zod';
 import { prisma, type Receptionist } from '@neqtra/database';
 import { AppError, NotFoundError } from '@neqtra/shared';
 import { searchKnowledge } from '../../lib/knowledge.js';
+import { toE164 } from '../../lib/phone.js';
 import {
   requireAuth,
   requirePermission,
@@ -11,11 +12,13 @@ import {
   type AuthenticatedRequest,
 } from '../../middleware/auth.js';
 import {
+  answerForAI,
   CREDITS_PER_MINUTE,
   hookToken,
   loadReceptionists,
   recordInboundCall,
   removeReceptionist,
+  reportVoiceCheck,
   syncReceptionist,
   whyNotAnswering,
 } from './receptionist.service.js';
@@ -40,6 +43,7 @@ async function view(where: Parameters<typeof loadReceptionists>[0]) {
       businessInfo: r.businessInfo,
       instructions: r.instructions,
       urgentInfo: r.urgentInfo,
+      fallbackNumber: r.fallbackNumber,
       language: r.language,
       useKnowledge: r.useKnowledge,
       enabled: r.enabled,
@@ -58,6 +62,15 @@ const bodySchema = z.object({
   businessInfo: z.string().trim().min(20, 'Tell the receptionist about your business first.').max(12_000),
   instructions: z.string().trim().max(4000).default(''),
   urgentInfo: z.string().trim().max(2000).default(''),
+  // shortcut: Indian numbers only, since calls abroad can be costly and an Indian line can't be joined to them. Widen it with the first line elsewhere.
+  fallbackNumber: z
+    .string()
+    .trim()
+    .max(40)
+    .nullable()
+    .default(null)
+    .transform((raw) => (raw ? toE164(raw) ?? raw : null))
+    .refine((n) => !n || /^\+91[1-9]\d{9}$/.test(n), 'Enter an Indian phone number, such as +91 98765 43210.'),
   language: z.string().trim().min(2).max(40).default('English'),
   useKnowledge: z.boolean().default(false),
   enabled: z.boolean().default(false),
@@ -72,6 +85,9 @@ async function readBody(req: AuthenticatedRequest) {
       where: { id: input.phoneNumberId, organizationId, OR: [{ workspaceId }, { workspaceId: null }] },
     });
     if (!own) throw new NotFoundError('PhoneNumber');
+  }
+  if (input.fallbackNumber && (await prisma.phoneNumber.count({ where: { e164Number: input.fallbackNumber } }))) {
+    throw new AppError(422, 'FALLBACK_IS_A_LINE', 'Choose a phone that a person picks up, not a number the AI answers.');
   }
   return input;
 }
@@ -143,12 +159,16 @@ receptionistRouter.delete('/:id', requirePermission('agents:activate'), async (r
 /** Called by the voice server, during and after a call. */
 export const receptionistHooksRouter = Router();
 
-async function fromVoiceServer(id: string, authorization: string | undefined): Promise<Receptionist> {
-  const given = Buffer.from(authorization ?? '');
-  const expected = Buffer.from(`Bearer ${hookToken(id)}`);
+function mustMatch(actual: string, wanted: string) {
+  const given = Buffer.from(actual);
+  const expected = Buffer.from(wanted);
   if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
     throw new AppError(401, 'UNAUTHORIZED', 'Not allowed.');
   }
+}
+
+async function fromVoiceServer(id: string, authorization: string | undefined): Promise<Receptionist> {
+  mustMatch(authorization ?? '', `Bearer ${hookToken(id)}`);
   const row = await prisma.receptionist.findUnique({ where: { id } });
   if (!row) throw new NotFoundError('Receptionist');
   return row;
@@ -189,6 +209,29 @@ receptionistHooksRouter.post('/:id/call-ended', async (req, res, next) => {
     const { run_id } = z.object({ run_id: z.coerce.number().int().positive() }).parse(req.body);
     const callSessionId = await recordInboundCall(r, run_id);
     res.json({ success: true, data: { callSessionId } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** The phone company asks what to do with a call that the AI can't take. It can't send a header, so the secret is in the link. */
+receptionistHooksRouter.post('/no-answer/:token', urlencoded({ extended: false }), async (req, res, next) => {
+  try {
+    mustMatch(String(req.params.token), hookToken('no-answer'));
+    const call = z.object({ From: z.string().max(80).default(''), To: z.string().max(80), CallUUID: z.string().max(80) }).parse(req.body);
+    res.type('application/xml').send(await answerForAI(call));
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** The voice server regularly tries the AI voice, and tells here whether it spoke. */
+receptionistHooksRouter.post('/voice-check/:token', async (req, res, next) => {
+  try {
+    mustMatch(String(req.params.token), hookToken('no-answer'));
+    const { ok } = z.object({ ok: z.boolean() }).parse(req.body);
+    await reportVoiceCheck(ok);
+    res.json({ success: true });
   } catch (err) {
     next(err);
   }

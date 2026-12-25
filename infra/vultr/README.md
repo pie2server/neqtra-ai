@@ -11,6 +11,9 @@ Ubuntu with Docker, no Coolify. Caddy gets the HTTPS certificates. Each server h
 - **Start or update:** copy the code to the folder, then `docker compose up -d --build`.
 - **Neqtra, once:** `docker compose exec api npm --workspace=@neqtra/database run seed` adds the plans and roles.
 - **Dograh, once:** `docker compose exec -T api python - < infra/vultr/private-storage.py`. Recordings can't be saved before this.
+- **Calls the AI can't take:** set `NEQTRA_HOOK_URL=https://<Neqtra address>/api/v1/receptionist-hooks` and `NEQTRA_HOOK_TOKEN`
+  in Dograh's `.env`. The token is `hookToken('no-answer')` in Neqtra, so it changes with `ENCRYPTION_KEY`. Then, once and after
+  every change: `docker compose exec -T api python - < infra/vultr/set-fallback.py`. It tells Vobiz where to go when Dograh is down.
 - **First Dograh account:** set `ENABLE_SIGNUP=true` and `SETUP_IP=<your address>`, create it, then set `ENABLE_SIGNUP=false`,
   remove `SETUP_IP`, and run `docker compose up -d`.
 - **Other domain:** point it at the server first, then change it in every line of `.env` that has the old one, and run
