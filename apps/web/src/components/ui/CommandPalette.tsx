@@ -60,29 +60,29 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#111827]/30 backdrop-blur-[1px] flex items-start justify-center pt-[14vh] px-4"
+      className="fixed inset-0 z-50 bg-[#060814]/30 backdrop-blur-[1px] flex items-start justify-center pt-[14vh] px-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-white border border-[#E5E7EB] rounded-xl shadow-elevated overflow-hidden"
+        className="w-full max-w-lg bg-surface border border-line rounded-xl shadow-elevated overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2.5 px-4 h-12 border-b border-[#E5E7EB]">
-          <Search className="h-4 w-4 text-[#9CA3AF]" />
+        <div className="flex items-center gap-2.5 px-4 h-12 border-b border-line">
+          <Search className="h-4 w-4 text-ink4" />
           <input
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Jump to module, workspace, or settings..."
-            className="flex-1 text-sm text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none"
+            className="flex-1 text-sm text-ink placeholder:text-ink4 focus:outline-none"
           />
-          <kbd className="text-[11px] font-mono text-[#6B7280] bg-[#F3F4F6] px-1.5 py-0.5 rounded border border-[#E5E7EB]">
+          <kbd className="text-[11px] font-mono text-ink3 bg-well2 px-1.5 py-0.5 rounded border border-line">
             ESC
           </kbd>
         </div>
         <div className="max-h-72 overflow-y-auto p-2">
           {filtered.length === 0 ? (
-            <p className="text-xs text-[#6B7280] text-center py-8">No matching commands found.</p>
+            <p className="text-xs text-ink3 text-center py-8">No matching commands found.</p>
           ) : (
             filtered.map((item) => {
               const Icon = item.icon;
@@ -94,13 +94,13 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                     setQuery('');
                     onClose();
                   }}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm text-[#374151] hover:bg-[#F1F3F6] hover:text-[#111827] transition-colors"
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm text-ink2 hover:bg-well2 hover:text-ink transition-colors"
                 >
                   <span className="flex items-center gap-2.5">
-                    <Icon className="h-4 w-4 text-[#6B7280]" />
+                    <Icon className="h-4 w-4 text-ink3" />
                     {item.label}
                   </span>
-                  <span className="text-[11px] text-[#9CA3AF]">{item.group}</span>
+                  <span className="text-[11px] text-ink4">{item.group}</span>
                 </button>
               );
             })

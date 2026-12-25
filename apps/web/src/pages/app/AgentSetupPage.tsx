@@ -476,7 +476,7 @@ export function AgentSetupPage() {
       className="min-h-screen app-corbel-shell cb-scope cb-mesh-backdrop text-[var(--cb-text,#14202a)] flex flex-col"
     >
       {/* Sticky Top Header */}
-      <header className="sticky top-0 z-20 bg-white/75 backdrop-blur-md border-b border-[var(--cb-line,rgba(20,32,42,0.09))]">
+      <header className="sticky top-0 z-20 bg-surface/75 backdrop-blur-md border-b border-[var(--cb-line,rgba(20,32,42,0.09))]">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
             <button
@@ -507,7 +507,7 @@ export function AgentSetupPage() {
       {/* Main Centered Container */}
       <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 py-7">
         {/* Card Wrapper */}
-        <div className="cb-pane overflow-hidden !bg-white/80">
+        <div className="cb-pane overflow-hidden !bg-surface/80">
           {/* 6-Step Horizontal Stepper Bar */}
           <div className="grid grid-cols-3 sm:grid-cols-6 border-b border-[var(--cb-line,rgba(20,32,42,0.09))] bg-[var(--cb-well,rgba(20,32,42,0.035))]">
             {STEPS.map((s) => {
@@ -524,10 +524,10 @@ export function AgentSetupPage() {
                   }}
                   className={`relative px-3 py-3.5 text-center transition-colors border-r last:border-r-0 border-[var(--cb-line,rgba(20,32,42,0.07))] ${
                     isActive
-                      ? 'bg-white/95 text-[var(--cb-text,#14202a)]'
+                      ? 'bg-surface/95 text-[var(--cb-text,#14202a)]'
                       : isDone
-                        ? 'text-[var(--cb-muted,#4c5a65)] hover:bg-white/60'
-                        : 'text-[var(--cb-faint,#64748b)]/75 hover:bg-white/50'
+                        ? 'text-[var(--cb-muted,#4c5a65)] hover:bg-surface/60'
+                        : 'text-[var(--cb-faint,#64748b)]/75 hover:bg-surface/50'
                   }`}
                 >
                   {isActive && (
@@ -563,15 +563,15 @@ export function AgentSetupPage() {
                 {/* Agent Section */}
                 <section className="space-y-4">
                   <div>
-                    <h2 className="text-sm font-semibold text-[#111827]">Agent</h2>
-                    <p className="text-xs text-[#6B7280] mt-0.5">
+                    <h2 className="text-sm font-semibold text-ink">Agent</h2>
+                    <p className="text-xs text-ink3 mt-0.5">
                       How this agent shows up in Neqtra AI and the voice it replies in.
                     </p>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                      <label className="block text-xs font-medium text-ink mb-1.5">
                         Name your Inbox Agent <span className="text-red-500">*</span>
                       </label>
                       <input
@@ -579,21 +579,21 @@ export function AgentSetupPage() {
                         value={draft.agentName}
                         onChange={(e) => updateDraft('agentName', e.target.value)}
                         placeholder="E.g. Apollo Sales Manager"
-                        className="w-full h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#111827]/15 focus:border-[#111827]"
+                        className="w-full h-10 rounded-lg border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink4 focus:outline-none focus:ring-2 focus:ring-strong/15 focus:border-strong"
                       />
-                      <p className="text-[11px] text-[#6B7280] mt-1">
+                      <p className="text-[11px] text-ink3 mt-1">
                         This name is for your internal reference and won&apos;t be shown to leads.
                       </p>
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                      <label className="block text-xs font-medium text-ink mb-1.5">
                         Reply Language <span className="text-red-500">*</span>
                       </label>
                       <select
                         value={draft.replyLanguage}
                         onChange={(e) => updateDraft('replyLanguage', e.target.value)}
-                        className="w-full h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#111827]/15 focus:border-[#111827]"
+                        className="w-full h-10 rounded-lg border border-line bg-surface px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-strong/15 focus:border-strong"
                       >
                         {LANGUAGES.map((lang) => (
                           <option key={lang.code} value={lang.label}>
@@ -604,13 +604,13 @@ export function AgentSetupPage() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                      <label className="block text-xs font-medium text-ink mb-1.5">
                         Sales Style <span className="text-red-500">*</span>
                       </label>
                       <select
                         value={draft.salesStyle}
                         onChange={(e) => updateDraft('salesStyle', e.target.value)}
-                        className="w-full h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#111827]/15 focus:border-[#111827]"
+                        className="w-full h-10 rounded-lg border border-line bg-surface px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-strong/15 focus:border-strong"
                       >
                         {SALES_STYLES.map((st) => (
                           <option key={st.value} value={st.label}>
@@ -621,13 +621,13 @@ export function AgentSetupPage() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                      <label className="block text-xs font-medium text-ink mb-1.5">
                         Main Objective <span className="text-red-500">*</span>
                       </label>
                       <select
                         value={draft.mainObjective}
                         onChange={(e) => updateDraft('mainObjective', e.target.value)}
-                        className="w-full h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#111827]/15 focus:border-[#111827]"
+                        className="w-full h-10 rounded-lg border border-line bg-surface px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-strong/15 focus:border-strong"
                       >
                         {OBJECTIVES.map((obj) => (
                           <option key={obj.type} value={obj.label}>
@@ -639,29 +639,29 @@ export function AgentSetupPage() {
                   </div>
                 </section>
 
-                <hr className="border-[#F1F3F6]" />
+                <hr className="border-line" />
 
                 {/* Company Section */}
                 <section className="space-y-4">
                   <div>
-                    <h2 className="text-sm font-semibold text-[#111827]">Company</h2>
-                    <p className="text-xs text-[#6B7280] mt-0.5">
+                    <h2 className="text-sm font-semibold text-ink">Company</h2>
+                    <p className="text-xs text-ink3 mt-0.5">
                       Paste the website and we fill the rest from it. Everything stays editable.
                     </p>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                      <label className="block text-xs font-medium text-ink mb-1.5">
                         Company website <span className="text-red-500">*</span>
                       </label>
-                      <div className="flex items-center rounded-lg border border-[#E5E7EB] bg-white p-1 focus-within:ring-2 focus-within:ring-[#111827]/15 focus-within:border-[#111827]">
+                      <div className="flex items-center rounded-lg border border-line bg-surface p-1 focus-within:ring-2 focus-within:ring-strong/15 focus-within:border-strong">
                         <input
                           type="url"
                           value={draft.companyWebsite}
                           onChange={(e) => updateDraft('companyWebsite', e.target.value)}
                           placeholder="https://your-company.com"
-                          className="flex-1 min-w-0 h-8 px-2 text-sm text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none bg-transparent"
+                          className="flex-1 min-w-0 h-8 px-2 text-sm text-ink placeholder:text-ink4 focus:outline-none bg-transparent"
                         />
                         <button
                           type="button"
@@ -669,7 +669,7 @@ export function AgentSetupPage() {
                             !draft.companyWebsite.trim() || extractUrlMutation.isPending
                           }
                           onClick={() => extractUrlMutation.mutate(draft.companyWebsite.trim())}
-                          className="shrink-0 inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-[#6B7280] hover:bg-[#111827] disabled:opacity-50 text-white text-xs font-medium transition-colors"
+                          className="shrink-0 inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-[#6B7280] hover:bg-strong disabled:opacity-50 text-white text-xs font-medium transition-colors"
                         >
                           {extractUrlMutation.isPending ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -679,13 +679,13 @@ export function AgentSetupPage() {
                           Fill from website
                         </button>
                       </div>
-                      <p className="text-[11px] text-[#6B7280] mt-1">
+                      <p className="text-[11px] text-ink3 mt-1">
                         Full https:// address. Usually 5 to 15 seconds.
                       </p>
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                      <label className="block text-xs font-medium text-ink mb-1.5">
                         Company name <span className="text-red-500">*</span>
                       </label>
                       <input
@@ -693,12 +693,12 @@ export function AgentSetupPage() {
                         value={draft.companyName}
                         onChange={(e) => updateDraft('companyName', e.target.value)}
                         placeholder="Acme"
-                        className="w-full h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#111827]/15 focus:border-[#111827]"
+                        className="w-full h-10 rounded-lg border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink4 focus:outline-none focus:ring-2 focus:ring-strong/15 focus:border-strong"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                      <label className="block text-xs font-medium text-ink mb-1.5">
                         What the company does <span className="text-red-500">*</span>
                       </label>
                       <textarea
@@ -706,38 +706,38 @@ export function AgentSetupPage() {
                         value={draft.whatCompanyDoes}
                         onChange={(e) => updateDraft('whatCompanyDoes', e.target.value)}
                         placeholder="Who you are and who you help, in a sentence or two."
-                        className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2.5 text-sm text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#111827]/15 focus:border-[#111827] resize-y"
+                        className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink4 focus:outline-none focus:ring-2 focus:ring-strong/15 focus:border-strong resize-y"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                      <label className="block text-xs font-medium text-ink mb-1.5">
                         What you sell{' '}
-                        <span className="font-normal text-[#9CA3AF]">(optional)</span>
+                        <span className="font-normal text-ink4">(optional)</span>
                       </label>
                       <textarea
                         rows={4}
                         value={draft.whatYouSell}
                         onChange={(e) => updateDraft('whatYouSell', e.target.value)}
                         placeholder="The product or service, and the outcome it gives customers."
-                        className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2.5 text-sm text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#111827]/15 focus:border-[#111827] resize-y"
+                        className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink4 focus:outline-none focus:ring-2 focus:ring-strong/15 focus:border-strong resize-y"
                       />
                     </div>
                   </div>
                 </section>
 
-                <hr className="border-[#F1F3F6]" />
+                <hr className="border-line" />
 
                 {/* Knowledge Section */}
                 <section className="space-y-4">
                   <div>
                     <div className="flex items-center gap-2">
-                      <h2 className="text-sm font-semibold text-[#111827]">Knowledge</h2>
+                      <h2 className="text-sm font-semibold text-ink">Knowledge</h2>
                       <span className="inline-flex items-center rounded-full bg-[var(--cb-pill,#14202a)] px-2.5 py-0.5 text-[10px] font-semibold tracking-wider text-[var(--cb-on-pill,#f3f7f8)] uppercase">
                         Recommended
                       </span>
                     </div>
-                    <p className="text-xs text-[#6B7280] mt-1">
+                    <p className="text-xs text-ink3 mt-1">
                       Links and answers the agent can use in replies: case studies, videos, PDFs,
                       and your FAQ. Agents with a FAQ answer objections far better.
                     </p>
@@ -746,7 +746,7 @@ export function AgentSetupPage() {
                   {/* Resource Adder Row */}
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
                     <div className="sm:col-span-3">
-                      <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                      <label className="block text-xs font-medium text-ink mb-1.5">
                         Resource type
                       </label>
                       <select
@@ -754,7 +754,7 @@ export function AgentSetupPage() {
                         onChange={(e) =>
                           setResType(e.target.value as KnowledgeResource['type'])
                         }
-                        className="w-full h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#111827]/15 focus:border-[#111827]"
+                        className="w-full h-10 rounded-lg border border-line bg-surface px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-strong/15 focus:border-strong"
                       >
                         <option value="Case study">Case study</option>
                         <option value="Video">Video</option>
@@ -765,7 +765,7 @@ export function AgentSetupPage() {
                     </div>
 
                     <div className="sm:col-span-4">
-                      <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                      <label className="block text-xs font-medium text-ink mb-1.5">
                         Resource title
                       </label>
                       <input
@@ -773,12 +773,12 @@ export function AgentSetupPage() {
                         value={resTitle}
                         onChange={(e) => setResTitle(e.target.value)}
                         placeholder="E.g., '2026 Success Story'"
-                        className="w-full h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#111827]/15 focus:border-[#111827]"
+                        className="w-full h-10 rounded-lg border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink4 focus:outline-none focus:ring-2 focus:ring-strong/15 focus:border-strong"
                       />
                     </div>
 
                     <div className="sm:col-span-4">
-                      <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                      <label className="block text-xs font-medium text-ink mb-1.5">
                         Resource URL
                       </label>
                       <input
@@ -792,7 +792,7 @@ export function AgentSetupPage() {
                             handleAddResource();
                           }
                         }}
-                        className="w-full h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#111827]/15 focus:border-[#111827]"
+                        className="w-full h-10 rounded-lg border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink4 focus:outline-none focus:ring-2 focus:ring-strong/15 focus:border-strong"
                       />
                     </div>
 
@@ -814,21 +814,21 @@ export function AgentSetupPage() {
                       {draft.resources.map((r) => (
                         <div
                           key={r.id}
-                          className="flex items-center justify-between gap-3 rounded-lg border border-[#E5E7EB] bg-[#F8F9FB] px-3 py-2 text-xs"
+                          className="flex items-center justify-between gap-3 rounded-lg border border-line bg-well px-3 py-2 text-xs"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="inline-flex items-center rounded bg-white border border-[#E5E7EB] px-2 py-0.5 text-[11px] font-medium text-[#374151] shrink-0">
+                            <span className="inline-flex items-center rounded bg-surface border border-line px-2 py-0.5 text-[11px] font-medium text-ink2 shrink-0">
                               {r.type}
                             </span>
-                            <span className="font-medium text-[#111827] truncate">{r.title}</span>
-                            <span className="text-[#6B7280] truncate hidden sm:inline">
+                            <span className="font-medium text-ink truncate">{r.title}</span>
+                            <span className="text-ink3 truncate hidden sm:inline">
                               {r.url}
                             </span>
                           </div>
                           <button
                             type="button"
                             onClick={() => handleRemoveResource(r.id)}
-                            className="text-[#9CA3AF] hover:text-red-600 transition-colors shrink-0"
+                            className="text-ink4 hover:text-red-600 transition-colors shrink-0"
                             aria-label="Remove resource"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -840,17 +840,17 @@ export function AgentSetupPage() {
 
                   {/* FAQ Textarea */}
                   <div>
-                    <label className="block text-xs font-medium text-[#111827] mb-1.5">
-                      FAQ <span className="font-normal text-[#9CA3AF]">(optional)</span>
+                    <label className="block text-xs font-medium text-ink mb-1.5">
+                      FAQ <span className="font-normal text-ink4">(optional)</span>
                     </label>
                     <textarea
                       rows={7}
                       value={draft.faqText}
                       onChange={(e) => updateDraft('faqText', e.target.value)}
                       placeholder={`Q: Do you integrate with Smartlead?\nA: Yes, plus Instantly, Lemlist, Gmail, and Outlook.\n\n**Q:** Is there a free trial?\n**A:** 14 days, no card needed.\n\nOr paste a whole FAQ doc. If no Q/A pairs are found, the text is kept as one reference block.`}
-                      className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-3 text-sm text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#111827]/15 focus:border-[#111827] resize-y leading-relaxed"
+                      className="w-full rounded-lg border border-line bg-surface px-3.5 py-3 text-sm text-ink placeholder:text-ink4 focus:outline-none focus:ring-2 focus:ring-strong/15 focus:border-strong resize-y leading-relaxed"
                     />
-                    <p className="text-[11px] text-[#6B7280] mt-1">
+                    <p className="text-[11px] text-ink3 mt-1">
                       One Q: and A: per pair; markdown is fine. Anything else you paste is kept
                       whole so nothing is lost.
                     </p>
@@ -863,8 +863,8 @@ export function AgentSetupPage() {
             {step === 2 && (
               <section className="space-y-6">
                 <div>
-                  <h2 className="text-sm font-semibold text-[#111827]">Inbound Channels</h2>
-                  <p className="text-xs text-[#6B7280] mt-0.5">
+                  <h2 className="text-sm font-semibold text-ink">Inbound Channels</h2>
+                  <p className="text-xs text-ink3 mt-0.5">
                     Select which communication channels this inbox agent should monitor and reply
                     on.
                   </p>
@@ -897,7 +897,7 @@ export function AgentSetupPage() {
                         className={`text-left p-4 rounded-2xl border transition-all ${
                           selected
                             ? 'border-[var(--cb-primary,#2a6f9a)] bg-[var(--cb-primary-soft,#d6e8f5)]/45 ring-1 ring-[var(--cb-primary,#2a6f9a)]'
-                            : 'border-[var(--cb-line,rgba(20,32,42,0.1))] bg-white/70 hover:bg-white'
+                            : 'border-[var(--cb-line,rgba(20,32,42,0.1))] bg-surface/70 hover:bg-surface'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -924,21 +924,21 @@ export function AgentSetupPage() {
                 {/* Live Connected Accounts */}
                 <div className="rounded-2xl border border-[var(--cb-line,rgba(20,32,42,0.09))] bg-[var(--cb-well,rgba(20,32,42,0.04))] p-4 space-y-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-semibold text-[#111827]">
+                    <h3 className="text-xs font-semibold text-ink">
                       Connected Workspace Accounts
                     </h3>
                     <button
                       type="button"
                       onClick={() => navigate('/app/integrations')}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[#111827] hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-ink hover:underline"
                     >
                       Manage integrations <ExternalLink className="h-3 w-3" />
                     </button>
                   </div>
                   {integrationsQuery.isLoading ? (
-                    <p className="text-xs text-[#6B7280]">Checking connected accounts...</p>
+                    <p className="text-xs text-ink3">Checking connected accounts...</p>
                   ) : mailboxes.length === 0 ? (
-                    <p className="text-xs text-[#6B7280]">
+                    <p className="text-xs text-ink3">
                       No account is connected yet. You can finish creating this agent now and connect
                       Gmail, Outlook or HeyReach later in Integrations.
                     </p>
@@ -947,7 +947,7 @@ export function AgentSetupPage() {
                       {mailboxes.map((conn) => (
                         <span
                           key={conn.id}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E5E7EB] px-3 py-1 text-xs text-[#111827]"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-surface border border-line px-3 py-1 text-xs text-ink"
                         >
                           <span
                             className={`h-1.5 w-1.5 rounded-full ${
@@ -971,23 +971,23 @@ export function AgentSetupPage() {
             {step === 3 && (
               <section className="space-y-6">
                 <div>
-                  <h2 className="text-sm font-semibold text-[#111827]">
+                  <h2 className="text-sm font-semibold text-ink">
                     AI Model &amp; Response Settings
                   </h2>
-                  <p className="text-xs text-[#6B7280] mt-0.5">
+                  <p className="text-xs text-ink3 mt-0.5">
                     Pick the LLM model and fine-tune how this agent drafts replies.
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                    <label className="block text-xs font-medium text-ink mb-1.5">
                       AI Model
                     </label>
                     <select
                       value={draft.modelId}
                       onChange={(e) => updateDraft('modelId', e.target.value)}
-                      className="w-full h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#111827]"
+                      className="w-full h-10 rounded-lg border border-line bg-surface px-3 text-sm text-ink"
                     >
                       <option value="">Workspace Default AI Provider</option>
                       {allModels.map((m) => (
@@ -997,20 +997,20 @@ export function AgentSetupPage() {
                       ))}
                     </select>
                     {allModels.length === 0 && (
-                      <p className="text-[11px] text-[#6B7280] mt-1 flex items-center gap-1">
+                      <p className="text-[11px] text-ink3 mt-1 flex items-center gap-1">
                         <Cpu className="h-3 w-3" /> No AI key yet. Add one in Providers &amp; Models after this.
                       </p>
                     )}
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                    <label className="block text-xs font-medium text-ink mb-1.5">
                       Maximum Reply Length
                     </label>
                     <select
                       value={draft.maxOutputTokens}
                       onChange={(e) => updateDraft('maxOutputTokens', Number(e.target.value))}
-                      className="w-full h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#111827]"
+                      className="w-full h-10 rounded-lg border border-line bg-surface px-3 text-sm text-ink"
                     >
                       <option value={400}>Short &amp; punchy (~400 tokens)</option>
                       <option value={800}>Balanced B2B reply (~800 tokens)</option>
@@ -1021,10 +1021,10 @@ export function AgentSetupPage() {
 
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-xs font-medium text-[#111827]">
+                    <label className="text-xs font-medium text-ink">
                       Creativity (Temperature): {draft.temperature.toFixed(1)}
                     </label>
-                    <span className="text-[11px] text-[#6B7280]">
+                    <span className="text-[11px] text-ink3">
                       Lower = more consistent. The newest models ignore this
                     </span>
                   </div>
@@ -1035,21 +1035,21 @@ export function AgentSetupPage() {
                     step={0.1}
                     value={draft.temperature}
                     onChange={(e) => updateDraft('temperature', Number(e.target.value))}
-                    className="w-full accent-[#111827]"
+                    className="w-full accent-strong"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                  <label className="block text-xs font-medium text-ink mb-1.5">
                     System Instructions{' '}
-                    <span className="font-normal text-[#9CA3AF]">
+                    <span className="font-normal text-ink4">
                       (written from your answers, fully editable)
                     </span>
                     {draft.customInstructions && (
                       <button
                         type="button"
                         onClick={() => updateDraft('customInstructions', '')}
-                        className="ml-2 font-medium text-[#2563EB] hover:underline"
+                        className="ml-2 font-medium text-blue-600 hover:underline"
                       >
                         Undo my edits
                       </button>
@@ -1059,7 +1059,7 @@ export function AgentSetupPage() {
                     rows={7}
                     value={draft.customInstructions || compiledInstructions}
                     onChange={(e) => updateDraft('customInstructions', e.target.value)}
-                    className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-3 text-xs font-mono text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#111827]/15 focus:border-[#111827] leading-relaxed"
+                    className="w-full rounded-lg border border-line bg-surface px-3.5 py-3 text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-strong/15 focus:border-strong leading-relaxed"
                   />
                 </div>
               </section>
@@ -1070,20 +1070,20 @@ export function AgentSetupPage() {
               <section className="space-y-6">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <h2 className="text-sm font-semibold text-[#111827]">
+                    <h2 className="text-sm font-semibold text-ink">
                       Calendar &amp; Meeting Scheduling
                     </h2>
-                    <p className="text-xs text-[#6B7280] mt-0.5">
+                    <p className="text-xs text-ink3 mt-0.5">
                       With Bookings turned on, your agent offers your real free times by itself. Add a
                       link here only if you use another booking tool.
                     </p>
                   </div>
-                  <label className="inline-flex items-center gap-2 text-xs font-medium text-[#111827] cursor-pointer">
+                  <label className="inline-flex items-center gap-2 text-xs font-medium text-ink cursor-pointer">
                     <input
                       type="checkbox"
                       checked={draft.enableMeetingBooking}
                       onChange={(e) => updateDraft('enableMeetingBooking', e.target.checked)}
-                      className="rounded border-[#D1D5DB] text-[#111827] focus:ring-[#111827]"
+                      className="rounded border-line2 text-ink focus:ring-strong"
                     />
                     Share a booking link
                   </label>
@@ -1093,24 +1093,24 @@ export function AgentSetupPage() {
                   <>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                        <label className="block text-xs font-medium text-ink mb-1.5">
                           Booking link{' '}
-                          <span className="font-normal text-[#9CA3AF]">(optional)</span>
+                          <span className="font-normal text-ink4">(optional)</span>
                         </label>
                         <div className="relative">
-                          <Link2 className="h-4 w-4 text-[#9CA3AF] absolute left-3 top-3" />
+                          <Link2 className="h-4 w-4 text-ink4 absolute left-3 top-3" />
                           <input
                             type="url"
                             value={draft.bookingLink}
                             onChange={(e) => updateDraft('bookingLink', e.target.value)}
                             placeholder="https://cal.com/your-team/intro"
-                            className="w-full h-10 rounded-lg border border-[#E5E7EB] bg-white pl-9 pr-3 text-sm text-[#111827] placeholder:text-[#9CA3AF]"
+                            className="w-full h-10 rounded-lg border border-line bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink4"
                           />
                         </div>
                       </div>
 
                       <div>
-                        <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                        <label className="block text-xs font-medium text-ink mb-1.5">
                           Default meeting duration
                         </label>
                         <select
@@ -1118,7 +1118,7 @@ export function AgentSetupPage() {
                           onChange={(e) =>
                             updateDraft('meetingDurationMins', Number(e.target.value))
                           }
-                          className="w-full h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#111827]"
+                          className="w-full h-10 rounded-lg border border-line bg-surface px-3 text-sm text-ink"
                         >
                           <option value={15}>15 minutes</option>
                           <option value={30}>30 minutes</option>
@@ -1128,14 +1128,14 @@ export function AgentSetupPage() {
                       </div>
 
                       <div>
-                        <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                        <label className="block text-xs font-medium text-ink mb-1.5">
                           Workspace timezone
                         </label>
                         <input
                           type="text"
                           value={draft.timezone}
                           onChange={(e) => updateDraft('timezone', e.target.value)}
-                          className="w-full h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#111827]"
+                          className="w-full h-10 rounded-lg border border-line bg-surface px-3 text-sm text-ink"
                         />
                       </div>
                     </div>
@@ -1149,10 +1149,10 @@ export function AgentSetupPage() {
             {step === 5 && (
               <section className="space-y-6">
                 <div>
-                  <h2 className="text-sm font-semibold text-[#111827]">
+                  <h2 className="text-sm font-semibold text-ink">
                     Workflows &amp; Follow-up Rules
                   </h2>
-                  <p className="text-xs text-[#6B7280] mt-0.5">
+                  <p className="text-xs text-ink3 mt-0.5">
                     What happens around each reply. Nothing to set up here.
                   </p>
                 </div>
@@ -1174,12 +1174,12 @@ export function AgentSetupPage() {
                   ].map(([title, text]) => (
                     <li
                       key={title}
-                      className="flex items-start gap-3 p-4 rounded-xl border border-[#E5E7EB]"
+                      className="flex items-start gap-3 p-4 rounded-xl border border-line"
                     >
                       <Check className="h-4 w-4 mt-0.5 text-emerald-600 shrink-0" />
                       <div>
-                        <p className="text-sm font-medium text-[#111827]">{title}</p>
-                        <p className="text-xs text-[#6B7280] mt-0.5">{text}</p>
+                        <p className="text-sm font-medium text-ink">{title}</p>
+                        <p className="text-xs text-ink3 mt-0.5">{text}</p>
                       </div>
                     </li>
                   ))}
@@ -1187,21 +1187,21 @@ export function AgentSetupPage() {
 
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-semibold text-[#111827]">
+                    <h3 className="text-xs font-semibold text-ink">
                       Workspace Workflows
                     </h3>
                     <button
                       type="button"
                       onClick={() => navigate('/app/automations')}
-                      className="text-xs font-medium text-[#111827] hover:underline inline-flex items-center gap-1"
+                      className="text-xs font-medium text-ink hover:underline inline-flex items-center gap-1"
                     >
                       Open Workflow Builder <ExternalLink className="h-3 w-3" />
                     </button>
                   </div>
                   {workflowsQuery.isLoading ? (
-                    <p className="text-xs text-[#6B7280]">Loading workflows...</p>
+                    <p className="text-xs text-ink3">Loading workflows...</p>
                   ) : !(workflowsQuery.data ?? []).length ? (
-                    <div className="rounded-xl border border-dashed border-[#D1D5DB] p-4 text-xs text-[#6B7280]">
+                    <div className="rounded-xl border border-dashed border-line2 p-4 text-xs text-ink3">
                       No workflows yet. They run on their own triggers, next to your agents.
                     </div>
                   ) : (
@@ -1209,13 +1209,13 @@ export function AgentSetupPage() {
                       {(workflowsQuery.data ?? []).map((wf) => (
                         <div
                           key={wf.id}
-                          className="p-3.5 rounded-xl border border-[#E5E7EB] flex items-center justify-between gap-2"
+                          className="p-3.5 rounded-xl border border-line flex items-center justify-between gap-2"
                         >
-                          <span className="text-xs font-medium text-[#111827] flex items-center gap-1.5 truncate">
-                            <Workflow className="h-3.5 w-3.5 text-[#4B5563] shrink-0" />
+                          <span className="text-xs font-medium text-ink flex items-center gap-1.5 truncate">
+                            <Workflow className="h-3.5 w-3.5 text-ink2 shrink-0" />
                             {wf.name}
                           </span>
-                          <span className="text-[10px] uppercase font-medium text-[#6B7280]">
+                          <span className="text-[10px] uppercase font-medium text-ink3">
                             {wf.status}
                           </span>
                         </div>
@@ -1230,10 +1230,10 @@ export function AgentSetupPage() {
             {step === 6 && (
               <section className="space-y-6">
                 <div>
-                  <h2 className="text-sm font-semibold text-[#111827]">
+                  <h2 className="text-sm font-semibold text-ink">
                     Approval Mode &amp; Safeguards
                   </h2>
-                  <p className="text-xs text-[#6B7280] mt-0.5">
+                  <p className="text-xs text-ink3 mt-0.5">
                     Decide whether replies wait for your approval or send automatically. You can
                     switch modes anytime.
                   </p>
@@ -1269,7 +1269,7 @@ export function AgentSetupPage() {
                         className={`text-left p-4 rounded-2xl border transition-all flex flex-col justify-between ${
                           selected
                             ? 'border-[var(--cb-primary,#2a6f9a)] bg-[var(--cb-primary-soft,#d6e8f5)]/45 ring-1 ring-[var(--cb-primary,#2a6f9a)]'
-                            : 'border-[var(--cb-line,rgba(20,32,42,0.1))] bg-white/70 hover:bg-white'
+                            : 'border-[var(--cb-line,rgba(20,32,42,0.1))] bg-surface/70 hover:bg-surface'
                         }`}
                       >
                         <div>
@@ -1296,7 +1296,7 @@ export function AgentSetupPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                    <label className="block text-xs font-medium text-ink mb-1.5">
                       Replies per day, at most
                     </label>
                     <input
@@ -1305,11 +1305,11 @@ export function AgentSetupPage() {
                       max={5000}
                       value={draft.maxDailyActions}
                       onChange={(e) => updateDraft('maxDailyActions', Number(e.target.value))}
-                      className="w-full h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#111827]"
+                      className="w-full h-10 rounded-lg border border-line bg-surface px-3 text-sm text-ink"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                    <label className="block text-xs font-medium text-ink mb-1.5">
                       Daily AI usage budget (USD)
                     </label>
                     <input
@@ -1318,7 +1318,7 @@ export function AgentSetupPage() {
                       max={1000}
                       value={draft.dailyBudgetUsd}
                       onChange={(e) => updateDraft('dailyBudgetUsd', Number(e.target.value))}
-                      className="w-full h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#111827]"
+                      className="w-full h-10 rounded-lg border border-line bg-surface px-3 text-sm text-ink"
                     />
                   </div>
                 </div>
@@ -1367,7 +1367,7 @@ export function AgentSetupPage() {
           <button
             type="button"
             onClick={handleBack}
-            className="inline-flex items-center gap-1.5 h-10 px-5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/85 hover:bg-white text-xs font-semibold text-[var(--cb-text,#14202a)] transition-colors"
+            className="inline-flex items-center gap-1.5 h-10 px-5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/85 hover:bg-surface text-xs font-semibold text-[var(--cb-text,#14202a)] transition-colors"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
             Back

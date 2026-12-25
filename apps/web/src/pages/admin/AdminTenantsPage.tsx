@@ -233,10 +233,10 @@ export function AdminTenantsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-display font-bold text-[#111827]">
+          <h1 className="text-xl font-display font-bold text-ink">
             Tenants, Subscriptions & Workspace Control
           </h1>
-          <p className="text-xs text-[#6B7280] mt-0.5">
+          <p className="text-xs text-ink3 mt-0.5">
             Create tenants, override plans & AI credits, suspend/reactivate access, or jump directly into any tenant workspace.
           </p>
         </div>
@@ -248,13 +248,13 @@ export function AdminTenantsPage() {
       {/* Filters */}
       <Card className="p-3.5 flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[220px]">
-          <Search className="h-3.5 w-3.5 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="h-3.5 w-3.5 text-ink4 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search tenant name, slug, or billing email..."
-            className="w-full h-9 pl-8 pr-3 rounded-lg border border-[#E5E7EB] text-xs focus:outline-none focus:border-[#2563EB]"
+            className="w-full h-9 pl-8 pr-3 rounded-lg border border-line text-xs focus:outline-none focus:border-blue-600"
           />
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -265,8 +265,8 @@ export function AdminTenantsPage() {
               onClick={() => setStatusFilter(st)}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                 statusFilter === st
-                  ? 'bg-[#111827] text-white'
-                  : 'bg-[#F3F4F6] text-[#374151] hover:bg-[#E5E7EB]'
+                  ? 'bg-strong text-white'
+                  : 'bg-well2 text-ink2 hover:bg-well3'
               }`}
             >
               {st || 'All'}
@@ -293,7 +293,7 @@ export function AdminTenantsPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#E5E7EB] bg-[#F8F9FB] text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                <tr className="border-b border-line bg-well text-[11px] font-semibold uppercase tracking-wider text-ink3">
                   <th className="py-3 px-4">Tenant</th>
                   <th className="py-3 px-4">Plan & Credits</th>
                   <th className="py-3 px-4">Size</th>
@@ -301,29 +301,29 @@ export function AdminTenantsPage() {
                   <th className="py-3 px-4 text-right">Controls</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5E7EB] text-xs">
+              <tbody className="divide-y divide-line text-xs">
                 {tenantsQuery.data.data.map((t) => (
-                  <tr key={t.id} className="hover:bg-[#FAFAFA]">
+                  <tr key={t.id} className="hover:bg-well">
                     <td className="py-3.5 px-4">
-                      <p className="font-semibold text-[#111827]">{t.name}</p>
-                      <p className="text-[11px] text-[#6B7280] font-mono">
+                      <p className="font-semibold text-ink">{t.name}</p>
+                      <p className="text-[11px] text-ink3 font-mono">
                         {t.slug} {t.billingEmail ? `· ${t.billingEmail}` : ''}
                       </p>
                     </td>
                     <td className="py-3.5 px-4">
-                      <p className="font-medium text-[#111827]">
+                      <p className="font-medium text-ink">
                         {t.subscription?.plan?.name ?? 'Unassigned'}{' '}
                         {t.subscription && (
-                          <span className="text-[11px] text-[#6B7280]">
+                          <span className="text-[11px] text-ink3">
                             ({t.subscription.status})
                           </span>
                         )}
                       </p>
-                      <p className="text-[11px] text-[#6B7280] tabular-nums">
+                      <p className="text-[11px] text-ink3 tabular-nums">
                         {t.subscription?.creditsRemaining?.toLocaleString() ?? 0} AI credits left
                       </p>
                     </td>
-                    <td className="py-3.5 px-4 text-[#374151]">
+                    <td className="py-3.5 px-4 text-ink2">
                       {t._count.members} users · {t._count.workspaces} workspaces
                     </td>
                     <td className="py-3.5 px-4">
@@ -360,7 +360,7 @@ export function AdminTenantsPage() {
                             variant="secondary"
                             onClick={() => reactivateMutation.mutate(t.id)}
                           >
-                            <ShieldCheck className="h-3.5 w-3.5 text-[#059669]" /> Reactivate
+                            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" /> Reactivate
                           </Button>
                         ) : (
                           <Button
@@ -368,7 +368,7 @@ export function AdminTenantsPage() {
                             variant="ghost"
                             onClick={() => suspendMutation.mutate(t.id)}
                           >
-                            <ShieldAlert className="h-3.5 w-3.5 text-[#DC2626]" /> Suspend
+                            <ShieldAlert className="h-3.5 w-3.5 text-red-600" /> Suspend
                           </Button>
                         )}
                       </div>
@@ -391,14 +391,14 @@ export function AdminTenantsPage() {
 
       {/* Create Tenant Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-[#111827]/40 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-[#060814]/40 flex items-center justify-center p-4">
           <Card className="w-full max-w-md p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#111827]">Create Tenant Organization</h2>
+              <h2 className="text-sm font-semibold text-ink">Create Tenant Organization</h2>
               <button
                 type="button"
                 onClick={() => setShowCreateModal(false)}
-                className="text-[#6B7280] hover:text-[#111827]"
+                className="text-ink3 hover:text-ink"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -429,11 +429,11 @@ export function AdminTenantsPage() {
               />
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#374151] mb-1">Plan</label>
+                  <label className="block text-xs font-medium text-ink2 mb-1">Plan</label>
                   <select
                     value={createForm.planCode}
                     onChange={(e) => setCreateForm({ ...createForm, planCode: e.target.value })}
-                    className="w-full h-9 rounded-lg border border-[#E5E7EB] px-2.5 text-xs bg-white"
+                    className="w-full h-9 rounded-lg border border-line px-2.5 text-xs bg-surface"
                   >
                     {(plansQuery.data ?? []).map((p) => (
                       <option key={p.id} value={p.code}>
@@ -443,11 +443,11 @@ export function AdminTenantsPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#374151] mb-1">Status</label>
+                  <label className="block text-xs font-medium text-ink2 mb-1">Status</label>
                   <select
                     value={createForm.status}
                     onChange={(e) => setCreateForm({ ...createForm, status: e.target.value })}
-                    className="w-full h-9 rounded-lg border border-[#E5E7EB] px-2.5 text-xs bg-white"
+                    className="w-full h-9 rounded-lg border border-line px-2.5 text-xs bg-surface"
                   >
                     <option value="ACTIVE">ACTIVE</option>
                     <option value="TRIAL">TRIAL</option>
@@ -473,19 +473,19 @@ export function AdminTenantsPage() {
 
       {/* Manage Tenant Drawer / Modal */}
       {selectedTenantId && (
-        <div className="fixed inset-0 z-50 bg-[#111827]/40 flex items-center justify-end">
-          <div className="w-full max-w-xl bg-white h-full overflow-y-auto shadow-2xl border-l border-[#E5E7EB] p-6 space-y-6">
+        <div className="fixed inset-0 z-50 bg-[#060814]/40 flex items-center justify-end">
+          <div className="w-full max-w-xl bg-surface h-full overflow-y-auto shadow-2xl border-l border-line p-6 space-y-6">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-base font-display font-bold text-[#111827]">
+                <h2 className="text-base font-display font-bold text-ink">
                   {detailQuery.data?.name ?? 'Loading tenant...'}
                 </h2>
-                <p className="text-xs text-[#6B7280] font-mono">{detailQuery.data?.slug}</p>
+                <p className="text-xs text-ink3 font-mono">{detailQuery.data?.slug}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedTenantId(null)}
-                className="p-1.5 rounded-lg text-[#6B7280] hover:bg-[#F3F4F6]"
+                className="p-1.5 rounded-lg text-ink3 hover:bg-well2"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -500,21 +500,21 @@ export function AdminTenantsPage() {
               <>
                 {/* Metrics */}
                 <div className="grid grid-cols-3 gap-3 text-xs">
-                  <div className="p-3 rounded-lg bg-[#F8F9FB] border border-[#E5E7EB]">
-                    <p className="text-[#6B7280]">Leads / Convs</p>
-                    <p className="font-semibold text-[#111827] mt-0.5">
+                  <div className="p-3 rounded-lg bg-well border border-line">
+                    <p className="text-ink3">Leads / Convs</p>
+                    <p className="font-semibold text-ink mt-0.5">
                       {detailQuery.data._count.leads} / {detailQuery.data._count.conversations}
                     </p>
                   </div>
-                  <div className="p-3 rounded-lg bg-[#F8F9FB] border border-[#E5E7EB]">
-                    <p className="text-[#6B7280]">Agents / Flows</p>
-                    <p className="font-semibold text-[#111827] mt-0.5">
+                  <div className="p-3 rounded-lg bg-well border border-line">
+                    <p className="text-ink3">Agents / Flows</p>
+                    <p className="font-semibold text-ink mt-0.5">
                       {detailQuery.data._count.aiAgents} / {detailQuery.data._count.workflows}
                     </p>
                   </div>
-                  <div className="p-3 rounded-lg bg-[#F8F9FB] border border-[#E5E7EB]">
-                    <p className="text-[#6B7280]">AI Cost</p>
-                    <p className="font-semibold text-[#111827] mt-0.5">
+                  <div className="p-3 rounded-lg bg-well border border-line">
+                    <p className="text-ink3">AI Cost</p>
+                    <p className="font-semibold text-ink mt-0.5">
                       ${detailQuery.data.aiUsage.estimatedCostUsd.toFixed(4)}
                     </p>
                   </div>
@@ -522,16 +522,16 @@ export function AdminTenantsPage() {
 
                 {/* Subscription & Credits Override */}
                 <Card className="p-4 space-y-3">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-ink3">
                     Subscription & AI Credits Override
                   </h3>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-medium text-[#374151] mb-1">Plan</label>
+                      <label className="block text-xs font-medium text-ink2 mb-1">Plan</label>
                       <select
                         value={subForm.planCode}
                         onChange={(e) => setSubForm({ ...subForm, planCode: e.target.value })}
-                        className="w-full h-9 rounded-lg border border-[#E5E7EB] px-2.5 text-xs bg-white"
+                        className="w-full h-9 rounded-lg border border-line px-2.5 text-xs bg-surface"
                       >
                         {(plansQuery.data ?? []).map((p) => (
                           <option key={p.id} value={p.code}>
@@ -541,13 +541,13 @@ export function AdminTenantsPage() {
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-[#374151] mb-1">
+                      <label className="block text-xs font-medium text-ink2 mb-1">
                         Subscription Status
                       </label>
                       <select
                         value={subForm.status}
                         onChange={(e) => setSubForm({ ...subForm, status: e.target.value })}
-                        className="w-full h-9 rounded-lg border border-[#E5E7EB] px-2.5 text-xs bg-white"
+                        className="w-full h-9 rounded-lg border border-line px-2.5 text-xs bg-surface"
                       >
                         {['TRIALING', 'ACTIVE', 'PAST_DUE', 'GRACE_PERIOD', 'PAUSED', 'CANCELLED'].map(
                           (s) => (
@@ -585,15 +585,15 @@ export function AdminTenantsPage() {
 
                 {/* Members */}
                 <Card className="p-4 space-y-2.5">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-ink3">
                     Organization Members ({detailQuery.data.members.length})
                   </h3>
-                  <div className="divide-y divide-[#E5E7EB]">
+                  <div className="divide-y divide-line">
                     {detailQuery.data.members.map((m) => (
                       <div key={m.id} className="py-2 flex items-center justify-between text-xs">
                         <div>
-                          <p className="font-medium text-[#111827]">{m.user.fullName}</p>
-                          <p className="text-[11px] text-[#6B7280]">{m.user.email}</p>
+                          <p className="font-medium text-ink">{m.user.fullName}</p>
+                          <p className="text-[11px] text-ink3">{m.user.email}</p>
                         </div>
                         <Badge variant="neutral">{m.role}</Badge>
                       </div>
@@ -604,7 +604,7 @@ export function AdminTenantsPage() {
                 {/* Workspaces */}
                 <Card className="p-4 space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-ink3">
                       Workspaces ({detailQuery.data.workspaces.length})
                     </h3>
                     <Button
@@ -619,10 +619,10 @@ export function AdminTenantsPage() {
                     {detailQuery.data.workspaces.map((w) => (
                       <div
                         key={w.id}
-                        className="p-2.5 rounded-lg bg-[#F8F9FB] border border-[#E5E7EB] flex items-center justify-between text-xs"
+                        className="p-2.5 rounded-lg bg-well border border-line flex items-center justify-between text-xs"
                       >
-                        <span className="font-medium text-[#111827]">{w.name}</span>
-                        <span className="font-mono text-[11px] text-[#6B7280]">{w.slug}</span>
+                        <span className="font-medium text-ink">{w.name}</span>
+                        <span className="font-mono text-[11px] text-ink3">{w.slug}</span>
                       </div>
                     ))}
                   </div>

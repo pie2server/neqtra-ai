@@ -39,11 +39,10 @@ import { TwoFactorCard } from '../components/settings/SecurityCards';
 import { ImpersonationBanner } from '../components/admin/ImpersonationBanner';
 import { cn } from '../lib/cn';
 import { hasAdminPermission, type AdminPermission } from '@neqtra/types';
-import { type CorbelPalette } from '../components/charts/CorbelCharts';
 import { GlobalThemeControl } from '../components/ui/GlobalThemeControl';
 import {
   CORBEL_SHELL_THEMES,
-  readStoredCorbelPalette,
+  useCorbelPalette,
 } from '../styles/corbel-shell-theme';
 
 interface OrgQuickOption {
@@ -75,27 +74,10 @@ export function AdminLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
-  const [palette, setPalette] = useState<CorbelPalette>(readStoredCorbelPalette);
+  const [palette] = useCorbelPalette();
   const [sidebarTip, setSidebarTip] = useState<{ label: string; top: number; left: number } | null>(
     null
   );
-
-  useEffect(() => {
-    const syncPalette = (ev?: Event) => {
-      const custom = ev as CustomEvent<string> | undefined;
-      if (custom?.detail && custom.detail in CORBEL_SHELL_THEMES) {
-        setPalette(custom.detail as CorbelPalette);
-      } else {
-        setPalette(readStoredCorbelPalette());
-      }
-    };
-    window.addEventListener('neqtra-palette-change', syncPalette);
-    window.addEventListener('storage', syncPalette);
-    return () => {
-      window.removeEventListener('neqtra-palette-change', syncPalette);
-      window.removeEventListener('storage', syncPalette);
-    };
-  }, []);
 
   useEffect(() => {
     if (!collapsed) setSidebarTip(null);
@@ -331,7 +313,7 @@ export function AdminLayout() {
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             className={
               collapsed
-                ? 'hidden lg:flex absolute -right-3 top-1/2 -translate-y-1/2 z-50 h-6 w-6 items-center justify-center rounded-full bg-white border border-[var(--sb-divider)] shadow-[0_6px_14px_-6px_rgba(20,32,42,0.35)] text-[var(--sb-text)] hover:bg-[var(--sb-active-bg)] hover:text-[var(--sb-active-text)] hover:border-transparent cursor-pointer transition-all'
+                ? 'hidden lg:flex absolute -right-3 top-1/2 -translate-y-1/2 z-50 h-6 w-6 items-center justify-center rounded-full bg-surface border border-[var(--sb-divider)] shadow-[0_6px_14px_-6px_rgba(20,32,42,0.35)] text-[var(--sb-text)] hover:bg-[var(--sb-active-bg)] hover:text-[var(--sb-active-text)] hover:border-transparent cursor-pointer transition-all'
                 : 'hidden lg:flex h-7 w-7 items-center justify-center rounded-full text-[var(--sb-muted)] hover:bg-[var(--sb-hover-bg)] hover:text-[var(--sb-text)] transition-colors cursor-pointer'
             }
           >
@@ -365,7 +347,7 @@ export function AdminLayout() {
                 }
                 className={cn(
                   'px-2 py-1.5 rounded-full text-[11px] font-semibold transition-all text-center',
-                  contextMeta.mode === m.id ? 'shadow-sm' : 'bg-white/60 border hover:bg-white'
+                  contextMeta.mode === m.id ? 'shadow-sm' : 'bg-surface/60 border hover:bg-surface'
                 )}
               >
                 {m.shortLabel}
@@ -456,7 +438,7 @@ export function AdminLayout() {
               onClick={() => void logout()}
               title="Sign out"
               aria-label="Sign out"
-              className="h-9 w-9 rounded-full flex items-center justify-center text-[var(--sb-muted)] hover:bg-[#FEE2E2]/85 hover:text-[#B91C1C] transition-colors"
+              className="h-9 w-9 rounded-full flex items-center justify-center text-[var(--sb-muted)] hover:bg-red-100/85 hover:text-red-700 transition-colors"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -464,7 +446,7 @@ export function AdminLayout() {
         ) : (
           <div
             style={{ borderColor: sb.border }}
-            className="flex items-center justify-between gap-2.5 rounded-2xl bg-white/75 border p-2"
+            className="flex items-center justify-between gap-2.5 rounded-2xl bg-surface/75 border p-2"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div
@@ -495,7 +477,7 @@ export function AdminLayout() {
               onClick={() => void logout()}
               title="Sign out"
               aria-label="Sign out"
-              className="p-1.5 rounded-full text-[var(--sb-muted)] hover:bg-[#FEE2E2]/85 hover:text-[#B91C1C] transition-colors shrink-0"
+              className="p-1.5 rounded-full text-[var(--sb-muted)] hover:bg-red-100/85 hover:text-red-700 transition-colors shrink-0"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -590,7 +572,7 @@ export function AdminLayout() {
                 type="button"
                 onClick={() => setMobileOpen(true)}
                 style={{ borderColor: sb.border, color: sb.text }}
-                className="lg:hidden p-2 rounded-full bg-white/80 hover:bg-white border"
+                className="lg:hidden p-2 rounded-full bg-surface/80 hover:bg-surface border"
                 aria-label="Open admin menu"
               >
                 <Menu className="h-4 w-4" />
@@ -618,13 +600,13 @@ export function AdminLayout() {
                 type="button"
                 onClick={() => setCmdOpen(true)}
                 style={{ borderColor: sb.border, color: sb.muted }}
-                className="hidden sm:inline-flex items-center gap-2 h-8 px-3.5 rounded-full border bg-white/75 hover:bg-white text-xs shadow-[0_2px_8px_-4px_rgba(20,32,42,0.14)] transition-colors"
+                className="hidden sm:inline-flex items-center gap-2 h-8 px-3.5 rounded-full border bg-surface/75 hover:bg-surface text-xs shadow-[0_2px_8px_-4px_rgba(20,32,42,0.14)] transition-colors"
               >
                 <Search className="h-3.5 w-3.5" />
                 <span>Quick jump...</span>
                 <kbd
                   style={{ borderColor: sb.divider, color: sb.muted }}
-                  className="px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-white border rounded-md"
+                  className="px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-surface border rounded-md"
                 >
                   ⌘K
                 </kbd>
@@ -691,7 +673,7 @@ export function AdminLayout() {
                     }
                     className={cn(
                       'inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 sm:py-1 rounded-full text-[11.5px] whitespace-nowrap transition-all',
-                      active ? 'font-semibold shadow-sm' : 'font-medium hover:bg-white/65'
+                      active ? 'font-semibold shadow-sm' : 'font-medium hover:bg-surface/65'
                     )}
                   >
                     <Icon
@@ -719,7 +701,7 @@ export function AdminLayout() {
                     value={activeOrgId ?? ''}
                     onChange={(e) => handleOrgSelectChange(e.target.value)}
                     style={{ borderColor: sb.border, color: sb.text }}
-                    className="h-8 max-w-[240px] px-3 rounded-full border bg-white/85 text-xs font-medium shadow-[0_2px_8px_-4px_rgba(20,32,42,0.14)]"
+                    className="h-8 max-w-[240px] px-3 rounded-full border bg-surface/85 text-xs font-medium shadow-[0_2px_8px_-4px_rgba(20,32,42,0.14)]"
                   >
                     <option value="">All Organizations Directory</option>
                     {(orgOptionsQuery.data ?? []).map((o) => (
@@ -770,7 +752,7 @@ export function AdminLayout() {
               value={cmdQuery}
               onChange={(e) => setCmdQuery(e.target.value)}
               placeholder="Jump to Platform, Experience Studio, or Tenant Control..."
-              className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 bg-slate-50/70 text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+              className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 bg-slate-50/70 text-xs text-slate-900 focus:bg-surface focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
             />
           </div>
           <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-100">

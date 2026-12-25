@@ -103,7 +103,7 @@ export function StudioWorkspaceFrame({
               size="sm"
               loading={publishing}
               onClick={onPublish}
-              className="bg-white hover:bg-white/90 text-[#14202a] font-semibold border-0 rounded-full px-4"
+              className="bg-surface hover:bg-surface/90 text-ink font-semibold border-0 rounded-full px-4"
             >
               <Rocket className="h-3.5 w-3.5" /> Publish Live
             </Button>
@@ -186,10 +186,10 @@ export function ViewportPreviewFrame({
     viewport === 'mobile' ? 'max-w-[390px]' : viewport === 'tablet' ? 'max-w-[768px]' : 'w-full';
 
   return (
-    <Card className="overflow-hidden border-[#E5E7EB]">
-      <div className="h-10 bg-[#FAFAFA] border-b border-[#E5E7EB] px-3 flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold text-[#4B5563] inline-flex items-center gap-1.5">
-          <CheckCircle2 className="h-3.5 w-3.5 text-[#059669]" />
+    <Card className="overflow-hidden border-line">
+      <div className="h-10 bg-well border-b border-line px-3 flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold text-ink2 inline-flex items-center gap-1.5">
+          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
           {title}
         </span>
         <div className="flex items-center gap-1">
@@ -218,8 +218,8 @@ export function ViewportPreviewFrame({
         </div>
       </div>
 
-      <div className="bg-[#F3F4F6] p-3 overflow-x-auto max-h-[680px] overflow-y-auto">
-        <div className={`${widthClass} mx-auto bg-white border border-[#E5E7EB] rounded-lg overflow-hidden shadow-sm transition-all`}>
+      <div className="bg-well2 p-3 overflow-x-auto max-h-[680px] overflow-y-auto">
+        <div className={`${widthClass} mx-auto bg-surface border border-line rounded-lg overflow-hidden shadow-sm transition-all`}>
           {children}
         </div>
       </div>
@@ -268,13 +268,13 @@ export function PublishReleaseModal({
       }
     >
       <div className="space-y-2">
-        <label className="text-xs font-medium text-[#111827]">Release Notes (optional, audited)</label>
+        <label className="text-xs font-medium text-ink">Release Notes (optional, audited)</label>
         <textarea
           rows={3}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           placeholder="e.g. Updated homepage hero CTA and annual pricing copy"
-          className="w-full p-2.5 rounded-lg border border-[#E5E7EB] text-xs"
+          className="w-full p-2.5 rounded-lg border border-line text-xs"
         />
       </div>
     </Modal>

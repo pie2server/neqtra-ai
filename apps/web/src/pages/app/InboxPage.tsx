@@ -1024,7 +1024,7 @@ export function InboxPage() {
     <div className="h-full flex bg-transparent overflow-hidden">
       <h1 className="sr-only">Inbox</h1>
       {/* ==================== LEFT INBOX FOLDER RAIL ==================== */}
-      <aside className="hidden md:flex flex-col w-[212px] shrink-0 border-r border-[var(--cb-line,rgba(20,32,42,0.09))] bg-white/55 backdrop-blur-md">
+      <aside className="hidden md:flex flex-col w-[212px] shrink-0 border-r border-[var(--cb-line,rgba(20,32,42,0.09))] bg-surface/55 backdrop-blur-md">
         {/* Primary Folders */}
         <div className="p-2.5 space-y-0.5">
           {PRIMARY_FOLDERS.map((item) => {
@@ -1038,7 +1038,7 @@ export function InboxPage() {
                 className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-full text-[13px] transition-all ${
                   active
                     ? 'bg-[var(--cb-pill,#14202a)] text-[var(--cb-on-pill,#f3f7f8)] font-semibold shadow-sm'
-                    : 'text-[var(--cb-muted,#4c5a65)] font-medium hover:bg-white/70 hover:text-[var(--cb-text,#14202a)]'
+                    : 'text-[var(--cb-muted,#4c5a65)] font-medium hover:bg-surface/70 hover:text-[var(--cb-text,#14202a)]'
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -1083,7 +1083,7 @@ export function InboxPage() {
                   if (e.key === 'Escape') setAddingLabel(false);
                 }}
                 placeholder="Label name"
-                className="flex-1 min-w-0 h-7 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/85 px-2.5 text-xs text-[var(--cb-text,#14202a)] focus:outline-none"
+                className="flex-1 min-w-0 h-7 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/85 px-2.5 text-xs text-[var(--cb-text,#14202a)] focus:outline-none"
               />
               <button
                 type="button"
@@ -1105,7 +1105,7 @@ export function InboxPage() {
                   className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-full text-xs transition-colors ${
                     activeLabel === lbl
                       ? 'bg-[var(--cb-primary-soft,#d6e8f5)] text-[var(--cb-primary-ink,#1d5578)] font-semibold'
-                      : 'text-[var(--cb-muted,#4c5a65)] hover:bg-white/70 hover:text-[var(--cb-text,#14202a)]'
+                      : 'text-[var(--cb-muted,#4c5a65)] hover:bg-surface/70 hover:text-[var(--cb-text,#14202a)]'
                   }`}
                 >
                   <Tag className="h-3.5 w-3.5 opacity-70" />
@@ -1143,7 +1143,7 @@ export function InboxPage() {
                 className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-full text-[13px] transition-colors ${
                   active
                     ? 'bg-[var(--cb-pill,#14202a)] text-[var(--cb-on-pill,#f3f7f8)] font-semibold'
-                    : 'text-[var(--cb-muted,#4c5a65)] font-medium hover:bg-white/70 hover:text-[var(--cb-text,#14202a)]'
+                    : 'text-[var(--cb-muted,#4c5a65)] font-medium hover:bg-surface/70 hover:text-[var(--cb-text,#14202a)]'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" />
@@ -1160,10 +1160,10 @@ export function InboxPage() {
       </aside>
 
       {/* ==================== RIGHT MAIN INBOX AREA ==================== */}
-      <div className="flex-1 flex flex-col min-w-0 bg-white/40 backdrop-blur-sm">
+      <div className="flex-1 flex flex-col min-w-0 bg-surface/40 backdrop-blur-sm">
         {/* Top Action Toolbar — clean 2-row alignment on desktop, 3-row stack on mobile */}
         <div
-          className={`px-3.5 sm:px-4 py-2.5 border-b border-[var(--cb-line,rgba(20,32,42,0.09))] space-y-2 bg-white/70 backdrop-blur-md ${hiddenWhileReading}`}
+          className={`px-3.5 sm:px-4 py-2.5 border-b border-[var(--cb-line,rgba(20,32,42,0.09))] space-y-2 bg-surface/70 backdrop-blur-md ${hiddenWhileReading}`}
         >
           {/* Row 1: Search & Live status on left | Auto-reply, Focus/Split & Icons on right */}
           <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2">
@@ -1174,7 +1174,7 @@ export function InboxPage() {
                   aria-label="Folder"
                   value={folder}
                   onChange={(e) => openFolder(e.target.value as InboxFolder)}
-                  className="md:hidden h-8 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/85 px-3 text-xs font-semibold text-[var(--cb-text,#14202a)] max-w-[140px] truncate"
+                  className="md:hidden h-8 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/85 px-3 text-xs font-semibold text-[var(--cb-text,#14202a)] max-w-[140px] truncate"
                 >
                   {[...PRIMARY_FOLDERS, ...SECONDARY_FOLDERS].map(({ id, label }) => (
                     <option key={id} value={id}>
@@ -1195,7 +1195,7 @@ export function InboxPage() {
                   onClick={() =>
                     autoReply?.mode === 'OFF' ? setAutoReplyOpen(true) : autoReplyMutation.mutate('OFF')
                   }
-                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/85 text-xs font-medium text-[var(--cb-text,#14202a)] disabled:opacity-60 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/85 text-xs font-medium text-[var(--cb-text,#14202a)] disabled:opacity-60 whitespace-nowrap"
                 >
                   <Bot className="h-3.5 w-3.5 text-emerald-600" />
                   <span className="hidden sm:inline">Auto-reply</span>
@@ -1209,7 +1209,7 @@ export function InboxPage() {
                   type="button"
                   onClick={() => listQuery.refetch()}
                   title="Refresh inbox"
-                  className="h-8 w-8 rounded-lg text-[#4B5563] hover:bg-[#F3F4F6] flex items-center justify-center"
+                  className="h-8 w-8 rounded-lg text-ink2 hover:bg-well2 flex items-center justify-center"
                 >
                   <RefreshCw className={`h-4 w-4 ${listQuery.isFetching ? 'animate-spin' : ''}`} />
                 </button>
@@ -1217,7 +1217,7 @@ export function InboxPage() {
                   type="button"
                   onClick={() => navigate('/app/integrations')}
                   title="Channel settings"
-                  className="h-8 w-8 rounded-lg text-[#4B5563] hover:bg-[#F3F4F6] flex items-center justify-center"
+                  className="h-8 w-8 rounded-lg text-ink2 hover:bg-well2 flex items-center justify-center"
                 >
                   <MoreHorizontal className="h-4 w-4" />
                 </button>
@@ -1226,7 +1226,7 @@ export function InboxPage() {
 
             {/* Left side on xl+ (full width on < xl): Search + Live pills */}
             <div className="flex items-center gap-2 flex-1 min-w-0">
-              <div className="flex items-center h-9 w-full xl:flex-1 xl:max-w-[440px] rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/80 px-3.5 gap-2 focus-within:bg-white transition-all">
+              <div className="flex items-center h-9 w-full xl:flex-1 xl:max-w-[440px] rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/80 px-3.5 gap-2 focus-within:bg-surface transition-all">
                 <Search className="h-4 w-4 text-[var(--cb-faint,#64748b)] shrink-0" />
                 <input
                   ref={searchRef}
@@ -1237,7 +1237,7 @@ export function InboxPage() {
                   aria-label="Search conversations"
                   className="flex-1 min-w-0 bg-transparent text-xs text-[var(--cb-text,#14202a)] placeholder:text-[var(--cb-faint,#64748b)] focus:outline-none"
                 />
-                <kbd className="hidden sm:inline-flex items-center justify-center h-5 w-5 rounded-full border border-[var(--cb-line,rgba(20,32,42,0.1))] bg-white/90 text-[10px] font-mono text-[var(--cb-muted,#4c5a65)]">
+                <kbd className="hidden sm:inline-flex items-center justify-center h-5 w-5 rounded-full border border-[var(--cb-line,rgba(20,32,42,0.1))] bg-surface/90 text-[10px] font-mono text-[var(--cb-muted,#4c5a65)]">
                   /
                 </kbd>
                 <button
@@ -1269,7 +1269,7 @@ export function InboxPage() {
                 onClick={() =>
                   autoReply?.mode === 'OFF' ? setAutoReplyOpen(true) : autoReplyMutation.mutate('OFF')
                 }
-                className="inline-flex items-center gap-2 h-9 px-3.5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/80 hover:bg-white text-xs font-medium text-[var(--cb-text,#14202a)] transition-colors disabled:opacity-60 whitespace-nowrap"
+                className="inline-flex items-center gap-2 h-9 px-3.5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/80 hover:bg-surface text-xs font-medium text-[var(--cb-text,#14202a)] transition-colors disabled:opacity-60 whitespace-nowrap"
               >
                 <Bot className="h-3.5 w-3.5 text-emerald-600" />
                 <span>Auto-reply</span>
@@ -1315,7 +1315,7 @@ export function InboxPage() {
                   type="button"
                   onClick={() => setShortcutsOpen((v) => !v)}
                   title="Keyboard shortcuts"
-                  className="h-8 w-8 rounded-full text-[var(--cb-muted,#4c5a65)] hover:bg-white/80 hover:text-[var(--cb-text,#14202a)] flex items-center justify-center transition-colors"
+                  className="h-8 w-8 rounded-full text-[var(--cb-muted,#4c5a65)] hover:bg-surface/80 hover:text-[var(--cb-text,#14202a)] flex items-center justify-center transition-colors"
                 >
                   <Keyboard className="h-4 w-4" />
                 </button>
@@ -1323,7 +1323,7 @@ export function InboxPage() {
                   type="button"
                   onClick={() => listQuery.refetch()}
                   title="Refresh inbox"
-                  className="h-8 w-8 rounded-full text-[var(--cb-muted,#4c5a65)] hover:bg-white/80 hover:text-[var(--cb-text,#14202a)] flex items-center justify-center transition-colors"
+                  className="h-8 w-8 rounded-full text-[var(--cb-muted,#4c5a65)] hover:bg-surface/80 hover:text-[var(--cb-text,#14202a)] flex items-center justify-center transition-colors"
                 >
                   <RefreshCw className={`h-4 w-4 ${listQuery.isFetching ? 'animate-spin' : ''}`} />
                 </button>
@@ -1331,7 +1331,7 @@ export function InboxPage() {
                   type="button"
                   onClick={() => navigate('/app/integrations')}
                   title="Channel settings"
-                  className="h-8 w-8 rounded-full text-[var(--cb-muted,#4c5a65)] hover:bg-white/80 hover:text-[var(--cb-text,#14202a)] flex items-center justify-center transition-colors"
+                  className="h-8 w-8 rounded-full text-[var(--cb-muted,#4c5a65)] hover:bg-surface/80 hover:text-[var(--cb-text,#14202a)] flex items-center justify-center transition-colors"
                 >
                   <MoreHorizontal className="h-4 w-4" />
                 </button>
@@ -1355,7 +1355,7 @@ export function InboxPage() {
                     onClick={() => setReplyFilter(opt.id)}
                     className={`px-3 py-1 rounded-full font-semibold transition-colors whitespace-nowrap ${
                       replyFilter === opt.id
-                        ? 'bg-white text-[var(--cb-text,#14202a)] shadow-sm'
+                        ? 'bg-surface text-[var(--cb-text,#14202a)] shadow-sm'
                         : 'text-[var(--cb-muted,#4c5a65)] hover:text-[var(--cb-text,#14202a)]'
                     }`}
                   >
@@ -1365,7 +1365,7 @@ export function InboxPage() {
               </div>
 
               {/* Clean Custom Date Filter (no native grey box) */}
-              <div className="relative inline-flex items-center h-8 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/80 hover:bg-white px-3 gap-1.5 shrink-0 transition-colors">
+              <div className="relative inline-flex items-center h-8 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/80 hover:bg-surface px-3 gap-1.5 shrink-0 transition-colors">
                 <Calendar className="h-3.5 w-3.5 text-[var(--cb-muted,#4c5a65)] pointer-events-none shrink-0" />
                 <select
                   aria-label="Time filter"
@@ -1461,7 +1461,7 @@ export function InboxPage() {
                 return (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-amber-200/90 bg-white/95 px-3 py-2 shadow-xs"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-amber-200/90 bg-surface/95 px-3 py-2 shadow-xs"
                   >
                     <button
                       type="button"
@@ -1528,7 +1528,7 @@ export function InboxPage() {
                 return (
                   <div
                     key={item.conversationId}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-rose-200/90 bg-white/95 px-3 py-2 shadow-xs"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-rose-200/90 bg-surface/95 px-3 py-2 shadow-xs"
                   >
                     <button
                       type="button"
@@ -1577,11 +1577,11 @@ export function InboxPage() {
         )}
 
         {searchTerms.length > 0 && (
-          <div className="px-4 py-2 border-b border-[#EFEFF2] flex flex-wrap items-center gap-1.5 text-xs">
+          <div className="px-4 py-2 border-b border-line flex flex-wrap items-center gap-1.5 text-xs">
             {searchTerms.map((term, i) => (
               <span
                 key={`${i}-${term.kind}-${term.value}`}
-                className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-0.5 rounded-full bg-[#F3F4F6] border border-[#E5E7EB] text-[#374151]"
+                className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-0.5 rounded-full bg-well2 border border-line text-ink2"
               >
                 {describeInboxTerm(term)}
                 <button
@@ -1592,7 +1592,7 @@ export function InboxPage() {
                     setDebouncedSearch(next);
                   }}
                   aria-label={`Remove filter ${describeInboxTerm(term)}`}
-                  className="text-[#9CA3AF] hover:text-[#111827]"
+                  className="text-ink4 hover:text-ink"
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -1614,7 +1614,7 @@ export function InboxPage() {
                   className={`px-3 py-1 rounded-full border transition-colors font-medium ${
                     folder === f.id && !activeLabel
                       ? 'bg-[var(--cb-pill,#14202a)] text-[var(--cb-on-pill,#f3f7f8)] border-transparent'
-                      : 'bg-white/80 text-[var(--cb-muted,#4c5a65)] border-[var(--cb-line,rgba(20,32,42,0.1))] hover:bg-white'
+                      : 'bg-surface/80 text-[var(--cb-muted,#4c5a65)] border-[var(--cb-line,rgba(20,32,42,0.1))] hover:bg-surface'
                   }`}
                 >
                   {f.label}
@@ -1652,7 +1652,7 @@ export function InboxPage() {
                     className={`px-3 py-1 rounded-full border transition-colors font-medium ${
                       active
                         ? 'bg-[var(--cb-pill,#14202a)] text-[var(--cb-on-pill,#f3f7f8)] border-transparent'
-                        : 'bg-white/80 text-[var(--cb-muted,#4c5a65)] border-[var(--cb-line,rgba(20,32,42,0.1))] hover:bg-white'
+                        : 'bg-surface/80 text-[var(--cb-muted,#4c5a65)] border-[var(--cb-line,rgba(20,32,42,0.1))] hover:bg-surface'
                     }`}
                   >
                     {label}
@@ -1680,7 +1680,7 @@ export function InboxPage() {
               }}
             />
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[#6B7280] font-medium">Add to search:</span>
+              <span className="text-ink3 font-medium">Add to search:</span>
               {[
                 'is:unread',
                 'has:attachment',
@@ -1699,7 +1699,7 @@ export function InboxPage() {
                     setSearch((prev) => `${prev.trim()} ${op}`.trim());
                     searchRef.current?.focus();
                   }}
-                  className="px-2 py-0.5 rounded-md border border-[#E5E7EB] bg-white font-mono text-[11px] text-[#4B5563] hover:border-[#D1D5DB]"
+                  className="px-2 py-0.5 rounded-md border border-line bg-surface font-mono text-[11px] text-ink2 hover:border-line2"
                 >
                   {op}
                 </button>
@@ -1707,11 +1707,11 @@ export function InboxPage() {
             </div>
             {(rulesQuery.data?.length ?? 0) > 0 && (
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[#6B7280] font-medium">Your folder rules:</span>
+                <span className="text-ink3 font-medium">Your folder rules:</span>
                 {rulesQuery.data!.map((rule) => (
                   <span
                     key={rule.id}
-                    className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-0.5 rounded-full bg-white border border-[#E5E7EB] text-[#374151]"
+                    className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-0.5 rounded-full bg-surface border border-line text-ink2"
                   >
                     {rule.matchType === 'DOMAIN' ? `@${rule.value}` : rule.value} →{' '}
                     {MAIL_FOLDER_LABELS[rule.folder]}
@@ -1720,7 +1720,7 @@ export function InboxPage() {
                       disabled={deleteRuleMutation.isPending}
                       onClick={() => deleteRuleMutation.mutate(rule.id)}
                       aria-label={`Remove rule for ${rule.value}`}
-                      className="text-[#9CA3AF] hover:text-[#111827]"
+                      className="text-ink4 hover:text-ink"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -1733,7 +1733,7 @@ export function InboxPage() {
 
         {/* Channel Tab Bar */}
         <div
-          className={`px-3 sm:px-4 border-b border-[var(--cb-line,rgba(20,32,42,0.09))] flex items-center justify-between gap-3 bg-white/60 backdrop-blur-md overflow-x-auto ${hiddenWhileReading}`}
+          className={`px-3 sm:px-4 border-b border-[var(--cb-line,rgba(20,32,42,0.09))] flex items-center justify-between gap-3 bg-surface/60 backdrop-blur-md overflow-x-auto ${hiddenWhileReading}`}
         >
           <div className="flex items-center shrink-0">
             {[
@@ -1750,8 +1750,8 @@ export function InboxPage() {
                   onClick={() => setChannelFilter(tab.id)}
                   className={`relative px-3 sm:px-4 py-2.5 text-xs font-medium flex items-center gap-1.5 border-r border-[var(--cb-line,rgba(20,32,42,0.07))] whitespace-nowrap shrink-0 transition-colors ${
                     active
-                      ? 'text-[var(--cb-text,#14202a)] font-semibold bg-white/75'
-                      : 'text-[var(--cb-muted,#4c5a65)] hover:text-[var(--cb-text,#14202a)] hover:bg-white/45'
+                      ? 'text-[var(--cb-text,#14202a)] font-semibold bg-surface/75'
+                      : 'text-[var(--cb-muted,#4c5a65)] hover:text-[var(--cb-text,#14202a)] hover:bg-surface/45'
                   }`}
                 >
                   {active && (
@@ -1779,7 +1779,7 @@ export function InboxPage() {
               type="button"
               onClick={() => navigate('/app/integrations')}
               title="Connect another channel"
-              className="px-3 py-2.5 text-[var(--cb-muted,#4c5a65)] hover:text-[var(--cb-text,#14202a)] hover:bg-white/50 transition-colors"
+              className="px-3 py-2.5 text-[var(--cb-muted,#4c5a65)] hover:text-[var(--cb-text,#14202a)] hover:bg-surface/50 transition-colors"
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
@@ -1795,7 +1795,7 @@ export function InboxPage() {
               className={`inline-flex items-center gap-1.5 h-7 px-3 rounded-full border text-xs font-semibold transition-colors ${
                 folder === 'pending_approvals'
                   ? 'border-transparent bg-[var(--cb-pill,#14202a)] text-[var(--cb-on-pill,#f3f7f8)]'
-                  : 'border-[var(--cb-line,rgba(20,32,42,0.1))] bg-white/80 text-[var(--cb-muted,#4c5a65)] hover:bg-white hover:text-[var(--cb-text,#14202a)]'
+                  : 'border-[var(--cb-line,rgba(20,32,42,0.1))] bg-surface/80 text-[var(--cb-muted,#4c5a65)] hover:bg-surface hover:text-[var(--cb-text,#14202a)]'
               }`}
             >
               <Clock className="h-3 w-3" />
@@ -1807,7 +1807,7 @@ export function InboxPage() {
               className={`inline-flex items-center gap-1.5 h-7 px-3 rounded-full border text-xs font-semibold transition-colors ${
                 folder === 'escalated'
                   ? 'border-transparent bg-[var(--cb-pill,#14202a)] text-[var(--cb-on-pill,#f3f7f8)]'
-                  : 'border-[var(--cb-line,rgba(20,32,42,0.1))] bg-white/80 text-[var(--cb-muted,#4c5a65)] hover:bg-white hover:text-[var(--cb-text,#14202a)]'
+                  : 'border-[var(--cb-line,rgba(20,32,42,0.1))] bg-surface/80 text-[var(--cb-muted,#4c5a65)] hover:bg-surface hover:text-[var(--cb-text,#14202a)]'
               }`}
             >
               <Hand className="h-3 w-3" />
@@ -1818,21 +1818,21 @@ export function InboxPage() {
 
         {(checkedIds.size > 0 ||
           (conversations.length > 0 && !activeLabel && (folder === 'trash' || folder === 'spam'))) && (
-          <div className="px-4 py-2 border-b border-[#E5E7EB] bg-[#FAFAFB] flex flex-wrap items-center gap-2 text-xs">
+          <div className="px-4 py-2 border-b border-line bg-well flex flex-wrap items-center gap-2 text-xs">
             {checkedIds.size > 0 ? (
               <>
-                <span className="font-medium text-[#111827]">{checkedIds.size} selected</span>
+                <span className="font-medium text-ink">{checkedIds.size} selected</span>
                 <button
                   type="button"
                   onClick={() => setCheckedIds(new Set(conversations.map((c) => c.id).slice(0, 200)))}
-                  className="text-[#4B5563] hover:text-[#111827] hover:underline"
+                  className="text-ink2 hover:text-ink hover:underline"
                 >
                   Select all shown
                 </button>
                 <button
                   type="button"
                   onClick={() => setCheckedIds(new Set())}
-                  className="text-[#4B5563] hover:text-[#111827] hover:underline"
+                  className="text-ink2 hover:text-ink hover:underline"
                 >
                   Clear
                 </button>
@@ -1873,7 +1873,7 @@ export function InboxPage() {
               <button
                 type="button"
                 onClick={() => setPendingDelete({ all: folder === 'spam' ? 'SPAM' : 'TRASH' })}
-                className="ml-auto inline-flex items-center gap-1 font-medium text-[#4B5563] hover:text-[#111827]"
+                className="ml-auto inline-flex items-center gap-1 font-medium text-ink2 hover:text-ink"
               >
                 <Trash2 className="h-3.5 w-3.5" /> Empty {folder === 'spam' ? 'Spam' : 'Trash'}
               </button>
@@ -1890,16 +1890,16 @@ export function InboxPage() {
           </div>
         ) : listQuery.isError ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-            <AlertTriangle className="h-10 w-10 text-[#9CA3AF] stroke-[1.5] mb-3" />
-            <p className="text-sm font-medium text-[#6B7280]">Could not load conversations</p>
+            <AlertTriangle className="h-10 w-10 text-ink4 stroke-[1.5] mb-3" />
+            <p className="text-sm font-medium text-ink3">Could not load conversations</p>
             <Button size="sm" variant="secondary" onClick={() => listQuery.refetch()} className="mt-3">
               Try again
             </Button>
           </div>
         ) : conversations.length === 0 && !selectedId ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-            <Mail className="h-10 w-10 text-[#9CA3AF] stroke-[1.5] mb-3" />
-            <p className="text-sm font-medium text-[#6B7280]">
+            <Mail className="h-10 w-10 text-ink4 stroke-[1.5] mb-3" />
+            <p className="text-sm font-medium text-ink3">
               {hasFilters ? `No matches in ${openFolderLabel}` : `Nothing in ${openFolderLabel}`}
             </p>
             {hasFilters && (
@@ -1925,7 +1925,7 @@ export function InboxPage() {
                 layoutMode === 'split'
                   ? 'w-full xl:w-[340px] border-r border-[var(--cb-line,rgba(20,32,42,0.09))]'
                   : 'w-full'
-              } bg-white/55 backdrop-blur-sm overflow-y-auto shrink-0`}
+              } bg-surface/55 backdrop-blur-sm overflow-y-auto shrink-0`}
             >
               {conversations.map((c) => {
                 const isSelected = c.id === activeConversationId;
@@ -1937,8 +1937,8 @@ export function InboxPage() {
                       isSelected
                         ? 'bg-[var(--cb-primary-soft,#d6e8f5)]/55'
                         : checkedIds.has(c.id)
-                          ? 'border-l-transparent bg-white/65'
-                          : 'border-l-transparent hover:bg-white/65'
+                          ? 'border-l-transparent bg-surface/65'
+                          : 'border-l-transparent hover:bg-surface/65'
                     }`}
                     style={
                       isSelected
@@ -1958,7 +1958,7 @@ export function InboxPage() {
                             return next;
                           })
                         }
-                        className="block h-3.5 w-3.5 accent-[#111827]"
+                        className="block h-3.5 w-3.5 accent-strong"
                       />
                     </label>
                   <button
@@ -1977,38 +1977,38 @@ export function InboxPage() {
                           <span
                             className={`text-xs truncate ${
                               c.unreadCount > 0
-                                ? 'font-bold text-[#111827]'
-                                : 'font-semibold text-[#111827]'
+                                ? 'font-bold text-ink'
+                                : 'font-semibold text-ink'
                             }`}
                           >
                             {fullName}
                           </span>
-                          <span className="text-[10px] text-[#9CA3AF] shrink-0">
+                          <span className="text-[10px] text-ink4 shrink-0">
                             {c.lastMessageAt
                               ? new Date(c.lastMessageAt).toLocaleDateString()
                               : ''}
                           </span>
                         </div>
-                        <p className="text-[11px] text-[#6B7280] truncate">
+                        <p className="text-[11px] text-ink3 truncate">
                           {c.contact.company ?? c.contact.email}
                         </p>
-                        <p className="text-xs text-[#4B5563] line-clamp-1 mt-1">
+                        <p className="text-xs text-ink2 line-clamp-1 mt-1">
                           {decodeHtmlEntities(
                             c.latestMessage?.bodyText ?? c.subject ?? 'No messages yet'
                           )}
                         </p>
                         <div className="flex items-center justify-between gap-2 mt-2">
-                          <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider text-[#6B7280]">
+                          <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider text-ink3">
                             <Mail className="h-3 w-3" /> {c.channel}
                           </span>
                           <div className="flex items-center gap-1.5">
                             {c.folder !== 'INBOX' && c.folder.toLowerCase() !== folder && (
-                              <span className="px-1.5 py-0.5 rounded bg-[#F3F4F6] text-[10px] text-[#6B7280]">
+                              <span className="px-1.5 py-0.5 rounded bg-well2 text-[10px] text-ink3">
                                 {MAIL_FOLDER_LABELS[c.folder]}
                               </span>
                             )}
                             {c.unreadCount > 0 && (
-                              <span className="h-2 w-2 rounded-full bg-[#10B981]" />
+                              <span className="h-2 w-2 rounded-full bg-emerald-500" />
                             )}
                             <StatusBadge status={c.status} />
                           </div>
@@ -2024,7 +2024,7 @@ export function InboxPage() {
                   type="button"
                   disabled={listQuery.isFetchingNextPage}
                   onClick={() => listQuery.fetchNextPage()}
-                  className="py-3 text-xs font-medium text-[#4B5563] hover:text-[#111827]"
+                  className="py-3 text-xs font-medium text-ink2 hover:text-ink"
                 >
                   {listQuery.isFetchingNextPage ? 'Loading...' : 'Load more'}
                 </button>
@@ -2034,13 +2034,13 @@ export function InboxPage() {
             {/* Reading & Reply Pane */}
             {detail && (layoutMode === 'split' || selectedId) && (
               <div
-                className={`flex-1 flex-col min-w-0 overflow-hidden bg-white/50 backdrop-blur-sm ${
+                className={`flex-1 flex-col min-w-0 overflow-hidden bg-surface/50 backdrop-blur-sm ${
                   // Phones & narrow tablets show either the list or the opened thread
                   selectedId ? 'flex' : 'hidden xl:flex'
                 }`}
               >
                 {/* Thread Header */}
-                <div className="border-b border-[var(--cb-line,rgba(20,32,42,0.09))] bg-white/80 backdrop-blur-md">
+                <div className="border-b border-[var(--cb-line,rgba(20,32,42,0.09))] bg-surface/80 backdrop-blur-md">
                   {/* Primary Row: Subject + Primary Actions */}
                   <div className="px-4 sm:px-5 py-3 flex items-start justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -2048,7 +2048,7 @@ export function InboxPage() {
                         type="button"
                         aria-label="Back to the list"
                         onClick={() => setSelectedId(null)}
-                        className={`p-1.5 rounded-lg text-[#6B7280] hover:bg-[#F3F4F6] shrink-0 ${
+                        className={`p-1.5 rounded-lg text-ink3 hover:bg-well2 shrink-0 ${
                           layoutMode === 'focus' ? '' : 'lg:hidden'
                         }`}
                       >
@@ -2060,13 +2060,13 @@ export function InboxPage() {
                         size="sm"
                       />
                       <div className="min-w-0">
-                        <h2 className="text-sm font-display font-bold text-[#0F172A] truncate">
+                        <h2 className="text-sm font-display font-bold text-ink truncate">
                           {decodeHtmlEntities(
                             detail.subject ??
                               `${detail.contact.firstName} ${detail.contact.lastName ?? ''}`
                           )}
                         </h2>
-                        <p className="text-[11px] text-[#64748B] truncate mt-0.5">
+                        <p className="text-[11px] text-ink3 truncate mt-0.5">
                           {detail.contact.email ?? detail.contact.phone ?? (detail.channel === 'linkedin' ? (detail.contact.company ?? '') : 'No email')} · {detail.channel.toUpperCase()}
                           {detail.folderReason ? ` · ${detail.folderReason}` : ''}
                         </p>
@@ -2078,23 +2078,23 @@ export function InboxPage() {
                         size="sm"
                         variant="secondary"
                         onClick={() => setBooking(true)}
-                        className="h-8 rounded-lg border-[#E2E8F0] hover:border-[#10B981]/50"
+                        className="h-8 rounded-lg border-line hover:border-emerald-500/50"
                       >
-                        <Calendar className="h-3.5 w-3.5 text-[#059669]" />
+                        <Calendar className="h-3.5 w-3.5 text-emerald-600" />
                         <span className="hidden sm:inline">Book meeting</span>
                       </Button>
                       <Button
                         size="sm"
                         variant="secondary"
                         title={detail.status === 'ARCHIVED' ? 'Unarchive' : 'Archive'}
-                        className="h-8 w-8 px-0 rounded-lg border-[#E2E8F0]"
+                        className="h-8 w-8 px-0 rounded-lg border-line"
                         onClick={() =>
                           updateConvMutation.mutate({
                             status: detail.status === 'ARCHIVED' ? 'OPEN' : 'ARCHIVED',
                           })
                         }
                       >
-                        <Archive className="h-3.5 w-3.5 text-[#475569]" />
+                        <Archive className="h-3.5 w-3.5 text-ink2" />
                       </Button>
                       {detail.folder === 'TRASH' && (
                         <Button
@@ -2112,7 +2112,7 @@ export function InboxPage() {
                         aria-label={detail.folder === 'TRASH' ? 'Delete forever' : 'Delete conversation'}
                         title={detail.folder === 'TRASH' ? 'Delete forever' : 'Delete'}
                         disabled={bulkMutation.isPending}
-                        className="h-8 w-8 px-0 rounded-lg border-[#E2E8F0] hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                        className="h-8 w-8 px-0 rounded-lg border-line hover:border-red-200 hover:bg-red-50 hover:text-red-600"
                         onClick={() =>
                           detail.folder === 'TRASH'
                             ? setPendingDelete({ ids: [detail.id] })
@@ -2130,7 +2130,7 @@ export function InboxPage() {
                       aria-label="Conversation status"
                       value={detail.status}
                       onChange={(e) => updateConvMutation.mutate({ status: e.target.value })}
-                      className="h-7 shrink-0 rounded-lg border border-[#E2E8F0] bg-white px-2 text-[11px] font-medium text-[#334155] focus:outline-none focus:border-[#10B981]"
+                      className="h-7 shrink-0 rounded-lg border border-line bg-surface px-2 text-[11px] font-medium text-ink2 focus:outline-none focus:border-emerald-500"
                     >
                       {LIFECYCLE_STATUSES.map((s) => (
                         <option key={s} value={s}>
@@ -2138,13 +2138,13 @@ export function InboxPage() {
                         </option>
                       ))}
                     </select>
-                    <div className="inline-flex items-center h-7 shrink-0 rounded-lg border border-[#E2E8F0] bg-white text-[11px] font-medium text-[#334155]">
+                    <div className="inline-flex items-center h-7 shrink-0 rounded-lg border border-line bg-surface text-[11px] font-medium text-ink2">
                       {detail.channel === 'email' && (
                         <select
                           aria-label="Apply move to"
                           value={moveRule}
                           onChange={(e) => setMoveRule(e.target.value as typeof moveRule)}
-                          className="h-full bg-transparent px-2 border-r border-[#E2E8F0] focus:outline-none"
+                          className="h-full bg-transparent px-2 border-r border-line focus:outline-none"
                         >
                           <option value="">Just this one</option>
                           {detail.contact.email && (
@@ -2233,17 +2233,17 @@ export function InboxPage() {
                             >
                               {isOutbound ? (
                                 isAi ? (
-                                  <span className="inline-flex items-center gap-1 text-[#059669]">
+                                  <span className="inline-flex items-center gap-1 text-emerald-600">
                                     <Bot className="h-3 w-3" />
                                     {senderLabel}
                                   </span>
                                 ) : (
-                                  <span className="text-[#475569]">{senderLabel}</span>
+                                  <span className="text-ink2">{senderLabel}</span>
                                 )
                               ) : (
                                 <>
-                                  <span className="text-[#1E40AF]">{senderLabel}</span>
-                                  <span className="rounded-full bg-[#EFF6FF] border border-[#BFDBFE] px-1.5 py-0.2 text-[9px] font-semibold text-[#1D4ED8]">
+                                  <span className="text-blue-800">{senderLabel}</span>
+                                  <span className="rounded-full bg-blue-50 border border-blue-200 px-1.5 py-0.2 text-[9px] font-semibold text-blue-700">
                                     Lead
                                   </span>
                                 </>
@@ -2255,9 +2255,9 @@ export function InboxPage() {
                               className={`max-w-[85%] sm:max-w-[80%] px-3.5 sm:px-4 py-2.5 sm:py-3 text-xs leading-relaxed ${
                                 isOutbound
                                   ? isAi
-                                    ? 'rounded-2xl rounded-tr-sm bg-[#059669] text-white shadow-[0_6px_18px_-6px_rgba(5,150,105,0.45)]'
+                                    ? 'rounded-2xl rounded-tr-sm bg-emerald-600 text-white shadow-[0_6px_18px_-6px_rgba(5,150,105,0.45)]'
                                     : 'rounded-2xl rounded-tr-sm bg-[var(--cb-pill,#14202a)] text-[var(--cb-on-pill,#f3f7f8)] shadow-sm'
-                                  : 'rounded-2xl rounded-tl-sm bg-[#EFF6FF] text-[#0F172A] border border-[#BFDBFE] shadow-[0_1px_3px_rgba(37,99,235,0.06)]'
+                                  : 'rounded-2xl rounded-tl-sm bg-blue-50 text-ink border border-blue-200 shadow-[0_1px_3px_rgba(37,99,235,0.06)]'
                               }`}
                             >
                               <p className="whitespace-pre-wrap">{main}</p>
@@ -2267,7 +2267,7 @@ export function InboxPage() {
                                     className={`cursor-pointer select-none text-[10px] font-medium list-none inline-flex items-center gap-1 px-2 py-0.5 rounded-md ${
                                       isOutbound
                                         ? 'bg-white/15 text-white/85 hover:bg-white/20'
-                                        : 'bg-white/80 text-[#3B82F6] hover:bg-white'
+                                        : 'bg-surface/80 text-blue-500 hover:bg-surface'
                                     }`}
                                   >
                                     ··· Quoted text
@@ -2276,7 +2276,7 @@ export function InboxPage() {
                                     className={`mt-2 pt-2 border-t whitespace-pre-wrap text-[11px] ${
                                       isOutbound
                                         ? 'border-white/20 text-white/75'
-                                        : 'border-[#BFDBFE] text-[#475569]'
+                                        : 'border-blue-200 text-ink2'
                                     }`}
                                   >
                                     {quoted}
@@ -2285,7 +2285,7 @@ export function InboxPage() {
                               )}
                               <div
                                 className={`mt-2 flex items-center gap-2 text-[10px] ${
-                                  isOutbound ? 'text-white/75' : 'text-[#64748B]'
+                                  isOutbound ? 'text-white/75' : 'text-ink3'
                                 }`}
                               >
                                 <span>{new Date(m.sentAt).toLocaleString()}</span>
@@ -2330,13 +2330,13 @@ export function InboxPage() {
                             </span>
                             <span>{new Date(n.createdAt).toLocaleString()}</span>
                           </div>
-                          <p className="text-[#374151] whitespace-pre-wrap">{n.content}</p>
+                          <p className="text-ink2 whitespace-pre-wrap">{n.content}</p>
                         </div>
                       ))}
                     </div>
 
                     {/* Composer */}
-                    <div className="border-t border-[var(--cb-line,rgba(20,32,42,0.09))] p-2.5 sm:p-4 space-y-2 bg-white/80 backdrop-blur-md">
+                    <div className="border-t border-[var(--cb-line,rgba(20,32,42,0.09))] p-2.5 sm:p-4 space-y-2 bg-surface/80 backdrop-blur-md">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <div className="inline-flex items-center gap-0.5 bg-[var(--cb-well,rgba(20,32,42,0.06))] p-0.5 rounded-full text-[11px] sm:text-xs">
                           {(
@@ -2365,7 +2365,7 @@ export function InboxPage() {
                           <button
                             type="button"
                             onClick={() => setSnippetsOpen((v) => !v)}
-                            className="inline-flex items-center gap-1 h-7 sm:h-8 px-2.5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/80 hover:bg-white text-[11px] font-semibold text-[var(--cb-muted,#4c5a65)] hover:text-[var(--cb-text,#14202a)] transition-colors"
+                            className="inline-flex items-center gap-1 h-7 sm:h-8 px-2.5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/80 hover:bg-surface text-[11px] font-semibold text-[var(--cb-muted,#4c5a65)] hover:text-[var(--cb-text,#14202a)] transition-colors"
                             title="Insert quick snippet (or type /)"
                           >
                             <span className="font-mono text-[10px] opacity-75">/</span> Snippets
@@ -2375,9 +2375,9 @@ export function InboxPage() {
                             variant="secondary"
                             loading={generateAiReplyMutation.isPending}
                             onClick={() => generateAiReplyMutation.mutate()}
-                            className="h-7 sm:h-8 px-3 text-[11px] sm:text-xs rounded-full bg-[#ECFDF5] border-[#A7F3D0] text-[#047857] hover:bg-[#D1FAE5]"
+                            className="h-7 sm:h-8 px-3 text-[11px] sm:text-xs rounded-full bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100"
                           >
-                            <Bot className="h-3.5 w-3.5 text-[#059669]" /> Draft AI Reply
+                            <Bot className="h-3.5 w-3.5 text-emerald-600" /> Draft AI Reply
                           </Button>
                         </div>
                       </div>
@@ -2401,7 +2401,7 @@ export function InboxPage() {
                       )}
 
                       {draftBooking && composerMode === 'reply' && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] px-3 py-2 text-xs text-[#065F46]">
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
                           <span>
                             Sending also books <strong>{draftBooking.meeting.title}</strong> on{' '}
                             {proposalTime(draftBooking.meeting)}. The video link and contact person are
@@ -2430,7 +2430,7 @@ export function InboxPage() {
                                 ? 'Paste or log an inbound customer message...'
                                 : 'Write your reply... (type / for quick snippets)'
                           }
-                          className="flex-1 rounded-2xl border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/85 focus:bg-white px-3.5 py-2 text-xs text-[var(--cb-text,#14202a)] placeholder:text-[var(--cb-faint,#64748b)] focus:outline-none resize-none transition-all"
+                          className="flex-1 rounded-2xl border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/85 focus:bg-surface px-3.5 py-2 text-xs text-[var(--cb-text,#14202a)] placeholder:text-[var(--cb-faint,#64748b)] focus:outline-none resize-none transition-all"
                         />
                         {outgoing ? (
                           <div className="flex flex-col gap-1.5">
@@ -2457,15 +2457,15 @@ export function InboxPage() {
                   </div>
 
                   {/* Contact & Activity Side Panel (desktop xl) */}
-                  <div className="hidden xl:flex flex-col w-[280px] border-l border-[var(--cb-line,rgba(20,32,42,0.09))] p-4 overflow-y-auto space-y-5 bg-white/55 backdrop-blur-md">
+                  <div className="hidden xl:flex flex-col w-[280px] border-l border-[var(--cb-line,rgba(20,32,42,0.09))] p-4 overflow-y-auto space-y-5 bg-surface/55 backdrop-blur-md">
                     <div>
-                      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] mb-2">
+                      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-ink3 mb-2">
                         Contact
                       </h3>
-                      <p className="text-xs font-semibold text-[#111827]">
+                      <p className="text-xs font-semibold text-ink">
                         {detail.contact.firstName} {detail.contact.lastName ?? ''}
                       </p>
-                      <p className="text-[11px] text-[#6B7280]">{detail.contact.email ?? detail.contact.phone ?? '—'}</p>
+                      <p className="text-[11px] text-ink3">{detail.contact.email ?? detail.contact.phone ?? '—'}</p>
                       {detail.contact.linkedinUrl?.startsWith('https://') && (
                         <a
                           href={detail.contact.linkedinUrl}
@@ -2477,7 +2477,7 @@ export function InboxPage() {
                         </a>
                       )}
                       {detail.contact.company && (
-                        <p className="text-[11px] text-[#4B5563] mt-1">
+                        <p className="text-[11px] text-ink2 mt-1">
                           {detail.contact.jobTitle ? `${detail.contact.jobTitle} · ` : ''}
                           {detail.contact.company}
                         </p>
@@ -2485,7 +2485,7 @@ export function InboxPage() {
                       {detail.contact.leads[0] && (
                         <Link
                           to={`/app/leads/${detail.contact.leads[0].id}`}
-                          className="inline-flex items-center gap-1 mt-2 text-xs font-medium text-[#111827] hover:underline"
+                          className="inline-flex items-center gap-1 mt-2 text-xs font-medium text-ink hover:underline"
                         >
                           Open Lead Profile (Score {detail.contact.leads[0].score})
                         </Link>
@@ -2493,7 +2493,7 @@ export function InboxPage() {
                     </div>
 
                     <div>
-                      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] mb-2">
+                      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-ink3 mb-2">
                         Tags
                       </h3>
                       <TagSelector
@@ -2503,7 +2503,7 @@ export function InboxPage() {
                     </div>
 
                     <div>
-                      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] mb-2">
+                      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-ink3 mb-2">
                         Activity
                       </h3>
                       <ActivityTimeline events={detail.activityEvents} />
@@ -2530,15 +2530,15 @@ export function InboxPage() {
       {pendingDelete && (
         <DialogOverlay
           onClose={() => setPendingDelete(null)}
-          className="fixed inset-0 z-50 bg-[#14202a]/40 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#060814]/40 backdrop-blur-sm flex items-center justify-center p-4"
         >
-          <Card className="w-full max-w-sm rounded-[22px] p-6 bg-white/95 shadow-2xl space-y-3">
-            <h3 className="text-sm font-semibold text-[#111827]">
+          <Card className="w-full max-w-sm rounded-[22px] p-6 bg-surface/95 shadow-2xl space-y-3">
+            <h3 className="text-sm font-semibold text-ink">
               {'ids' in pendingDelete
                 ? `Delete ${plural(pendingDelete.ids.length)} forever?`
                 : `Empty ${pendingDelete.all === 'SPAM' ? 'Spam' : 'Trash'}?`}
             </h3>
-            <p className="text-xs text-[#4B5563]">
+            <p className="text-xs text-ink2">
               All messages, notes and history in {'ids' in pendingDelete ? 'them' : 'this folder'}{' '}
               will be removed from Neqtra. This can&apos;t be undone.{' '}
               {mailboxes?.some((m) => m.twoWay)
@@ -2566,16 +2566,16 @@ export function InboxPage() {
       {autoReplyOpen && autoReply && (
         <DialogOverlay
           onClose={() => setAutoReplyOpen(false)}
-          className="fixed inset-0 z-50 bg-[#14202a]/40 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#060814]/40 backdrop-blur-sm flex items-center justify-center p-4"
         >
-          <Card className="w-full max-w-md rounded-[22px] p-6 bg-white/95 shadow-2xl space-y-4">
+          <Card className="w-full max-w-md rounded-[22px] p-6 bg-surface/95 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[#111827]">Turn on auto-reply</h3>
+              <h3 className="text-sm font-semibold text-ink">Turn on auto-reply</h3>
               <button
                 type="button"
                 onClick={() => setAutoReplyOpen(false)}
                 aria-label="Close"
-                className="text-[#6B7280] hover:text-[#111827]"
+                className="text-ink3 hover:text-ink"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2608,9 +2608,9 @@ export function InboxPage() {
                     <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
                   )}
                   {item.ok ? (
-                    <span className="text-[#374151]">{item.done}</span>
+                    <span className="text-ink2">{item.done}</span>
                   ) : (
-                    <Link to={item.to} className="font-medium text-[#111827] underline">
+                    <Link to={item.to} className="font-medium text-ink underline">
                       {item.todo}
                     </Link>
                   )}
@@ -2618,7 +2618,7 @@ export function InboxPage() {
               ))}
             </ul>
             {autoReply.agent && !autoReply.agentMaySend && (
-              <p className="text-xs text-[#92400E]">
+              <p className="text-xs text-amber-800">
                 {autoReply.agent} is set to wait for your review. To send automatically,{' '}
                 <Link to="/app/agents" className="font-medium underline">
                   edit the agent
@@ -2648,14 +2648,14 @@ export function InboxPage() {
                   type="button"
                   disabled={!opt.ready || autoReplyMutation.isPending}
                   onClick={() => autoReplyMutation.mutate(opt.mode)}
-                  className="w-full text-left rounded-xl border border-[#E5E7EB] px-3.5 py-3 hover:border-[#111827] transition-colors disabled:opacity-50 disabled:hover:border-[#E5E7EB] disabled:cursor-not-allowed"
+                  className="w-full text-left rounded-xl border border-line px-3.5 py-3 hover:border-strong transition-colors disabled:opacity-50 disabled:hover:border-line disabled:cursor-not-allowed"
                 >
-                  <span className="block text-xs font-semibold text-[#111827]">{opt.title}</span>
-                  <span className="block text-[11px] text-[#6B7280] mt-0.5">{opt.text}</span>
+                  <span className="block text-xs font-semibold text-ink">{opt.title}</span>
+                  <span className="block text-[11px] text-ink3 mt-0.5">{opt.text}</span>
                 </button>
               ))}
             </div>
-            <p className="text-[11px] text-[#6B7280]">
+            <p className="text-[11px] text-ink3">
               Only new messages in your Inbox folder are answered. Newsletters, no-reply addresses, other
               auto-replies and people who opted out are skipped.
             </p>
@@ -2667,15 +2667,15 @@ export function InboxPage() {
       {shortcutsOpen && (
         <DialogOverlay
           onClose={() => setShortcutsOpen(false)}
-          className="fixed inset-0 z-50 bg-[#14202a]/40 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#060814]/40 backdrop-blur-sm flex items-center justify-center p-4"
         >
-          <Card className="w-full max-w-sm rounded-[22px] p-6 bg-white/95 shadow-2xl space-y-3">
+          <Card className="w-full max-w-sm rounded-[22px] p-6 bg-surface/95 shadow-2xl space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[#111827]">Inbox Shortcuts</h3>
+              <h3 className="text-sm font-semibold text-ink">Inbox Shortcuts</h3>
               <button
                 type="button"
                 onClick={() => setShortcutsOpen(false)}
-                className="text-[#6B7280] hover:text-[#111827]"
+                className="text-ink3 hover:text-ink"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2707,15 +2707,15 @@ export function InboxPage() {
       {newConvOpen && (
         <DialogOverlay
           onClose={() => setNewConvOpen(false)}
-          className="fixed inset-0 z-50 bg-[#14202a]/40 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#060814]/40 backdrop-blur-sm flex items-center justify-center p-4"
         >
-          <Card className="w-full max-w-md rounded-[22px] p-6 bg-white/95 shadow-2xl space-y-4">
+          <Card className="w-full max-w-md rounded-[22px] p-6 bg-surface/95 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[#111827]">New Conversation</h3>
+              <h3 className="text-sm font-semibold text-ink">New Conversation</h3>
               <button
                 type="button"
                 onClick={() => setNewConvOpen(false)}
-                className="text-[#6B7280] hover:text-[#111827]"
+                className="text-ink3 hover:text-ink"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2723,11 +2723,11 @@ export function InboxPage() {
 
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-[#374151] mb-1">Contact</label>
+                <label className="block text-xs font-medium text-ink2 mb-1">Contact</label>
                 <select
                   value={newConvContactId}
                   onChange={(e) => setNewConvContactId(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
+                  className="w-full h-9 rounded-lg border border-line bg-surface px-2.5 text-xs"
                 >
                   <option value="">Select a contact...</option>
                   {(contactsQuery.data ?? []).map((ct) => (
@@ -2739,13 +2739,13 @@ export function InboxPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#374151] mb-1">Channel</label>
+                <label className="block text-xs font-medium text-ink2 mb-1">Channel</label>
                 <select
                   value={newConvChannel}
                   onChange={(e) =>
                     setNewConvChannel(e.target.value as typeof newConvChannel)
                   }
-                  className="w-full h-9 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
+                  className="w-full h-9 rounded-lg border border-line bg-surface px-2.5 text-xs"
                 >
                   <option value="email">Email</option>
                   <option value="linkedin">LinkedIn</option>
@@ -2755,18 +2755,18 @@ export function InboxPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#374151] mb-1">Subject</label>
+                <label className="block text-xs font-medium text-ink2 mb-1">Subject</label>
                 <input
                   type="text"
                   value={newConvSubject}
                   onChange={(e) => setNewConvSubject(e.target.value)}
                   placeholder="Re: Demo request"
-                  className="w-full h-9 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
+                  className="w-full h-9 rounded-lg border border-line bg-surface px-2.5 text-xs"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#374151] mb-1">
+                <label className="block text-xs font-medium text-ink2 mb-1">
                   Initial Message (optional)
                 </label>
                 <textarea
@@ -2774,7 +2774,7 @@ export function InboxPage() {
                   value={newConvBody}
                   onChange={(e) => setNewConvBody(e.target.value)}
                   placeholder="Enter message text..."
-                  className="w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-2 text-xs"
+                  className="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs"
                 />
               </div>
             </div>

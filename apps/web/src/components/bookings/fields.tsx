@@ -8,7 +8,7 @@ import { useToastStore } from '../../store/toast';
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONDAY_FIRST = [1, 2, 3, 4, 5, 6, 0];
 export const field =
-  'h-9 rounded-lg border border-[#E5E7EB] bg-white px-2 text-sm font-normal text-[#111827]';
+  'h-9 rounded-lg border border-line bg-surface px-2 text-sm font-normal text-ink';
 export const NINE_TO_FIVE = { start: '09:00', end: '17:00' };
 
 export const hoursInvalid = (hours: DayHours) => Boolean(hours && hours.end <= hours.start);
@@ -33,7 +33,7 @@ export const saveSettings = (change: Partial<BookingSettings>) =>
 
 export function Labelled({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="block space-y-1.5 text-xs font-medium text-[#374151]">
+    <label className="block space-y-1.5 text-xs font-medium text-ink2">
       <span>{label}</span>
       {children}
     </label>
@@ -109,7 +109,7 @@ export function HoursInputs({
         onChange={(e) => onChange({ ...hours, start: e.target.value })}
         className={`${field} min-w-0 flex-1`}
       />
-      <span className="text-xs text-[#6B7280]">to</span>
+      <span className="text-xs text-ink3">to</span>
       <input
         type="time"
         required
@@ -137,7 +137,7 @@ export function WeekHours({
         const hours = value[day];
         return (
           <div key={day} className="flex flex-wrap sm:flex-nowrap items-center gap-2 min-h-9">
-            <label className="flex items-center gap-2 w-full sm:w-28 text-xs text-[#111827]">
+            <label className="flex items-center gap-2 w-full sm:w-28 text-xs text-ink">
               <input
                 type="checkbox"
                 checked={Boolean(hours)}
@@ -148,13 +148,13 @@ export function WeekHours({
             {hours ? (
               <HoursInputs label={DAYS[day]} hours={hours} onChange={(h) => setDay(day, h)} />
             ) : (
-              <span className="text-xs text-[#9CA3AF]">Not available</span>
+              <span className="text-xs text-ink4">Not available</span>
             )}
           </div>
         );
       })}
       {value.some(hoursInvalid) && (
-        <p className="text-xs text-[#DC2626]">The end time must be after the start time.</p>
+        <p className="text-xs text-red-600">The end time must be after the start time.</p>
       )}
     </div>
   );

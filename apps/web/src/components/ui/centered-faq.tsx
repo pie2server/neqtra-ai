@@ -44,24 +44,44 @@ export function CenteredFaq({
     );
 
   return (
-    <div className={cn('mx-auto w-full max-w-3xl px-4 sm:px-6 py-16', className)}>
-      <div className="text-center">
+    <div className={cn('mx-auto grid w-full max-w-6xl gap-12 px-6 py-24 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16 lg:py-32', className)}>
+      <div className="lg:sticky lg:top-28 lg:self-start">
         {eyebrow && (
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#2EB34D] mb-2">
+          <p className="eyebrow mb-4">
             {eyebrow}
           </p>
         )}
-        <h2 className="font-display text-2xl sm:text-4xl leading-tight font-bold tracking-[-0.025em] text-[#171717]">
+        <h2 className="site-title">
           {title}
         </h2>
         {subtitle && (
-          <p className="mx-auto mt-3 max-w-xl text-sm sm:text-[15px] text-[#4B5563] leading-relaxed">
+          <p className="site-lead mt-5">
             {subtitle}
           </p>
         )}
+      {contact && (
+        <p className="mt-8 text-ink3">
+          Still have a question?{' '}
+          {contact.href.startsWith('/') ? (
+            <Link
+              to={contact.href}
+              className="font-semibold text-ink underline decoration-line2 underline-offset-4 hover:decoration-strong transition-colors"
+            >
+              {contact.label}
+            </Link>
+          ) : (
+            <a
+              href={contact.href}
+              className="font-semibold text-ink underline decoration-line2 underline-offset-4 hover:decoration-strong transition-colors"
+            >
+              {contact.label}
+            </a>
+          )}
+        </p>
+      )}
       </div>
 
-      <div className="mt-10 divide-y divide-[#E5E7EB] rounded-3xl border border-[#E5E7EB] bg-white px-2 sm:px-4 shadow-[0_12px_36px_-22px_rgba(15,23,42,0.12)]">
+      <div className="divide-y divide-line border-y border-line">
         {items.map((item, i) => {
           const isOpen = open.includes(i);
           const btn = `${base}-q${i}`;
@@ -75,15 +95,15 @@ export function CenteredFaq({
                   aria-expanded={isOpen}
                   aria-controls={panel}
                   onClick={() => toggle(i)}
-                  className="flex w-full items-center justify-between gap-6 rounded-2xl px-3 py-5 text-left text-[15px] font-semibold text-[#171717] outline-none focus-visible:ring-2 focus-visible:ring-[#39C95A]/40 sm:text-base transition-colors"
+                  className="flex w-full items-center justify-between gap-6 rounded-lg py-6 text-left font-display text-lg font-medium text-ink outline-none focus-visible:ring-2 focus-visible:ring-leaf-500/40 sm:text-xl transition-colors"
                 >
                   <span>{item.question}</span>
                   <span
                     className={cn(
                       'grid h-8 w-8 shrink-0 place-items-center rounded-full border transition-colors duration-300',
                       isOpen
-                        ? 'border-[#171717] bg-[#171717] text-white'
-                        : 'border-[#E5E7EB] bg-[#F8F9FB] text-[#6B7280]'
+                        ? 'border-strong bg-strong text-white'
+                        : 'border-line bg-well text-ink3'
                     )}
                   >
                     <Plus
@@ -108,7 +128,7 @@ export function CenteredFaq({
                     transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
                     className="overflow-hidden"
                   >
-                    <p className="max-w-2xl px-3 pb-5 text-sm sm:text-[15px] leading-relaxed text-[#4B5563]">
+                    <p className="max-w-2xl pb-7 leading-relaxed text-ink2">
                       {item.answer}
                     </p>
                   </motion.div>
@@ -119,26 +139,6 @@ export function CenteredFaq({
         })}
       </div>
 
-      {contact && (
-        <p className="mt-8 text-center text-sm text-[#6B7280]">
-          Still have a question?{' '}
-          {contact.href.startsWith('/') ? (
-            <Link
-              to={contact.href}
-              className="font-semibold text-[#171717] underline decoration-[#D1D5DB] underline-offset-4 hover:decoration-[#171717] transition-colors"
-            >
-              {contact.label}
-            </Link>
-          ) : (
-            <a
-              href={contact.href}
-              className="font-semibold text-[#171717] underline decoration-[#D1D5DB] underline-offset-4 hover:decoration-[#171717] transition-colors"
-            >
-              {contact.label}
-            </a>
-          )}
-        </p>
-      )}
     </div>
   );
 }

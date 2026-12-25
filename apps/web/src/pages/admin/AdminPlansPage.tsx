@@ -137,8 +137,8 @@ export function AdminPlansPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-display font-bold text-[#111827]">Plans & Quota Limits</h1>
-          <p className="text-xs text-[#6B7280] mt-0.5">
+          <h1 className="text-xl font-display font-bold text-ink">Plans & Quota Limits</h1>
+          <p className="text-xs text-ink3 mt-0.5">
             Configure SaaS subscription tiers, pricing, and workspace quotas reflected in `/app/billing`.
           </p>
         </div>
@@ -161,10 +161,10 @@ export function AdminPlansPage() {
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2">
-                      <CreditCard className="h-4 w-4 text-[#4B5563]" />
-                      <h2 className="text-sm font-semibold text-[#111827]">{p.name}</h2>
+                      <CreditCard className="h-4 w-4 text-ink2" />
+                      <h2 className="text-sm font-semibold text-ink">{p.name}</h2>
                     </div>
-                    <p className="text-[11px] font-mono text-[#6B7280] mt-0.5">{p.code}</p>
+                    <p className="text-[11px] font-mono text-ink3 mt-0.5">{p.code}</p>
                   </div>
                   <Badge variant={p.isActive ? 'success' : 'neutral'}>
                     {p.isActive ? 'Active' : 'Hidden'}
@@ -172,19 +172,19 @@ export function AdminPlansPage() {
                 </div>
 
                 <div>
-                  <p className="text-2xl font-display font-bold text-[#111827] tabular-nums">
+                  <p className="text-2xl font-display font-bold text-ink tabular-nums">
                     {p.currency} {(p.monthlyPriceCents / 100).toLocaleString()}
-                    <span className="text-xs font-normal text-[#6B7280]"> / mo</span>
+                    <span className="text-xs font-normal text-ink3"> / mo</span>
                   </p>
-                  <p className="text-[11px] text-[#6B7280]">
+                  <p className="text-[11px] text-ink3">
                     {p.currency} {(p.yearlyPriceCents / 100).toLocaleString()} / yr ·{' '}
                     {p._count?.subscriptions ?? 0} tenant subscriptions
                   </p>
                 </div>
 
-                {p.description && <p className="text-xs text-[#4B5563]">{p.description}</p>}
+                {p.description && <p className="text-xs text-ink2">{p.description}</p>}
 
-                <div className="pt-2 border-t border-[#E5E7EB] space-y-1 text-[11px] text-[#374151]">
+                <div className="pt-2 border-t border-line space-y-1 text-[11px] text-ink2">
                   <p>Workspaces: {p.maxWorkspaces} · Users: {p.maxUsers}</p>
                   <p>AI Agents: {p.maxAgents} · Workflows: {p.maxActiveWorkflows}</p>
                   <p>Monthly AI Credits: {p.monthlyAiCredits.toLocaleString()}</p>
@@ -211,10 +211,10 @@ export function AdminPlansPage() {
       )}
 
       {(creating || editingPlan) && (
-        <div className="fixed inset-0 z-50 bg-[#111827]/40 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-[#060814]/40 flex items-center justify-center p-4">
           <Card className="w-full max-w-lg p-5 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#111827]">
+              <h2 className="text-sm font-semibold text-ink">
                 {editingPlan ? `Edit Plan: ${editingPlan.name}` : 'Create Subscription Plan'}
               </h2>
               <button
@@ -223,7 +223,7 @@ export function AdminPlansPage() {
                   setCreating(false);
                   setEditingPlan(null);
                 }}
-                className="text-[#6B7280] hover:text-[#111827]"
+                className="text-ink3 hover:text-ink"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -244,12 +244,12 @@ export function AdminPlansPage() {
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
               />
               {!editingPlan && (
-                <label className="text-xs font-medium text-[#111827]">
+                <label className="text-xs font-medium text-ink">
                   Currency
                   <select
                     value={form.currency}
                     onChange={(e) => setForm({ ...form, currency: e.target.value })}
-                    className="w-full h-9 mt-1 px-3 rounded-lg border border-[#E5E7EB] text-xs bg-white"
+                    className="w-full h-9 mt-1 px-3 rounded-lg border border-line text-xs bg-surface"
                   >
                     <option value="USD">USD (Stripe)</option>
                     <option value="INR">INR (Stripe or Razorpay)</option>
@@ -312,7 +312,7 @@ export function AdminPlansPage() {
               onChange={(e) => setForm({ ...form, description: e.target.value })}
             />
 
-            <label className="flex items-center gap-2 text-xs text-[#374151]">
+            <label className="flex items-center gap-2 text-xs text-ink2">
               <input
                 type="checkbox"
                 checked={form.isActive}
@@ -321,8 +321,8 @@ export function AdminPlansPage() {
               Plan visible in User Billing (`/app/billing`)
             </label>
 
-            <div className="space-y-2 pt-2 border-t border-[#E5E7EB]">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
+            <div className="space-y-2 pt-2 border-t border-line">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-ink3">
                 Plan Feature Entitlements
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -331,7 +331,7 @@ export function AdminPlansPage() {
                   return (
                     <label
                       key={ent.key}
-                      className="flex items-start gap-2 p-2 rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] text-xs cursor-pointer"
+                      className="flex items-start gap-2 p-2 rounded-lg border border-line bg-well text-xs cursor-pointer"
                     >
                       <input
                         type="checkbox"
@@ -345,8 +345,8 @@ export function AdminPlansPage() {
                         }
                       />
                       <span>
-                        <span className="font-medium text-[#111827] block">{ent.label}</span>
-                        <span className="text-[10px] text-[#6B7280] block">{ent.description}</span>
+                        <span className="font-medium text-ink block">{ent.label}</span>
+                        <span className="text-[10px] text-ink3 block">{ent.description}</span>
                       </span>
                     </label>
                   );

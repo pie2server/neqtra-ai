@@ -13,10 +13,10 @@ export function ChannelPicker({
 }) {
   return (
     <fieldset>
-      <legend className="text-xs font-medium text-[#374151]">Answers on</legend>
+      <legend className="text-xs font-medium text-ink2">Answers on</legend>
       <div className="mt-1 flex flex-wrap gap-x-5">
         {CHANNELS.map(([key, label]) => (
-          <label key={key} className="flex min-h-9 cursor-pointer items-center gap-2 text-xs text-[#111827]">
+          <label key={key} className="flex min-h-9 cursor-pointer items-center gap-2 text-xs text-ink">
             <input
               type="checkbox"
               checked={value.includes(key)}

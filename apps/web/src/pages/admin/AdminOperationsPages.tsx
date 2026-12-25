@@ -46,8 +46,8 @@ export function AdminAgentsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-display font-bold text-[#111827]">AI Agents Operations</h1>
-        <p className="text-xs text-[#6B7280] mt-0.5">
+        <h1 className="text-xl font-display font-bold text-ink">AI Agents Operations</h1>
+        <p className="text-xs text-ink3 mt-0.5">
           Monitor configured AI agent types, autonomy modes, execution volumes, and failed agent runs across workspaces.
         </p>
       </div>
@@ -56,7 +56,7 @@ export function AdminAgentsPage() {
         <select
           value={status}
           onChange={(e) => setStatus(e.target.value)}
-          className="h-9 px-3 rounded-lg border border-[#E5E7EB] bg-white text-xs"
+          className="h-9 px-3 rounded-lg border border-line bg-surface text-xs"
         >
           <option value="ALL">All Agent Statuses</option>
           {['ACTIVE', 'PAUSED', 'TESTING', 'DRAFT', 'ARCHIVED'].map((s) => (
@@ -85,8 +85,8 @@ export function AdminAgentsPage() {
             header: 'Agent',
             render: (a) => (
               <div>
-                <p className="font-semibold text-[#111827]">{a.name}</p>
-                <p className="text-[11px] font-mono text-[#6B7280]">{a.agentType}</p>
+                <p className="font-semibold text-ink">{a.name}</p>
+                <p className="text-[11px] font-mono text-ink3">{a.agentType}</p>
               </div>
             ),
           },
@@ -95,7 +95,7 @@ export function AdminAgentsPage() {
             header: 'Organization / Workspace',
             render: (a) => (
               <span>
-                {a.organization.name} / <span className="text-[#6B7280]">{a.workspace.name}</span>
+                {a.organization.name} / <span className="text-ink3">{a.workspace.name}</span>
               </span>
             ),
           },
@@ -116,14 +116,14 @@ export function AdminAgentsPage() {
 
       {query.data && query.data.data.failedExecutions.length > 0 && (
         <Card className="p-4">
-          <h3 className="text-sm font-semibold text-[#111827] mb-2">Recent Failed Agent Executions</h3>
-          <div className="divide-y divide-[#F0F0F0] text-xs">
+          <h3 className="text-sm font-semibold text-ink mb-2">Recent Failed Agent Executions</h3>
+          <div className="divide-y divide-line text-xs">
             {query.data.data.failedExecutions.map((f) => (
               <div key={f.id} className="py-2 flex items-center justify-between gap-2">
                 <span className="font-mono">
                   {f.providerType} ({f.modelKey}) · {f.errorMessage ?? 'Execution error'}
                 </span>
-                <span className="text-[#6B7280] shrink-0">{new Date(f.createdAt).toLocaleString()}</span>
+                <span className="text-ink3 shrink-0">{new Date(f.createdAt).toLocaleString()}</span>
               </div>
             ))}
           </div>
@@ -201,8 +201,8 @@ export function AdminWorkflowsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-display font-bold text-[#111827]">Workflows, Sequences &amp; Queues</h1>
-        <p className="text-xs text-[#6B7280] mt-0.5">
+        <h1 className="text-xl font-display font-bold text-ink">Workflows, Sequences &amp; Queues</h1>
+        <p className="text-xs text-ink3 mt-0.5">
           Inspect live BullMQ queue depth, DLQ failed jobs, checkpointed executions, and trigger safe retries.
         </p>
       </div>
@@ -255,7 +255,7 @@ export function AdminWorkflowsPage() {
               render: (e) => (
                 <div>
                   <p className="font-semibold">{e.workflow.name}</p>
-                  <p className="text-[11px] font-mono text-[#6B7280]">{e.triggerEvent ?? 'manual'}</p>
+                  <p className="text-[11px] font-mono text-ink3">{e.triggerEvent ?? 'manual'}</p>
                 </div>
               ),
             },
@@ -264,7 +264,7 @@ export function AdminWorkflowsPage() {
               key: 'err',
               header: 'Node / Error',
               render: (e) => (
-                <span className="text-xs text-[#6B7280]">
+                <span className="text-xs text-ink3">
                   {e.error ? `${e.currentNodeKey ?? 'node'}: ${e.error}` : e.currentNodeKey ?? '—'}
                 </span>
               ),
@@ -319,7 +319,7 @@ export function AdminWorkflowsPage() {
             { key: 'seq', header: 'Sequence', render: (e) => <span className="font-semibold">{e.sequence.name}</span> },
             { key: 'status', header: 'Status', render: (e) => <StatusIndicator status={e.status} /> },
             { key: 'step', header: 'Step', render: (e) => <span className="font-mono">Step {e.currentStep}</span> },
-            { key: 'stop', header: 'Stop Reason', render: (e) => <span className="text-[#6B7280]">{e.stopReason ?? '—'}</span> },
+            { key: 'stop', header: 'Stop Reason', render: (e) => <span className="text-ink3">{e.stopReason ?? '—'}</span> },
           ]}
         />
       ) : (
@@ -407,8 +407,8 @@ export function AdminIntegrationsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-display font-bold text-[#111827]">Integration Health Registry</h1>
-        <p className="text-xs text-[#6B7280] mt-0.5">
+        <h1 className="text-xl font-display font-bold text-ink">Integration Health Registry</h1>
+        <p className="text-xs text-ink3 mt-0.5">
           Monitor connected provider status, OAuth expiry metadata, webhook verification failures, and disable compromised connections. Credentials remain encrypted at rest.
         </p>
       </div>
@@ -417,7 +417,7 @@ export function AdminIntegrationsPage() {
         <select
           value={status}
           onChange={(e) => setStatus(e.target.value)}
-          className="h-9 px-3 rounded-lg border border-[#E5E7EB] bg-white text-xs"
+          className="h-9 px-3 rounded-lg border border-line bg-surface text-xs"
         >
           <option value="ALL">All Connection States</option>
           {['CONNECTED', 'AWAITING_CREDENTIALS', 'ERROR', 'EXPIRED', 'REQUIRES_REAUTH', 'DISABLED'].map((s) => (
@@ -446,8 +446,8 @@ export function AdminIntegrationsPage() {
             header: 'Provider',
             render: (i) => (
               <div>
-                <p className="font-semibold text-[#111827]">{i.displayName}</p>
-                <p className="text-[11px] font-mono text-[#6B7280]">
+                <p className="font-semibold text-ink">{i.displayName}</p>
+                <p className="text-[11px] font-mono text-ink3">
                   {i.provider} {i.accountEmail ? `· ${i.accountEmail}` : ''}
                 </p>
               </div>
@@ -463,7 +463,7 @@ export function AdminIntegrationsPage() {
             key: 'sync',
             header: 'Sync / Error',
             render: (i) => (
-              <span className="text-xs text-[#6B7280]">
+              <span className="text-xs text-ink3">
                 {i.lastError
                   ? i.lastError.slice(0, 70)
                   : i.lastSyncedAt
@@ -494,14 +494,14 @@ export function AdminIntegrationsPage() {
 
       {query.data && query.data.data.webhookFailures.length > 0 && (
         <Card className="p-4">
-          <h3 className="text-sm font-semibold text-[#111827] mb-2">Recent Inbound Webhook Security Failures</h3>
-          <div className="divide-y divide-[#F0F0F0] text-xs">
+          <h3 className="text-sm font-semibold text-ink mb-2">Recent Inbound Webhook Security Failures</h3>
+          <div className="divide-y divide-line text-xs">
             {query.data.data.webhookFailures.map((w) => (
               <div key={w.id} className="py-2 flex items-center justify-between gap-2">
                 <span className="font-mono">
                   {w.provider} · {w.eventType} · {w.error ?? 'Signature verification failed'}
                 </span>
-                <span className="text-[#6B7280]">{new Date(w.createdAt).toLocaleString()}</span>
+                <span className="text-ink3">{new Date(w.createdAt).toLocaleString()}</span>
               </div>
             ))}
           </div>
@@ -553,8 +553,8 @@ export function AdminInboxMonitorPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-display font-bold text-[#111827]">Inbox &amp; Delivery Monitor</h1>
-          <p className="text-xs text-[#6B7280] mt-0.5">
+          <h1 className="text-xl font-display font-bold text-ink">Inbox &amp; Delivery Monitor</h1>
+          <p className="text-xs text-ink3 mt-0.5">
             Privacy-safe operational telemetry for message delivery failures, bounces, and approval backlog. Private message text is never exposed here.
           </p>
         </div>
@@ -587,7 +587,7 @@ export function AdminInboxMonitorPage() {
                 key: 'err',
                 header: 'Error Metadata',
                 render: (r) => (
-                  <span className="text-xs text-[#6B7280] font-mono">
+                  <span className="text-xs text-ink3 font-mono">
                     {String((r.metadata as { error?: string } | null)?.error ?? 'Delivery rejected by provider')}
                   </span>
                 ),
@@ -596,7 +596,7 @@ export function AdminInboxMonitorPage() {
                 key: 'time',
                 header: 'Timestamp',
                 align: 'right',
-                render: (r) => <span className="text-xs text-[#6B7280]">{new Date(r.createdAt).toLocaleString()}</span>,
+                render: (r) => <span className="text-xs text-ink3">{new Date(r.createdAt).toLocaleString()}</span>,
               },
             ]}
           />

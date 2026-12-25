@@ -38,7 +38,7 @@ export function LiveStatus() {
   const signedOut = data.find((m) => m.state === 'signed_out');
   if (signedOut) {
     return (
-      <Link to="/app/integrations" className="text-xs font-medium text-[#B91C1C] underline">
+      <Link to="/app/integrations" className="text-xs font-medium text-red-700 underline">
         Reconnect {signedOut.name}
       </Link>
     );
@@ -56,11 +56,11 @@ export function LiveStatus() {
       }
       className={`inline-flex items-center gap-1.5 h-7 px-3 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 border backdrop-blur-sm ${
         live
-          ? 'bg-[#ECFDF5]/90 border-[#A7F3D0] text-[#047857]'
-          : 'bg-amber-50/90 border-amber-200 text-[#92400E]'
+          ? 'bg-emerald-50/90 border-emerald-200 text-emerald-700'
+          : 'bg-amber-50/90 border-amber-200 text-amber-800'
       }`}
     >
-      <span className={`h-1.5 w-1.5 rounded-full ${live ? 'bg-[#10B981]' : 'bg-[#F59E0B]'}`} />
+      <span className={`h-1.5 w-1.5 rounded-full ${live ? 'bg-emerald-500' : 'bg-amber-500'}`} />
       {live ? 'Live' : 'Reconnecting…'}
     </span>
     {oneWay && (
@@ -69,7 +69,7 @@ export function LiveStatus() {
         disabled={reconnect.isPending}
         onClick={() => reconnect.mutate()}
         title={`Sign in to ${oneWay.name} again, so that reading, archiving and deleting here also happens in Gmail`}
-        className="hidden sm:inline-flex items-center h-7 px-3 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/85 hover:bg-white text-[11px] font-semibold text-[var(--cb-primary-ink,#1d5578)] whitespace-nowrap shrink-0 transition-colors"
+        className="hidden sm:inline-flex items-center h-7 px-3 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/85 hover:bg-surface text-[11px] font-semibold text-[var(--cb-primary-ink,#1d5578)] whitespace-nowrap shrink-0 transition-colors"
       >
         Enable 2-way sync
       </button>

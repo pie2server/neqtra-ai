@@ -247,7 +247,7 @@ export function AnalyticsPage() {
               className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
                 active
                   ? 'bg-[var(--cb-pill)] text-[var(--cb-on-pill)] shadow-sm'
-                  : 'bg-white/75 text-[var(--cb-muted)] border border-[var(--cb-line)] hover:bg-white hover:text-[var(--cb-text)]'
+                  : 'bg-surface/75 text-[var(--cb-muted)] border border-[var(--cb-line)] hover:bg-surface hover:text-[var(--cb-text)]'
               }`}
             >
               <Icon className="h-3.5 w-3.5" /> {t.label}
@@ -395,19 +395,19 @@ export function AnalyticsPage() {
       {tab === 'ai' && (
         <div className="space-y-4">
           <Card className="p-4 max-w-xs">
-            <p className="text-xs text-[#6B7280]">Human Approval Acceptance Rate</p>
+            <p className="text-xs text-ink3">Human Approval Acceptance Rate</p>
             <p className="text-2xl font-display font-bold mt-1 tabular-nums">
               {aiQuery.data?.approvalRatePercent ?? 0}%
             </p>
           </Card>
           <Card className="p-5 space-y-3">
-            <h2 className="text-sm font-semibold text-[#111827]">Usage & Estimated Cost by Model</h2>
+            <h2 className="text-sm font-semibold text-ink">Usage & Estimated Cost by Model</h2>
             {aiQuery.data?.byProvider.map((row) => (
-              <div key={`${row.providerType}-${row.modelKey}`} className="flex items-center justify-between text-xs py-2 border-b border-[#F3F4F6]">
+              <div key={`${row.providerType}-${row.modelKey}`} className="flex items-center justify-between text-xs py-2 border-b border-line">
                 <span className="font-mono font-medium">
                   {row.providerType} · {row.modelKey}
                 </span>
-                <span className="text-[#4B5563] tabular-nums">
+                <span className="text-ink2 tabular-nums">
                   {row._count.id} reqs · ${(row._sum.estimatedCostUsd ?? 0).toFixed(5)} est.
                 </span>
               </div>
@@ -420,26 +420,26 @@ export function AnalyticsPage() {
       {tab === 'automation' && (
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
           <Card className="p-4">
-            <p className="text-xs text-[#6B7280]">Total Executions</p>
+            <p className="text-xs text-ink3">Total Executions</p>
             <p className="text-2xl font-display font-bold mt-1 tabular-nums">
               {autoQuery.data?.totalExecutions ?? 0}
             </p>
           </Card>
           <Card className="p-4">
-            <p className="text-xs text-[#6B7280]">Success Rate</p>
-            <p className="text-2xl font-display font-bold mt-1 tabular-nums text-[#059669]">
+            <p className="text-xs text-ink3">Success Rate</p>
+            <p className="text-2xl font-display font-bold mt-1 tabular-nums text-emerald-600">
               {autoQuery.data?.successRatePercent ?? 0}%
             </p>
           </Card>
           <Card className="p-4">
-            <p className="text-xs text-[#6B7280]">Avg Duration</p>
+            <p className="text-xs text-ink3">Avg Duration</p>
             <p className="text-2xl font-display font-bold mt-1 tabular-nums">
               {autoQuery.data?.averageDurationMs ?? 0}ms
             </p>
           </Card>
           <Card className="p-4">
-            <p className="text-xs text-[#6B7280]">Pending Approvals</p>
-            <p className="text-2xl font-display font-bold mt-1 tabular-nums text-[#D97706]">
+            <p className="text-xs text-ink3">Pending Approvals</p>
+            <p className="text-2xl font-display font-bold mt-1 tabular-nums text-amber-600">
               {autoQuery.data?.pendingApprovals ?? 0}
             </p>
           </Card>
@@ -450,7 +450,7 @@ export function AnalyticsPage() {
       {tab === 'team' && (
         <Card className="overflow-hidden">
           <table className="w-full text-left text-xs">
-            <thead className="bg-[#F8F9FB] border-b border-[#E5E7EB] text-[#6B7280]">
+            <thead className="bg-well border-b border-line text-ink3">
               <tr>
                 <th className="p-3">Representative</th>
                 <th className="p-3">Role</th>
@@ -460,10 +460,10 @@ export function AnalyticsPage() {
                 <th className="p-3">Open Threads</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E5E7EB]">
+            <tbody className="divide-y divide-line">
               {teamQuery.data?.map((r) => (
                 <tr key={r.userId}>
-                  <td className="p-3 font-semibold text-[#111827]">{r.fullName}</td>
+                  <td className="p-3 font-semibold text-ink">{r.fullName}</td>
                   <td className="p-3"><Badge variant="neutral">{r.role}</Badge></td>
                   <td className="p-3 tabular-nums">{r.leadsAssigned}</td>
                   <td className="p-3 tabular-nums">{r.dealsWon}</td>
@@ -533,10 +533,10 @@ export function AnalyticsPage() {
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <Card className="p-5 space-y-3">
-                  <h2 className="text-sm font-semibold text-[#111827]">Channel Attribution Breakdown</h2>
+                  <h2 className="text-sm font-semibold text-ink">Channel Attribution Breakdown</h2>
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs">
-                      <thead className="border-b border-[#E5E7EB] text-[#6B7280]">
+                      <thead className="border-b border-line text-ink3">
                         <tr>
                           <th className="py-2 text-left">Channel</th>
                           <th className="py-2 text-right">Threads / Calls</th>
@@ -544,10 +544,10 @@ export function AnalyticsPage() {
                           <th className="py-2 text-right">Closed Won</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#F3F4F6]">
+                      <tbody className="divide-y divide-line">
                         {attributionQuery.data.channelBreakdown.map((ch) => (
                           <tr key={ch.channel}>
-                            <td className="py-2.5 font-medium capitalize text-[#111827]">{ch.channel}</td>
+                            <td className="py-2.5 font-medium capitalize text-ink">{ch.channel}</td>
                             <td className="py-2.5 text-right tabular-nums">{ch.conversations}</td>
                             <td className="py-2.5 text-right tabular-nums">${(ch.pipelineCents / 100).toLocaleString()}</td>
                             <td className="py-2.5 text-right tabular-nums font-semibold text-emerald-700">
@@ -561,10 +561,10 @@ export function AnalyticsPage() {
                 </Card>
 
                 <Card className="p-5 space-y-3">
-                  <h2 className="text-sm font-semibold text-[#111827]">AI Agent ROI Leaderboard</h2>
+                  <h2 className="text-sm font-semibold text-ink">AI Agent ROI Leaderboard</h2>
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs">
-                      <thead className="border-b border-[#E5E7EB] text-[#6B7280]">
+                      <thead className="border-b border-line text-ink3">
                         <tr>
                           <th className="py-2 text-left">Agent</th>
                           <th className="py-2 text-left">Mode</th>
@@ -573,10 +573,10 @@ export function AnalyticsPage() {
                           <th className="py-2 text-right">Avg Latency</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#F3F4F6]">
+                      <tbody className="divide-y divide-line">
                         {attributionQuery.data.agentLeaderboard.map((ag) => (
                           <tr key={ag.agentId}>
-                            <td className="py-2.5 font-medium text-[#111827]">{ag.name}</td>
+                            <td className="py-2.5 font-medium text-ink">{ag.name}</td>
                             <td className="py-2.5">
                               <Badge variant={ag.executionMode === 'AUTONOMOUS' ? 'success' : 'neutral'}>
                                 {ag.executionMode.replace(/_/g, ' ')}
@@ -606,43 +606,43 @@ export function AnalyticsPage() {
             <>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                 <Card className="p-4">
-                  <p className="text-xs text-[#6B7280]">Active Workspaces</p>
-                  <p className="text-2xl font-bold text-[#111827] mt-1 tabular-nums">
+                  <p className="text-xs text-ink3">Active Workspaces</p>
+                  <p className="text-2xl font-bold text-ink mt-1 tabular-nums">
                     {agencyQuery.data.workspaces.length}
                   </p>
                 </Card>
                 <Card className="p-4">
-                  <p className="text-xs text-[#6B7280]">Total Pipeline (All Clients)</p>
-                  <p className="text-2xl font-bold text-[#111827] mt-1 tabular-nums">
+                  <p className="text-xs text-ink3">Total Pipeline (All Clients)</p>
+                  <p className="text-2xl font-bold text-ink mt-1 tabular-nums">
                     ${(agencyQuery.data.totals.pipelineValueCents / 100).toLocaleString()}
                   </p>
                 </Card>
                 <Card className="p-4">
-                  <p className="text-xs text-[#6B7280]">AI Replies Sent (30d)</p>
+                  <p className="text-xs text-ink3">AI Replies Sent (30d)</p>
                   <p className="text-2xl font-bold text-emerald-700 mt-1 tabular-nums">
                     {agencyQuery.data.totals.aiReplies30d.toLocaleString()}
                   </p>
                 </Card>
                 <Card className="p-4">
-                  <p className="text-xs text-[#6B7280]">Meetings Booked (30d)</p>
-                  <p className="text-2xl font-bold text-[#111827] mt-1 tabular-nums">
+                  <p className="text-xs text-ink3">Meetings Booked (30d)</p>
+                  <p className="text-2xl font-bold text-ink mt-1 tabular-nums">
                     {agencyQuery.data.totals.meetings30d.toLocaleString()}
                   </p>
                 </Card>
               </div>
 
               <Card className="p-0 overflow-hidden">
-                <div className="px-5 py-3.5 border-b border-[#E5E7EB] flex items-center justify-between">
+                <div className="px-5 py-3.5 border-b border-line flex items-center justify-between">
                   <div>
-                    <h2 className="text-sm font-semibold text-[#111827]">Multi-Workspace Agency Rollup</h2>
-                    <p className="text-xs text-[#6B7280]">
+                    <h2 className="text-sm font-semibold text-ink">Multi-Workspace Agency Rollup</h2>
+                    <p className="text-xs text-ink3">
                       Compare performance across every isolated client workspace and copy 1-click executive snapshots.
                     </p>
                   </div>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs">
-                    <thead className="bg-[#F9FAFB] border-b border-[#E5E7EB] text-[#6B7280]">
+                    <thead className="bg-well border-b border-line text-ink3">
                       <tr>
                         <th className="p-3 text-left">Workspace</th>
                         <th className="p-3 text-right">Leads</th>
@@ -654,12 +654,12 @@ export function AnalyticsPage() {
                         <th className="p-3 text-right">Client Snapshot</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#F3F4F6]">
+                    <tbody className="divide-y divide-line">
                       {agencyQuery.data.workspaces.map((ws) => (
-                        <tr key={ws.workspaceId} className="hover:bg-[#F9FAFB]">
+                        <tr key={ws.workspaceId} className="hover:bg-well">
                           <td className="p-3">
-                            <p className="font-semibold text-[#111827]">{ws.workspaceName}</p>
-                            <p className="text-[11px] text-[#6B7280]">
+                            <p className="font-semibold text-ink">{ws.workspaceName}</p>
+                            <p className="text-[11px] text-ink3">
                               {ws.connectedMailboxes} mailbox{ws.connectedMailboxes === 1 ? '' : 'es'} · {ws.timezone}
                             </p>
                           </td>
@@ -693,7 +693,7 @@ export function AnalyticsPage() {
       {tab === 'reports' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <Card className="lg:col-span-5 p-5 space-y-3 h-fit">
-            <h2 className="text-sm font-semibold text-[#111827]">Create Exportable Report</h2>
+            <h2 className="text-sm font-semibold text-ink">Create Exportable Report</h2>
             <Input
               label="Report Name"
               placeholder="Q4 Qualified Pipeline Export"
@@ -701,11 +701,11 @@ export function AnalyticsPage() {
               onChange={(e) => setReportName(e.target.value)}
             />
             <div>
-              <label className="block text-xs font-medium text-[#374151] mb-1">Dataset</label>
+              <label className="block text-xs font-medium text-ink2 mb-1">Dataset</label>
               <select
                 value={reportType}
                 onChange={(e) => setReportType(e.target.value as 'leads' | 'ai_usage')}
-                className="w-full h-9 rounded-lg border border-[#E5E7EB] px-2.5 text-xs bg-white"
+                className="w-full h-9 rounded-lg border border-line px-2.5 text-xs bg-surface"
               >
                 <option value="leads">CRM Leads & Pipeline</option>
                 <option value="ai_usage">AI Usage & Estimated Cost</option>
@@ -725,8 +725,8 @@ export function AnalyticsPage() {
             {reportsQuery.data?.map((rep) => (
               <Card key={rep.id} className="p-4 flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-sm font-semibold text-[#111827]">{rep.name}</p>
-                  <p className="text-xs text-[#6B7280]">{rep.reportType}</p>
+                  <p className="text-sm font-semibold text-ink">{rep.name}</p>
+                  <p className="text-xs text-ink3">{rep.reportType}</p>
                 </div>
                 <Button size="sm" variant="secondary" onClick={() => exportReport(rep.id, rep.name)}>
                   <Download className="h-3.5 w-3.5" /> Export CSV

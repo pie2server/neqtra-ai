@@ -111,7 +111,7 @@ export function TrialStatusModal() {
       aria-modal="true"
       aria-labelledby="trial-alert-title"
     >
-      <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
+      <div className="w-full max-w-md rounded-2xl bg-surface border border-slate-200 shadow-2xl overflow-hidden">
         {/* Obsidian & Emerald Header */}
         <div
           className="relative px-6 py-5 bg-[#0A0F14] text-white"
@@ -202,7 +202,7 @@ export function TrialStatusModal() {
             <Button
               type="button"
               size="sm"
-              className="w-full sm:w-auto bg-[#059669] hover:bg-[#047857] text-white border-0"
+              className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white border-0"
               onClick={handleUpgrade}
             >
               <CreditCard className="h-3.5 w-3.5" />

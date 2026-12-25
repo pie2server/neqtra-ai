@@ -50,15 +50,15 @@ class RootErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-[100dvh] flex items-center justify-center bg-[#F8F9FB] p-6">
-          <div className="max-w-sm w-full rounded-2xl bg-white border border-slate-200 p-6 text-center shadow-sm space-y-3">
+        <div className="min-h-[100dvh] flex items-center justify-center bg-well p-6">
+          <div className="max-w-sm w-full rounded-2xl bg-surface border border-slate-200 p-6 text-center shadow-sm space-y-3">
             <img src="/icons/icon-green-192.png" alt="Neqtra AI" className="h-12 w-12 mx-auto rounded-xl" />
             <h1 className="text-base font-bold text-slate-900">Something went wrong</h1>
             <p className="text-xs text-slate-500 break-words">{this.state.message}</p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="w-full h-10 rounded-xl bg-[#10B981] text-white text-xs font-semibold"
+              className="w-full h-10 rounded-xl bg-emerald-500 text-white text-xs font-semibold"
             >
               Reload Neqtra AI
             </button>

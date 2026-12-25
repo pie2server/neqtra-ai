@@ -12,7 +12,7 @@ export function Card({
   return (
     <div
       className={cn(
-        'bg-white/80 backdrop-blur-md border border-[var(--cb-line,rgba(20,32,42,0.09))] rounded-[22px] shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_18px_36px_-26px_rgba(28,60,82,0.22)]',
+        'bg-surface/80 backdrop-blur-md border border-[var(--cb-line,rgba(20,32,42,0.09))] rounded-[22px] shadow-[var(--cb-shadow,0_1px_0_rgba(255,255,255,0.75)_inset,0_18px_36px_-26px_rgba(28,60,82,0.22))]',
         className
       )}
     >
@@ -35,9 +35,9 @@ export function Badge({
   const styles = {
     neutral:
       'bg-[var(--cb-well,rgba(20,32,42,0.06))] text-[var(--cb-muted,#4c5a65)] border-[var(--cb-line,rgba(20,32,42,0.09))]',
-    success: 'bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]',
-    warning: 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]',
-    danger: 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]',
+    success: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    warning: 'bg-amber-50 text-amber-700 border-amber-200',
+    danger: 'bg-red-50 text-red-700 border-red-200',
     brand:
       'bg-[var(--cb-primary-soft,#d6e8f5)] text-[var(--cb-primary-ink,#1d5578)] border-[var(--cb-line,rgba(20,32,42,0.08))]',
   };
@@ -56,7 +56,7 @@ export function Badge({
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn('animate-pulse rounded-md bg-[#E5E7EB]/70', className)} />;
+  return <div className={cn('animate-pulse rounded-md bg-well3/70', className)} />;
 }
 
 export function EmptyState({
@@ -139,7 +139,7 @@ export function Tabs<T extends string>({
               'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all',
               active
                 ? 'bg-[var(--cb-pill,#14202a)] text-[var(--cb-on-pill,#f3f7f8)] shadow-sm'
-                : 'text-[var(--cb-muted,#4c5a65)] hover:text-[var(--cb-text,#14202a)] hover:bg-white/60'
+                : 'text-[var(--cb-muted,#4c5a65)] hover:text-[var(--cb-text,#14202a)] hover:bg-surface/60'
             )}
           >
             {item.icon}
@@ -150,7 +150,7 @@ export function Tabs<T extends string>({
                   'rounded-full px-1.5 py-0.2 text-[10px] tabular-nums',
                   active
                     ? 'bg-white/20 text-[var(--cb-on-pill,#f3f7f8)]'
-                    : 'bg-white/80 text-[var(--cb-muted,#4c5a65)]'
+                    : 'bg-surface/80 text-[var(--cb-muted,#4c5a65)]'
                 )}
               >
                 {item.count}

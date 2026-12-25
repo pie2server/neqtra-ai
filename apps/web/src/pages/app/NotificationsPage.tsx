@@ -34,15 +34,15 @@ export function NotificationsPage() {
     <div className="space-y-5 max-w-3xl">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-display font-bold text-[#111827]">Notifications</h1>
-          <p className="text-xs text-[#6B7280] mt-0.5">
-            <Link to="/app/phone" className="font-medium text-[#2563EB] hover:underline">
+          <h1 className="text-xl font-display font-bold text-ink">Notifications</h1>
+          <p className="text-xs text-ink3 mt-0.5">
+            <Link to="/app/phone" className="font-medium text-blue-600 hover:underline">
               Choose what also reaches your phone or computer
             </Link>
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-xl bg-[#F3F4F6] p-0.5 text-xs">
+          <div className="inline-flex rounded-xl bg-well2 p-0.5 text-xs">
             {[false, true].map((value) => (
               <button
                 key={String(value)}
@@ -50,7 +50,7 @@ export function NotificationsPage() {
                 aria-pressed={onlyUnread === value}
                 onClick={() => setOnlyUnread(value)}
                 className={`px-3 py-1.5 rounded-lg font-medium ${
-                  onlyUnread === value ? 'bg-white text-[#111827] shadow-sm' : 'text-[#6B7280]'
+                  onlyUnread === value ? 'bg-surface text-ink shadow-sm' : 'text-ink3'
                 }`}
               >
                 {value ? `Unread${unread.length ? ` (${unread.length})` : ''}` : 'All'}
@@ -76,7 +76,7 @@ export function NotificationsPage() {
           </div>
         ) : query.isError && !query.data ? (
           <div className="p-6 space-y-3">
-            <p className="text-sm text-[#B91C1C]">
+            <p className="text-sm text-red-700">
               Could not load your notifications. {query.error.message}
             </p>
             <Button size="sm" variant="secondary" onClick={() => query.refetch()}>
@@ -90,7 +90,7 @@ export function NotificationsPage() {
             description="Approvals, bookings, work assigned to you and problems appear here."
           />
         ) : (
-          <div className="divide-y divide-[#E5E7EB]">
+          <div className="divide-y divide-line">
             {shown.map((n) => {
               const Icon = ICONS[n.type] ?? Bell;
               const problem = n.type === 'PROBLEM';
@@ -99,27 +99,27 @@ export function NotificationsPage() {
                   key={n.id}
                   type="button"
                   onClick={() => open(n)}
-                  className={`w-full text-left p-4 flex items-start gap-3 hover:bg-[#F8F9FB] ${
-                    n.readAt ? 'bg-white' : 'bg-[#EFF6FF]/40'
+                  className={`w-full text-left p-4 flex items-start gap-3 hover:bg-well ${
+                    n.readAt ? 'bg-surface' : 'bg-blue-50/40'
                   }`}
                 >
                   <Icon
-                    className={`h-4 w-4 mt-0.5 shrink-0 ${problem ? 'text-[#DC2626]' : 'text-[#6B7280]'}`}
+                    className={`h-4 w-4 mt-0.5 shrink-0 ${problem ? 'text-red-600' : 'text-ink3'}`}
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-[#111827] break-words">
+                    <span className="block text-sm font-semibold text-ink break-words">
                       {n.title}
                     </span>
-                    <span className="block text-xs text-[#4B5563] mt-0.5 line-clamp-3 whitespace-pre-line break-words">
+                    <span className="block text-xs text-ink2 mt-0.5 line-clamp-3 whitespace-pre-line break-words">
                       {n.body}
                     </span>
-                    <span className="block text-[11px] text-[#6B7280] mt-1">
+                    <span className="block text-[11px] text-ink3 mt-1">
                       {new Date(n.createdAt).toLocaleString()}
                     </span>
                   </span>
                   {!n.readAt && (
                     <span
-                      className="h-2 w-2 mt-1.5 rounded-full bg-[#2563EB] shrink-0"
+                      className="h-2 w-2 mt-1.5 rounded-full bg-blue-600 shrink-0"
                       role="img"
                       aria-label="Unread"
                     />

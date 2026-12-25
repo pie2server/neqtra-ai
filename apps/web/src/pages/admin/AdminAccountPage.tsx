@@ -6,8 +6,8 @@ export function AdminAccountPage() {
   return (
     <div className="space-y-5 max-w-4xl">
       <div>
-        <h1 className="text-xl font-display font-bold text-[#111827]">Your sign-in</h1>
-        <p className="text-xs text-[#6B7280] mt-0.5">This is about your own account, not a customer’s.</p>
+        <h1 className="text-xl font-display font-bold text-ink">Your sign-in</h1>
+        <p className="text-xs text-ink3 mt-0.5">This is about your own account, not a customer’s.</p>
       </div>
       <TwoFactorCard />
       <ChangePasswordCard />

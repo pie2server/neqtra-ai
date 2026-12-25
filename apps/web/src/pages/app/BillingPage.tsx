@@ -130,10 +130,10 @@ export function BillingPage() {
   return (
     <div className="space-y-6 max-w-5xl">
       <div>
-        <h1 className="text-xl font-display font-bold text-[#111827]">
+        <h1 className="text-xl font-display font-bold text-ink">
           Billing, Subscription & Usage
         </h1>
-        <p className="text-xs text-[#6B7280] mt-0.5">
+        <p className="text-xs text-ink3 mt-0.5">
           Server-verified Stripe & Razorpay billing with durable quota metering.
         </p>
       </div>
@@ -176,7 +176,7 @@ export function BillingPage() {
       {/* Usage Quotas */}
       <Card className="p-5 space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-[#111827]">Current Period Usage & Quotas</h2>
+          <h2 className="text-sm font-semibold text-ink">Current Period Usage & Quotas</h2>
           {usageQuery.data && usageQuery.data.alerts.length > 0 && (
             <Badge variant="warning">
               <AlertTriangle className="h-3 w-3" /> {usageQuery.data.alerts.length} threshold alert(s)
@@ -198,19 +198,19 @@ export function BillingPage() {
             {usageQuery.data?.metrics.map((m) => (
               <div key={m.key} className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-[#111827]">{m.label}</span>
-                  <span className="font-mono text-[#6B7280] tabular-nums">
+                  <span className="font-medium text-ink">{m.label}</span>
+                  <span className="font-mono text-ink3 tabular-nums">
                     {m.used} / {m.limit} ({m.percentUsed}%)
                   </span>
                 </div>
-                <div className="h-2 rounded-full bg-[#F1F3F6] overflow-hidden">
+                <div className="h-2 rounded-full bg-well2 overflow-hidden">
                   <div
                     className={`h-full rounded-full ${
                       m.percentUsed >= 100
-                        ? 'bg-[#DC2626]'
+                        ? 'bg-red-600'
                         : m.percentUsed >= 85
-                          ? 'bg-[#D97706]'
-                          : 'bg-[#111827]'
+                          ? 'bg-amber-600'
+                          : 'bg-strong'
                     }`}
                     style={{ width: `${Math.min(100, m.percentUsed)}%` }}
                   />
@@ -234,32 +234,32 @@ export function BillingPage() {
         {plansQuery.data?.map((plan) => (
           <Card key={plan.id} className="p-5 flex flex-col justify-between gap-4">
             <div>
-              <h3 className="text-sm font-semibold text-[#111827]">{plan.name}</h3>
+              <h3 className="text-sm font-semibold text-ink">{plan.name}</h3>
               <p className="text-2xl font-display font-bold mt-2 tabular-nums">
                 {((yearly && plan.yearlyPriceCents ? plan.yearlyPriceCents : plan.monthlyPriceCents) / 100).toLocaleString(undefined, {
                   style: 'currency',
                   currency: plan.currency,
                   maximumFractionDigits: 0,
                 })}
-                <span className="text-xs font-normal text-[#6B7280]">
+                <span className="text-xs font-normal text-ink3">
                   {yearly && plan.yearlyPriceCents ? ' /year' : ' /mo'}
                 </span>
               </p>
-              <ul className="mt-4 space-y-1.5 text-xs text-[#4B5563]">
+              <ul className="mt-4 space-y-1.5 text-xs text-ink2">
                 <li className="flex items-center gap-1.5">
-                  <Check className="h-3.5 w-3.5 text-[#059669]" /> {plan.maxUsers ?? 5} team seats
+                  <Check className="h-3.5 w-3.5 text-emerald-600" /> {plan.maxUsers ?? 5} team seats
                 </li>
                 <li className="flex items-center gap-1.5">
-                  <Check className="h-3.5 w-3.5 text-[#059669]" /> {plan.maxWorkspaces} workspaces
+                  <Check className="h-3.5 w-3.5 text-emerald-600" /> {plan.maxWorkspaces} workspaces
                 </li>
                 <li className="flex items-center gap-1.5">
-                  <Check className="h-3.5 w-3.5 text-[#059669]" /> {plan.maxAgents} AI agents
+                  <Check className="h-3.5 w-3.5 text-emerald-600" /> {plan.maxAgents} AI agents
                 </li>
                 <li className="flex items-center gap-1.5">
-                  <Check className="h-3.5 w-3.5 text-[#059669]" /> {plan.maxActiveWorkflows ?? 5} active workflows
+                  <Check className="h-3.5 w-3.5 text-emerald-600" /> {plan.maxActiveWorkflows ?? 5} active workflows
                 </li>
                 <li className="flex items-center gap-1.5">
-                  <Check className="h-3.5 w-3.5 text-[#059669]" /> {plan.monthlyAiCredits.toLocaleString()} AI credits a month
+                  <Check className="h-3.5 w-3.5 text-emerald-600" /> {plan.monthlyAiCredits.toLocaleString()} AI credits a month
                 </li>
               </ul>
             </div>
@@ -291,11 +291,11 @@ export function BillingPage() {
 
       {/* Invoices */}
       <Card className="p-5 space-y-3">
-        <h2 className="text-sm font-semibold text-[#111827]">Invoices</h2>
+        <h2 className="text-sm font-semibold text-ink">Invoices</h2>
         {!invoicesQuery.data?.length ? (
-          <p className="text-xs text-[#6B7280]">No paid invoices recorded yet.</p>
+          <p className="text-xs text-ink3">No paid invoices recorded yet.</p>
         ) : (
-          <div className="divide-y divide-[#E5E7EB]">
+          <div className="divide-y divide-line">
             {invoicesQuery.data.map((inv) => (
               <div key={inv.id} className="py-2.5 flex items-center justify-between text-xs">
                 <span className="font-mono">

@@ -72,8 +72,8 @@ export function AdminSecurityPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-display font-bold text-[#111827]">Platform Security &amp; Audit Center</h1>
-        <p className="text-xs text-[#6B7280] mt-0.5">
+        <h1 className="text-xl font-display font-bold text-ink">Platform Security &amp; Audit Center</h1>
+        <p className="text-xs text-ink3 mt-0.5">
           Security audit events, inbound webhook signature failures, customer impersonation logs, API key prefixes, and Super Admin roster.
         </p>
       </div>
@@ -249,8 +249,8 @@ export function AdminSupportPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-display font-bold text-[#111827]">Customer Support</h1>
-          <p className="text-xs text-[#6B7280] mt-0.5">
+          <h1 className="text-xl font-display font-bold text-ink">Customer Support</h1>
+          <p className="text-xs text-ink3 mt-0.5">
             Track escalated customer issues.
           </p>
         </div>
@@ -280,8 +280,8 @@ export function AdminSupportPage() {
             header: 'Issue',
             render: (t) => (
               <div>
-                <p className="font-semibold text-[#111827]">{t.subject}</p>
-                <p className="text-[11px] text-[#6B7280] truncate max-w-md">{t.description}</p>
+                <p className="font-semibold text-ink">{t.subject}</p>
+                <p className="text-[11px] text-ink3 truncate max-w-md">{t.description}</p>
               </div>
             ),
           },
@@ -333,17 +333,17 @@ export function AdminSupportPage() {
           </>
         }
       >
-        <p className="text-xs text-[#374151] whitespace-pre-wrap break-words max-h-60 overflow-y-auto">
+        <p className="text-xs text-ink2 whitespace-pre-wrap break-words max-h-60 overflow-y-auto">
           {openTicket?.description}
         </p>
-        <label className="block mt-4 text-xs font-medium text-[#111827]">
+        <label className="block mt-4 text-xs font-medium text-ink">
           Answer (the customer sees this)
           <textarea
             rows={4}
             maxLength={4000}
             value={answer}
             onChange={(e) => setAnswer(e.target.value)}
-            className="w-full mt-1 p-2.5 rounded-lg border border-[#E5E7EB] text-xs font-normal"
+            className="w-full mt-1 p-2.5 rounded-lg border border-line text-xs font-normal"
           />
         </label>
       </Modal>
@@ -370,11 +370,11 @@ export function AdminSupportPage() {
       >
         <div className="space-y-3">
           <div>
-            <label className="text-xs font-medium text-[#111827]">Organization</label>
+            <label className="text-xs font-medium text-ink">Organization</label>
             <select
               value={ticketForm.organizationId}
               onChange={(e) => setTicketForm((f) => ({ ...f, organizationId: e.target.value }))}
-              className="w-full h-9 mt-1 px-3 rounded-lg border border-[#E5E7EB] text-xs bg-white"
+              className="w-full h-9 mt-1 px-3 rounded-lg border border-line text-xs bg-surface"
             >
               <option value="">Select organization...</option>
               {(orgsQuery.data ?? []).map((o) => (
@@ -390,11 +390,11 @@ export function AdminSupportPage() {
             onChange={(e) => setTicketForm((f) => ({ ...f, subject: e.target.value }))}
           />
           <div>
-            <label className="text-xs font-medium text-[#111827]">Severity</label>
+            <label className="text-xs font-medium text-ink">Severity</label>
             <select
               value={ticketForm.severity}
               onChange={(e) => setTicketForm((f) => ({ ...f, severity: e.target.value }))}
-              className="w-full h-9 mt-1 px-3 rounded-lg border border-[#E5E7EB] text-xs bg-white"
+              className="w-full h-9 mt-1 px-3 rounded-lg border border-line text-xs bg-surface"
             >
               {['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].map((s) => (
                 <option key={s} value={s}>
@@ -404,12 +404,12 @@ export function AdminSupportPage() {
             </select>
           </div>
           <div>
-            <label className="text-xs font-medium text-[#111827]">Description</label>
+            <label className="text-xs font-medium text-ink">Description</label>
             <textarea
               rows={3}
               value={ticketForm.description}
               onChange={(e) => setTicketForm((f) => ({ ...f, description: e.target.value }))}
-              className="w-full mt-1 p-2.5 rounded-lg border border-[#E5E7EB] text-xs"
+              className="w-full mt-1 p-2.5 rounded-lg border border-line text-xs"
             />
           </div>
         </div>
@@ -451,8 +451,8 @@ export function AdminSystemHealthPage() {
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-display font-bold text-[#111827]">System Health &amp; Telemetry</h1>
-          <p className="text-xs text-[#6B7280] mt-0.5">
+          <h1 className="text-xl font-display font-bold text-ink">System Health &amp; Telemetry</h1>
+          <p className="text-xs text-ink3 mt-0.5">
             Live database, Redis, BullMQ queues, background scheduler, object storage, and error telemetry.
           </p>
         </div>
@@ -470,7 +470,7 @@ export function AdminSystemHealthPage() {
               label="PostgreSQL Connectivity"
               value={`${d.database.latencyMs} ms`}
               subtext={d.database.status}
-              icon={<Activity className="h-4 w-4 text-[#059669]" />}
+              icon={<Activity className="h-4 w-4 text-emerald-600" />}
               tone="success"
             />
             <MetricCard
@@ -495,11 +495,11 @@ export function AdminSystemHealthPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <Card className="p-5 space-y-2 text-xs">
-              <h3 className="text-sm font-semibold text-[#111827]">BullMQ Queues</h3>
+              <h3 className="text-sm font-semibold text-ink">BullMQ Queues</h3>
               {Object.entries(d.bullmq.queues).map(([name, counts]) => (
-                <div key={name} className="py-2 border-b border-[#F0F0F0] flex justify-between">
+                <div key={name} className="py-2 border-b border-line flex justify-between">
                   <span className="font-mono font-semibold">{name}</span>
-                  <span className="font-mono text-[#6B7280]">
+                  <span className="font-mono text-ink3">
                     wait {counts.waiting} · act {counts.active} · del {counts.delayed} · fail {counts.failed}
                   </span>
                 </div>
@@ -507,17 +507,17 @@ export function AdminSystemHealthPage() {
             </Card>
 
             <Card className="p-5 space-y-2 text-xs">
-              <h3 className="text-sm font-semibold text-[#111827]">API Process &amp; Worker Telemetry</h3>
-              <div className="flex justify-between py-1.5 border-b border-[#F0F0F0]">
-                <span className="text-[#6B7280]">Node Runtime</span>
+              <h3 className="text-sm font-semibold text-ink">API Process &amp; Worker Telemetry</h3>
+              <div className="flex justify-between py-1.5 border-b border-line">
+                <span className="text-ink3">Node Runtime</span>
                 <span className="font-mono">{d.process.nodeVersion} · Uptime {d.process.uptimeSec}s</span>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-[#F0F0F0]">
-                <span className="text-[#6B7280]">Memory (RSS / Heap)</span>
+              <div className="flex justify-between py-1.5 border-b border-line">
+                <span className="text-ink3">Memory (RSS / Heap)</span>
                 <span className="font-mono">{d.process.rssMb}MB / {d.process.heapUsedMb}MB</span>
               </div>
               <div className="flex justify-between py-1.5">
-                <span className="text-[#6B7280]">Worker Loop &amp; Recovery</span>
+                <span className="text-ink3">Worker Loop &amp; Recovery</span>
                 <span className="font-mono">
                   {d.worker.bullmqRunning ? 'BullMQ Active' : d.worker.running ? 'Polling' : 'Idle'} ·{' '}
                   {d.worker.recoveredStalledExecutions ?? 0} stalled recovered
@@ -564,8 +564,8 @@ export function AdminSettingsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-display font-bold text-[#111827]">Platform Settings &amp; Guardrails</h1>
-        <p className="text-xs text-[#6B7280] mt-0.5">
+        <h1 className="text-xl font-display font-bold text-ink">Platform Settings &amp; Guardrails</h1>
+        <p className="text-xs text-ink3 mt-0.5">
           Manage platform-wide maintenance controls, self-serve registration status, default plans, and trial limits. Infrastructure secrets stay strictly outside UI state.
         </p>
       </div>
@@ -583,10 +583,10 @@ export function AdminSettingsPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
-                      <Settings className="h-3.5 w-3.5 text-[#6B7280]" />
-                      <span className="font-mono text-xs font-semibold text-[#111827]">{item.key}</span>
+                      <Settings className="h-3.5 w-3.5 text-ink3" />
+                      <span className="font-mono text-xs font-semibold text-ink">{item.key}</span>
                     </div>
-                    <p className="text-xs text-[#6B7280] mt-1">{item.description ?? 'Operational configuration'}</p>
+                    <p className="text-xs text-ink3 mt-1">{item.description ?? 'Operational configuration'}</p>
                   </div>
                   {isBool && (
                     <Switch
@@ -602,7 +602,7 @@ export function AdminSettingsPage() {
                       type="text"
                       defaultValue={String(item.value ?? '')}
                       id={`setting-${item.key}`}
-                      className="flex-1 h-8 px-2.5 rounded-lg border border-[#E5E7EB] text-xs font-mono"
+                      className="flex-1 h-8 px-2.5 rounded-lg border border-line text-xs font-mono"
                     />
                     <Button
                       size="sm"

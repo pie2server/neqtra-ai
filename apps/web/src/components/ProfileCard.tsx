@@ -37,10 +37,10 @@ export function ProfileCard() {
     <Card className="p-6 space-y-4">
       <div>
         <div className="flex items-center gap-2">
-          <UserRound className="h-4 w-4 text-[#4B5563]" />
-          <h2 className="text-sm font-semibold text-[#111827]">Your details</h2>
+          <UserRound className="h-4 w-4 text-ink2" />
+          <h2 className="text-sm font-semibold text-ink">Your details</h2>
         </div>
-        <p className="text-xs text-[#6B7280] mt-1">
+        <p className="text-xs text-ink3 mt-1">
           Customers see these, and {user?.email}, when a meeting is assigned to you.
         </p>
       </div>

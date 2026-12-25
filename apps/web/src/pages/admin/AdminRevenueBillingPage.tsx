@@ -87,8 +87,8 @@ export function AdminSubscriptionsPage() {
       header: 'Organization',
       render: (s) => (
         <div>
-          <p className="font-semibold text-[#111827]">{s.organization.name}</p>
-          <p className="text-[11px] text-[#6B7280]">{s.organization.billingEmail ?? s.organization.slug}</p>
+          <p className="font-semibold text-ink">{s.organization.name}</p>
+          <p className="text-[11px] text-ink3">{s.organization.billingEmail ?? s.organization.slug}</p>
         </div>
       ),
     },
@@ -98,7 +98,7 @@ export function AdminSubscriptionsPage() {
       render: (s) => (
         <div>
           <p className="font-medium">{s.plan.name}</p>
-          <p className="text-[11px] text-[#6B7280] font-mono">
+          <p className="text-[11px] text-ink3 font-mono">
             {s.plan.currency} {(s.plan.monthlyPriceCents / 100).toFixed(2)}/mo · {s.provider}
           </p>
         </div>
@@ -119,7 +119,7 @@ export function AdminSubscriptionsPage() {
       header: 'Period End',
       align: 'right',
       render: (s) => (
-        <span className="text-xs text-[#6B7280] tabular-nums">
+        <span className="text-xs text-ink3 tabular-nums">
           {new Date(s.currentPeriodEnd).toLocaleDateString()}
         </span>
       ),
@@ -130,14 +130,14 @@ export function AdminSubscriptionsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-display font-bold text-[#111827]">Subscriptions Directory</h1>
-          <p className="text-xs text-[#6B7280] mt-0.5">
+          <h1 className="text-xl font-display font-bold text-ink">Subscriptions Directory</h1>
+          <p className="text-xs text-ink3 mt-0.5">
             Monitor active, trialing, past-due, and cancelled tenant subscriptions across Stripe and Razorpay.
           </p>
         </div>
         <Link
           to="/admin/plans"
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5E7EB] bg-white text-xs font-medium text-[#111827] hover:bg-[#F3F4F6]"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-line bg-surface text-xs font-medium text-ink hover:bg-well2"
         >
           <CreditCard className="h-3.5 w-3.5" /> Plan Catalog &amp; Quotas
         </Link>
@@ -147,7 +147,7 @@ export function AdminSubscriptionsPage() {
         <select
           value={status}
           onChange={(e) => setStatus(e.target.value)}
-          className="h-9 px-3 rounded-lg border border-[#E5E7EB] bg-white text-xs"
+          className="h-9 px-3 rounded-lg border border-line bg-surface text-xs"
         >
           <option value="ALL">All Statuses</option>
           {['ACTIVE', 'TRIALING', 'PAST_DUE', 'GRACE_PERIOD', 'CANCELLED', 'PAUSED'].map((st) => (
@@ -196,8 +196,8 @@ export function AdminBillingPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-display font-bold text-[#111827]">Billing &amp; Payment Ledger</h1>
-          <p className="text-xs text-[#6B7280] mt-0.5">
+          <h1 className="text-xl font-display font-bold text-ink">Billing &amp; Payment Ledger</h1>
+          <p className="text-xs text-ink3 mt-0.5">
             Webhook-verified Stripe and Razorpay transactions, invoices, failed charges, and refunds.
           </p>
         </div>
@@ -293,7 +293,7 @@ export function AdminBillingPage() {
                   render: (t) => (
                     <div>
                       <p className="font-semibold">{t.provider}</p>
-                      <p className="text-[11px] font-mono text-[#6B7280]">{t.externalPaymentId}</p>
+                      <p className="text-[11px] font-mono text-ink3">{t.externalPaymentId}</p>
                     </div>
                   ),
                 },
@@ -310,14 +310,14 @@ export function AdminBillingPage() {
                 {
                   key: 'note',
                   header: 'Reason',
-                  render: (t) => <span className="text-xs text-[#6B7280]">{t.failureReason ?? '—'}</span>,
+                  render: (t) => <span className="text-xs text-ink3">{t.failureReason ?? '—'}</span>,
                 },
                 {
                   key: 'createdAt',
                   header: 'Recorded',
                   align: 'right',
                   render: (t) => (
-                    <span className="text-xs text-[#6B7280] tabular-nums">
+                    <span className="text-xs text-ink3 tabular-nums">
                       {new Date(t.createdAt).toLocaleString()}
                     </span>
                   ),
@@ -356,7 +356,7 @@ export function AdminBillingPage() {
                   key: 'createdAt',
                   header: 'Date',
                   align: 'right',
-                  render: (i) => <span className="text-xs text-[#6B7280]">{new Date(i.createdAt).toLocaleDateString()}</span>,
+                  render: (i) => <span className="text-xs text-ink3">{new Date(i.createdAt).toLocaleDateString()}</span>,
                 },
               ]}
             />
@@ -371,12 +371,12 @@ export function AdminBillingPage() {
                   description="Cryptographically verified Stripe & Razorpay webhook logs will appear here."
                 />
               ) : (
-                <div className="divide-y divide-[#F0F0F0] text-xs">
+                <div className="divide-y divide-line text-xs">
                   {d.webhookEvents.map((w) => (
                     <div key={w.id} className="py-2.5 flex items-center justify-between gap-2">
                       <div>
                         <span className="font-mono font-semibold">{w.eventType}</span> · {w.provider} ·{' '}
-                        <span className="text-[#6B7280]">{w.externalEventId}</span>
+                        <span className="text-ink3">{w.externalEventId}</span>
                       </div>
                       <Badge variant={w.verified ? 'success' : 'danger'}>
                         {w.verified ? 'Verified' : 'Rejected'}

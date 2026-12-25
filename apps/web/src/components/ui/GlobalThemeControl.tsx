@@ -49,7 +49,7 @@ export function GlobalThemeControl({
         aria-label={`Color theme: ${active.label}`}
         title={`Theme: ${active.label}`}
         style={{ borderColor: shell.border, color: shell.text }}
-        className={`inline-flex items-center justify-center rounded-full border bg-white/80 hover:bg-white text-xs font-semibold shadow-[0_2px_8px_-4px_rgba(20,32,42,0.14)] transition-colors ${
+        className={`inline-flex items-center justify-center rounded-full border bg-surface/80 hover:bg-surface text-xs font-semibold shadow-[0_2px_8px_-4px_rgba(20,32,42,0.14)] transition-colors ${
           compact ? 'h-8 w-8 p-0' : 'gap-1.5 h-8 px-2.5'
         }`}
       >
@@ -77,7 +77,7 @@ export function GlobalThemeControl({
           role="menu"
           aria-label="Choose color theme"
           style={{ borderColor: shell.border }}
-          className={`absolute mt-2 w-44 rounded-2xl border bg-white/95 backdrop-blur-md p-1.5 shadow-[0_20px_48px_-18px_rgba(20,40,56,0.34),0_2px_6px_rgba(20,40,56,0.08)] z-[80] ${
+          className={`absolute mt-2 w-44 rounded-2xl border bg-surface/95 backdrop-blur-md p-1.5 shadow-[0_20px_48px_-18px_rgba(20,40,56,0.34),0_2px_6px_rgba(20,40,56,0.08)] z-[80] ${
             align === 'left' ? 'left-0' : 'right-0'
           }`}
         >

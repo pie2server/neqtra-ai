@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { motion, useMotionValue, useReducedMotion, useSpring } from 'framer-motion';
 import {
   BarChart3,
   Bell,
@@ -15,324 +16,249 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-interface DiagramNode {
+type Side = 'capture' | 'agents' | 'crm' | 'growth';
+interface BoardNode {
   id: string;
   label: string;
   icon: LucideIcon;
-  angleDeg: number;
+  side: Side;
+  /** Place along its edge of the board. */
+  at: number;
 }
 
-const SIZE = 600;
-const CX = 300;
-const CY = 300;
-const INNER_RING_R = 90;
-const OUTER_RING_R = 134;
-const ORBIT_R = 236;
-const CARD_W = 88;
-const CARD_H = 66;
-
-// 12 nodes placed on a true mathematical circle (every 30°, symmetric top/bottom/left/right)
-const NODES: DiagramNode[] = [
-  // Top arc — AI Lead Capture
-  { id: 'email-agent', label: 'AI Email Agent', icon: Mail, angleDeg: -135 },
-  { id: 'unified-inbox', label: 'Unified Inbox', icon: Inbox, angleDeg: -105 },
-  { id: 'intent-ai', label: 'Intent Classifier', icon: Sparkles, angleDeg: -75 },
-  { id: 'whatsapp-sms', label: 'WhatsApp & SMS', icon: MessageSquare, angleDeg: -45 },
-
-  // Right side — Agents & Governance
-  { id: 'sales-agents', label: '7 Sales Agents', icon: Bot, angleDeg: -15 },
-  { id: 'approvals', label: 'Human Approvals', icon: ShieldCheck, angleDeg: 15 },
-
-  // Bottom arc — AI Growth Automations
-  { id: 'booking', label: 'Meeting Booking', icon: Calendar, angleDeg: 45 },
-  { id: 'analytics', label: 'Revenue Analytics', icon: BarChart3, angleDeg: 75 },
-  { id: 'workflows', label: 'Follow-Up Flows', icon: Workflow, angleDeg: 105 },
-  { id: 'smart-alerts', label: 'Smart Alerts', icon: Bell, angleDeg: 135 },
-
-  // Left side — Core CRM & Scheduling
-  { id: 'ai-calendar', label: 'AI Calendar', icon: CalendarCheck, angleDeg: 165 },
-  { id: 'ai-crm', label: 'AI CRM Sync', icon: Database, angleDeg: 195 },
+const NODES: BoardNode[] = [
+  { id: 'email-agent', label: 'AI Email Agent', icon: Mail, side: 'capture', at: 3 },
+  { id: 'unified-inbox', label: 'Unified Inbox', icon: Inbox, side: 'capture', at: 1 },
+  { id: 'intent-ai', label: 'Intent Classifier', icon: Sparkles, side: 'capture', at: -1 },
+  { id: 'whatsapp-sms', label: 'WhatsApp & SMS', icon: MessageSquare, side: 'capture', at: -3 },
+  { id: 'sales-agents', label: '7 Sales Agents', icon: Bot, side: 'agents', at: -1 },
+  { id: 'approvals', label: 'Human Approvals', icon: ShieldCheck, side: 'agents', at: 1 },
+  { id: 'booking', label: 'Meeting Booking', icon: Calendar, side: 'growth', at: -3 },
+  { id: 'analytics', label: 'Revenue Analytics', icon: BarChart3, side: 'growth', at: -1 },
+  { id: 'workflows', label: 'Follow-Up Flows', icon: Workflow, side: 'growth', at: 1 },
+  { id: 'smart-alerts', label: 'Smart Alerts', icon: Bell, side: 'growth', at: 3 },
+  { id: 'ai-calendar', label: 'AI Calendar', icon: CalendarCheck, side: 'crm', at: 1 },
+  { id: 'ai-crm', label: 'AI CRM Sync', icon: Database, side: 'crm', at: -1 },
 ];
 
-function getNodeGeometry(node: DiagramNode) {
-  const rad = (node.angleDeg * Math.PI) / 180;
-  const ux = Math.cos(rad);
-  const uy = Math.sin(rad);
+const COLOR: Record<Side, string> = { capture: '#39C95A', agents: '#6D7AFF', crm: '#FF6B5E', growth: '#FFB454' };
 
-  const x = CX + ux * ORBIT_R;
-  const y = CY + uy * ORBIT_R;
+const UNIT = 44;
+const W = 900;
+const H = 620;
+/** A place on the board (x to the lower right, y to the lower left, z up) as a point in the drawing. */
+const iso = (x: number, y: number, z = 0): [number, number] => [
+  W / 2 + (x - y) * UNIT * 0.866,
+  300 + (x + y) * UNIT * 0.5 - z,
+];
+const points = (...list: [number, number][]) => list.map((p) => p.map((n) => n.toFixed(1)).join(',')).join(' ');
+const place = (n: BoardNode): [number, number] =>
+  n.side === 'capture' ? [-4, n.at] : n.side === 'growth' ? [4, n.at] : n.side === 'agents' ? [n.at, -4] : [n.at, 4];
 
-  const startX = CX + ux * OUTER_RING_R;
-  const startY = CY + uy * OUTER_RING_R;
+/** Along the lines of the board, from the block to the middle. */
+function route(n: BoardNode): string {
+  const [x, y] = place(n);
+  const across = n.side === 'capture' || n.side === 'growth';
+  const stops: [number, number][] = across
+    ? [[x, y], [x / 2, y], [x / 2, 0], [0, 0]]
+    : [[x, y], [x, y / 2], [0, y / 2], [0, 0]];
+  // Work goes in from the channels and out to the automations
+  if (n.side === 'growth' || n.side === 'agents') stops.reverse();
+  return `M${stops.map(([a, b]) => iso(a, b).map((v) => v.toFixed(1)).join(' ')).join('L')}`;
+}
 
-  const halfW = CARD_W / 2 + 9;
-  const halfH = CARD_H / 2 + 9;
-  const tx = Math.abs(ux) > 1e-6 ? halfW / Math.abs(ux) : Infinity;
-  const ty = Math.abs(uy) > 1e-6 ? halfH / Math.abs(uy) : Infinity;
-  const margin = Math.min(tx, ty);
-  const endDist = Math.max(OUTER_RING_R + 14, ORBIT_R - margin);
+function Box({ x, y, half, z = 0, tall, top, left, right, stroke }: {
+  x: number; y: number; half: number; z?: number; tall: number; top: string; left: string; right: string; stroke: string;
+}) {
+  const [a, b, c, d] = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [x + i * half, y + j * half] as const);
+  const up = z + tall;
+  return (
+    <g stroke={stroke} strokeWidth="1" strokeLinejoin="round">
+      <polygon points={points(iso(...d, up), iso(...c, up), iso(...c, z), iso(...d, z))} fill={left} />
+      <polygon points={points(iso(...c, up), iso(...b, up), iso(...b, z), iso(...c, z))} fill={right} />
+      <polygon points={points(iso(...a, up), iso(...b, up), iso(...c, up), iso(...d, up))} fill={top} />
+    </g>
+  );
+}
 
-  const endX = CX + ux * endDist;
-  const endY = CY + uy * endDist;
-
-  return { x, y, startX, startY, endX, endY };
+/** Lies flat on the board, along the edge that rises to the right. */
+function GroundText({ x, y, children }: { x: number; y: number; children: string }) {
+  const [e, f] = iso(x, y);
+  return (
+    <text
+      transform={`matrix(0.866 -0.5 0.866 0.5 ${e} ${f})`}
+      textAnchor="middle"
+      fontSize="15"
+      fontWeight="600"
+      letterSpacing="1.2"
+      fill="#DDE2FA"
+      className="font-display"
+    >
+      {children}
+    </text>
+  );
 }
 
 export function HeroIntelligenceDiagram() {
-  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [active, setActive] = useState<string | null>(null);
+  const reduce = useReducedMotion();
+  const x = useSpring(useMotionValue(0), { stiffness: 60, damping: 18 });
+  const y = useSpring(useMotionValue(0), { stiffness: 60, damping: 18 });
+  const [hubX, hubY] = iso(0, 0, 22);
 
   return (
-    <div className="w-full max-w-[500px] lg:max-w-[min(500px,calc(100vh-14.5rem))] select-none">
-      {/* Desktop & Tablet: True 360° Circular Orbital Diagram */}
-      <div className="hidden sm:block relative w-full aspect-square">
-        {/* Background SVG layer: rings, curved labels, dashed spokes, endpoint dots */}
-        <svg
-          viewBox={`0 0 ${SIZE} ${SIZE}`}
-          className="absolute inset-0 w-full h-full overflow-visible"
-          role="img"
-          aria-label="Neqtra AI Intelligence Layer connecting AI Lead Capture channels, CRM, approvals, and AI Growth Automations"
-        >
-          <defs>
-            <radialGradient id="neqtraHubHalo" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="#39C95A" stopOpacity="0.16" />
-              <stop offset="55%" stopColor="#2EB34D" stopOpacity="0.06" />
-              <stop offset="100%" stopColor="#F8F9FB" stopOpacity="0" />
-            </radialGradient>
+    <div className="w-full select-none">
+      <motion.svg
+        viewBox={`0 0 ${W} ${H}`}
+        style={reduce ? undefined : { x, y }}
+        onPointerMove={(e) => {
+          const box = e.currentTarget.getBoundingClientRect();
+          x.set(((e.clientX - box.left) / box.width - 0.5) * -16);
+          y.set(((e.clientY - box.top) / box.height - 0.5) * -12);
+        }}
+        onPointerLeave={() => {
+          x.set(0);
+          y.set(0);
+          setActive(null);
+        }}
+        className="hero-board block w-full h-auto overflow-visible"
+        role="img"
+        aria-label="Neqtra AI Intelligence Layer connecting AI Lead Capture channels, CRM, approvals, and AI Growth Automations"
+      >
+        <defs>
+          <linearGradient id="board-top" x1="0" y1="0" x2="0.3" y2="1">
+            <stop offset="0" stopColor="#141A3A" />
+            <stop offset="1" stopColor="#080B1C" />
+          </linearGradient>
+          <linearGradient id="board-side" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="#2B36B8" />
+            <stop offset="1" stopColor="#1A2070" />
+          </linearGradient>
+          <linearGradient id="hub-side" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="#39C95A" />
+            <stop offset="0.5" stopColor="#6D7AFF" />
+            <stop offset="1" stopColor="#FF6B5E" />
+          </linearGradient>
+          <radialGradient id="hub-glow">
+            <stop offset="0" stopColor="#6D7AFF" stopOpacity="0.55" />
+            <stop offset="1" stopColor="#6D7AFF" stopOpacity="0" />
+          </radialGradient>
+        </defs>
 
-            <linearGradient id="neqtraOuterRing" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#FFFFFF" />
-              <stop offset="60%" stopColor="#F6FBF9" />
-              <stop offset="100%" stopColor="#EFFAF1" />
-            </linearGradient>
+        <Box x={0} y={0} half={5.2} z={-20} tall={20} top="url(#board-top)" left="url(#board-side)" right="#141A5C" stroke="#2A3480" />
+        <g stroke="#3A47A8" strokeOpacity="0.4" strokeWidth="1">
+          {Array.from({ length: 11 }, (_, i) => i - 5).map((i) => (
+            <g key={i}>
+              <line {...lineBetween([i, -5.2], [i, 5.2])} />
+              <line {...lineBetween([-5.2, i], [5.2, i])} />
+            </g>
+          ))}
+        </g>
 
-            <linearGradient id="neqtraInnerRing" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#FFFFFF" />
-              <stop offset="100%" stopColor="#F4FBF8" />
-            </linearGradient>
+        {/* The two platforms */}
+        <polygon points={points(iso(-4.75, -4.1), iso(-3.25, -4.1), iso(-3.25, 4.1), iso(-4.75, 4.1))} fill="#39C95A" fillOpacity="0.16" stroke="#39C95A" strokeOpacity="0.55" />
+        <polygon points={points(iso(3.25, -4.1), iso(4.75, -4.1), iso(4.75, 4.1), iso(3.25, 4.1))} fill="#FFB454" fillOpacity="0.13" stroke="#FFB454" strokeOpacity="0.5" />
+        <GroundText x={-2.5} y={0}>AI LEAD CAPTURE</GroundText>
+        <GroundText x={2.5} y={-2.6}>AI GROWTH AUTOMATIONS</GroundText>
 
-            <filter id="neqtraRingShadow" x="-25%" y="-25%" width="150%" height="150%">
-              <feDropShadow dx="0" dy="10" stdDeviation="16" floodColor="#171717" floodOpacity="0.08" />
-            </filter>
+        {/* Lines, and the work that travels over them */}
+        {NODES.map((n, i) => {
+          const on = active === n.id;
+          return (
+            <g key={n.id}>
+              <path
+                d={route(n)}
+                fill="none"
+                stroke={COLOR[n.side]}
+                strokeWidth={on ? 2.5 : 1.4}
+                strokeOpacity={on ? 1 : active ? 0.18 : 0.5}
+                strokeDasharray={on ? undefined : '3 5'}
+                className="transition-[stroke-opacity] duration-300"
+              />
+              {!reduce &&
+                [0, 1].map((k) => (
+                  <polygon key={k} points="0,-4 7,0 0,4 -7,0" fill={COLOR[n.side]} opacity={active && !on ? 0.2 : 1}>
+                    <animateMotion
+                      dur={`${3.6 + (i % 4) * 0.7}s`}
+                      begin={`${-(i * 0.83 + k * 1.9)}s`}
+                      repeatCount="indefinite"
+                      path={route(n)}
+                    />
+                  </polygon>
+                ))}
+            </g>
+          );
+        })}
 
-            <filter id="neqtraHubShadow" x="-35%" y="-35%" width="170%" height="170%">
-              <feDropShadow dx="0" dy="6" stdDeviation="12" floodColor="#171717" floodOpacity="0.10" />
-            </filter>
-
-            {/* Curved text paths centered cleanly within each ring band */}
-            <path
-              id="neqtra-arc-intelligence"
-              d="M 236.25 282.92 A 66 66 0 0 1 363.75 282.92"
-              fill="none"
-            />
-            <path
-              id="neqtra-arc-lead-capture"
-              d="M 200.31 253.51 A 110 110 0 0 1 399.69 253.51"
-              fill="none"
-            />
-            <path
-              id="neqtra-arc-growth-automations"
-              d="M 193.96 349.45 A 117 117 0 0 0 406.04 349.45"
-              fill="none"
-            />
-          </defs>
-
-          {/* Soft ambient glow */}
-          <circle cx={CX} cy={CY} r={220} fill="url(#neqtraHubHalo)" />
-
-          {/* Subtle outer circular orbit guide ring */}
-          <circle
-            cx={CX}
-            cy={CY}
-            r={ORBIT_R}
-            fill="none"
-            stroke="#CBD5E1"
-            strokeOpacity="0.55"
-            strokeWidth="1"
-            strokeDasharray="4 6"
-          />
-
-          {/* Dashed radial spokes + endpoint dots */}
-          {NODES.map((node) => {
-            const { startX, startY, endX, endY } = getNodeGeometry(node);
-            const isHovered = hoveredId === node.id;
-
+        {/* Far blocks first, so that near ones stand in front */}
+        {[...NODES, null]
+          .sort((a, b) => depth(a) - depth(b))
+          .map((n, i) => {
+            if (!n) {
+              return (
+                <g key="hub">
+                  <circle cx={hubX} cy={hubY} r="120" fill="url(#hub-glow)" className="hero-hub-glow" />
+                  <Box x={0} y={0} half={1.15} tall={22} top="#0B0F26" left="url(#hub-side)" right="#3541C9" stroke="#8791FF" />
+                  <g className="hero-hub-mark">
+                    <image href="/neqtra-mark.png" x={hubX - 31} y={hubY - 52} width="62" height="51" style={{ filter: 'brightness(1.75) saturate(1.15)' }} />
+                  </g>
+                  <text x={hubX} y={hubY + 94} textAnchor="middle" fontSize="13" fontWeight="600" letterSpacing="1" fill="#F1F3FC" className="font-display">
+                    INTELLIGENCE LAYER
+                  </text>
+                </g>
+              );
+            }
+            const [bx, by] = place(n);
+            const [cx, cy] = iso(bx, by, 30);
+            const on = active === n.id;
+            const outward = n.side === 'capture' || n.side === 'crm' ? -1 : 1;
+            const Icon = n.icon;
             return (
-              <g key={`spoke-${node.id}`}>
-                <line
-                  x1={startX}
-                  y1={startY}
-                  x2={endX}
-                  y2={endY}
-                  stroke={isHovered ? '#2EB34D' : '#94A3B8'}
-                  strokeOpacity={isHovered ? 0.95 : 0.6}
-                  strokeWidth={isHovered ? 1.75 : 1.2}
-                  strokeDasharray="3 3.5"
-                />
-                {isHovered && (
-                  <circle cx={endX} cy={endY} r={7.5} fill="#39C95A" fillOpacity="0.2" />
-                )}
-                <circle cx={endX} cy={endY} r={isHovered ? 4 : 3.2} fill="#39C95A" />
+              <g key={n.id} className="hero-block" style={{ animationDelay: `${0.15 + i * 0.06}s` }} onPointerEnter={() => setActive(n.id)}>
+                <g style={{ transform: on ? 'translateY(-10px)' : 'none', transition: 'transform 320ms cubic-bezier(0.22,1,0.36,1)' }}>
+                  <Box x={bx} y={by} half={0.62} tall={30} top={on ? '#1D2550' : '#10152F'} left={COLOR[n.side]} right={`${COLOR[n.side]}99`} stroke={on ? '#FFFFFF' : '#2D376E'} />
+                  <Icon x={cx - 12} y={cy - 12} width={24} height={24} color="#FFFFFF" strokeWidth={1.9} />
+                </g>
+                <text
+                  x={cx + outward * 50}
+                  y={cy + (n.side === 'capture' || n.side === 'agents' ? -8 : 34)}
+                  textAnchor={outward < 0 ? 'end' : 'start'}
+                  fontSize="16"
+                  fontWeight="500"
+                  fill={on ? '#FFFFFF' : '#C6CDEB'}
+                  className="hidden sm:block transition-colors"
+                >
+                  {n.label}
+                </text>
               </g>
             );
           })}
+      </motion.svg>
 
-          {/* Outer concentric ring */}
-          <circle
-            cx={CX}
-            cy={CY}
-            r={OUTER_RING_R}
-            fill="url(#neqtraOuterRing)"
-            stroke="#C8EED0"
-            strokeWidth="1.25"
-            filter="url(#neqtraRingShadow)"
-          />
-
-          {/* Inner concentric ring */}
-          <circle
-            cx={CX}
-            cy={CY}
-            r={INNER_RING_R}
-            fill="url(#neqtraInnerRing)"
-            stroke="#E2E8F0"
-            strokeWidth="1.25"
-          />
-
-          {/* Curved ring labels — unobstructed */}
-          <text
-            fill="#171717"
-            fontSize="9.2"
-            fontWeight="700"
-            letterSpacing="1.6"
-            className="font-display"
-          >
-            <textPath href="#neqtra-arc-intelligence" startOffset="50%" textAnchor="middle">
-              INTELLIGENCE LAYER
-            </textPath>
-          </text>
-
-          <text
-            fill="#269641"
-            fontSize="10"
-            fontWeight="700"
-            letterSpacing="1.8"
-            className="font-display"
-          >
-            <textPath href="#neqtra-arc-lead-capture" startOffset="50%" textAnchor="middle">
-              AI LEAD CAPTURE
-            </textPath>
-          </text>
-
-          <text
-            fill="#269641"
-            fontSize="10"
-            fontWeight="700"
-            letterSpacing="1.5"
-            className="font-display"
-          >
-            <textPath href="#neqtra-arc-growth-automations" startOffset="50%" textAnchor="middle">
-              AI GROWTH AUTOMATIONS
-            </textPath>
-          </text>
-
-          {/* Center white hub */}
-          <circle
-            cx={CX}
-            cy={CY}
-            r={46}
-            fill="#FFFFFF"
-            stroke="#E2E8F0"
-            strokeWidth="1.25"
-            filter="url(#neqtraHubShadow)"
-          />
-        </svg>
-
-        {/* Center Brand Hub (Neqtra AI icon mark aligned to exact center) */}
-        <div
-          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center pointer-events-none"
-          aria-hidden="true"
-        >
-          <img
-            src="/neqtra-mark.png"
-            alt=""
-            className="h-11 w-auto object-contain animate-neqtra-flip"
-          />
-        </div>
-
-        {/* Floating HTML feature cards positioned on the exact 360° circle */}
-        {NODES.map((node) => {
-          const Icon = node.icon;
-          const { x, y } = getNodeGeometry(node);
-          const isHovered = hoveredId === node.id;
-
+      {/* Phones: the names don't fit on the board */}
+      <ul className="sm:hidden mt-4 grid grid-cols-2 gap-2">
+        {NODES.map((n) => {
+          const Icon = n.icon;
           return (
-            <div
-              key={node.id}
-              style={{
-                left: `${(x / SIZE) * 100}%`,
-                top: `${(y / SIZE) * 100}%`,
-                width: `${(CARD_W / SIZE) * 100}%`,
-              }}
-              onMouseEnter={() => setHoveredId(node.id)}
-              onMouseLeave={() => setHoveredId(null)}
-              className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-white px-2 py-2 flex flex-col items-center justify-center text-center border transition-all duration-200 cursor-default ${
-                isHovered
-                  ? 'border-[#39C95A] shadow-[0_10px_24px_rgba(57,201,90,0.18)] -translate-y-[54%] z-10'
-                  : 'border-[#E2E8F0] shadow-[0_6px_18px_rgba(15,23,42,0.06)]'
-              }`}
-            >
-              <div
-                className={`h-7 w-7 rounded-xl flex items-center justify-center mb-1.5 transition-colors ${
-                  isHovered
-                    ? 'bg-[#2EB34D] text-white'
-                    : 'bg-[#EFFAF1] text-[#2EB34D]'
-                }`}
-              >
-                <Icon className="h-4 w-4" strokeWidth={2.1} />
-              </div>
-              <span className="text-[10px] leading-[1.2] font-semibold text-[#171717] tracking-[-0.01em]">
-                {node.label}
-              </span>
-            </div>
+            <li key={n.id} className="flex items-center gap-2.5 rounded-xl border border-line bg-surface/70 px-3 py-2.5 text-xs font-medium text-ink">
+              <Icon className="h-4 w-4 shrink-0" style={{ color: COLOR[n.side] }} aria-hidden="true" />
+              {n.label}
+            </li>
           );
         })}
-      </div>
-
-      {/* Mobile fallback: crisp centered hub + 2-column capability cards */}
-      <div className="sm:hidden rounded-2xl border border-[#E2E8F0] bg-white/90 p-5 shadow-sm">
-        <div className="flex flex-col items-center text-center mb-5">
-          <div className="h-12 w-12 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm flex items-center justify-center mb-2.5 p-2">
-            <img
-              src="/neqtra-mark.png"
-              alt="Neqtra AI"
-              className="h-7 w-auto object-contain animate-neqtra-flip"
-            />
-          </div>
-          <p className="text-[10px] font-display font-bold uppercase tracking-[0.16em] text-[#269641]">
-            Intelligence Layer
-          </p>
-          <p className="text-xs text-[#64748B] mt-0.5">
-            AI Lead Capture &amp; Growth Automations
-          </p>
-        </div>
-        <div className="grid grid-cols-2 gap-2.5">
-          {NODES.map((node) => {
-            const Icon = node.icon;
-            return (
-              <div
-                key={node.id}
-                className="flex items-center gap-2.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-2.5 shadow-[0_2px_8px_rgba(15,23,42,0.04)]"
-              >
-                <div className="h-7 w-7 shrink-0 rounded-lg flex items-center justify-center bg-[#EFFAF1] text-[#2EB34D]">
-                  <Icon className="h-3.5 w-3.5" strokeWidth={2.1} />
-                </div>
-                <span className="text-[11px] font-semibold text-[#171717] leading-tight">
-                  {node.label}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      </ul>
     </div>
   );
+}
+
+function depth(n: BoardNode | null): number {
+  if (!n) return 0.5;
+  const [x, y] = place(n);
+  return x + y;
+}
+
+function lineBetween(from: [number, number], to: [number, number]) {
+  const [x1, y1] = iso(...from);
+  const [x2, y2] = iso(...to);
+  return { x1, y1, x2, y2 };
 }

@@ -139,8 +139,8 @@ export function ContactsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-display font-bold text-[#111827]">Contacts</h1>
-          <p className="text-xs text-[#6B7280] mt-0.5">
+          <h1 className="text-xl font-display font-bold text-ink">Contacts</h1>
+          <p className="text-xs text-ink3 mt-0.5">
             Tenant-isolated contact directory linked to leads and multi-channel conversations.
           </p>
         </div>
@@ -158,7 +158,7 @@ export function ContactsPage() {
       </div>
 
       <Card className="overflow-hidden">
-        <div className="p-4 border-b border-[#E5E7EB] flex items-center justify-between gap-3">
+        <div className="p-4 border-b border-line flex items-center justify-between gap-3">
           <SearchInput
             value={search}
             onChange={setSearch}
@@ -196,10 +196,10 @@ export function ContactsPage() {
                   <div className="flex items-center gap-2.5">
                     <ContactAvatar firstName={c.firstName} lastName={c.lastName} size="sm" />
                     <div>
-                      <p className="font-semibold text-[#111827]">
+                      <p className="font-semibold text-ink">
                         {c.firstName} {c.lastName ?? ''}
                       </p>
-                      <p className="text-[11px] text-[#6B7280]">{c.email ?? c.phone ?? '—'}</p>
+                      <p className="text-[11px] text-ink3">{c.email ?? c.phone ?? '—'}</p>
                     </div>
                   </div>
                 ),
@@ -220,7 +220,7 @@ export function ContactsPage() {
                 key: 'links',
                 header: 'Activity',
                 render: (c) => (
-                  <span className="text-[#6B7280]">
+                  <span className="text-ink3">
                     {c._count.leads} leads · {c._count.conversations} threads
                   </span>
                 ),
@@ -232,7 +232,7 @@ export function ContactsPage() {
                 render: (c) => (
                   <button
                     onClick={() => setDeleteId(c.id)}
-                    className="p-1 text-[#9CA3AF] hover:text-[#DC2626]"
+                    className="p-1 text-ink4 hover:text-red-600"
                     aria-label="Delete contact"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -246,12 +246,12 @@ export function ContactsPage() {
 
       {/* Create Contact Modal */}
       {createOpen && (
-        <DialogOverlay onClose={() => setCreateOpen(false)} className="fixed inset-0 z-50 bg-[#111827]/35 flex items-center justify-center p-4">
+        <DialogOverlay onClose={() => setCreateOpen(false)} className="fixed inset-0 z-50 bg-[#060814]/35 flex items-center justify-center p-4">
           <div
-            className="w-full max-w-md bg-white border border-[#E5E7EB] rounded-xl shadow-elevated p-5 space-y-4"
+            className="w-full max-w-md bg-surface border border-line rounded-xl shadow-elevated p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="text-sm font-semibold text-[#111827]">Add Contact</h3>
+            <h3 className="text-sm font-semibold text-ink">Add Contact</h3>
             <div className="grid grid-cols-2 gap-3">
               <Input
                 label="First Name"
@@ -312,17 +312,17 @@ export function ContactsPage() {
 
       {/* CSV Import Modal */}
       {importOpen && (
-        <DialogOverlay onClose={() => setImportOpen(false)} className="fixed inset-0 z-50 bg-[#111827]/35 flex items-center justify-center p-4">
+        <DialogOverlay onClose={() => setImportOpen(false)} className="fixed inset-0 z-50 bg-[#060814]/35 flex items-center justify-center p-4">
           <div
-            className="w-full max-w-lg bg-white border border-[#E5E7EB] rounded-xl shadow-elevated p-5 space-y-4"
+            className="w-full max-w-lg bg-surface border border-line rounded-xl shadow-elevated p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="text-sm font-semibold text-[#111827]">Import Contacts via CSV</h3>
+            <h3 className="text-sm font-semibold text-ink">Import Contacts via CSV</h3>
             <textarea
               rows={6}
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
-              className="w-full rounded-lg border border-[#E5E7EB] p-3 font-mono text-xs"
+              className="w-full rounded-lg border border-line p-3 font-mono text-xs"
             />
             <div className="flex justify-end gap-2">
               <Button variant="secondary" size="sm" onClick={() => setImportOpen(false)}>

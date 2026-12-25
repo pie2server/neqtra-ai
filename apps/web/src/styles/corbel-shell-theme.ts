@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import type { CorbelPalette } from '../components/charts/CorbelCharts';
 
 export interface ShellPaletteTokens {
@@ -19,9 +19,27 @@ export interface ShellPaletteTokens {
   logoFilter: string;
 }
 
-export const CORBEL_PALETTE_STORAGE_KEY = 'neqtra_corbel_palette';
+// The new name lets everyone start in Night once, whatever they had picked before the redesign.
+export const CORBEL_PALETTE_STORAGE_KEY = 'neqtra_palette';
 
 export const CORBEL_SHELL_THEMES: Record<CorbelPalette, ShellPaletteTokens> = {
+  night: {
+    bg: 'linear-gradient(180deg, rgba(12,16,36,0.94) 0%, rgba(8,11,26,0.94) 100%)',
+    border: '#1f2747',
+    divider: 'rgba(146,155,189,0.14)',
+    activeBg: '#4c5bff',
+    activeText: '#ffffff',
+    activeIcon: '#ffffff',
+    hoverBg: 'rgba(146,155,189,0.12)',
+    accentSoft: '#1b2250',
+    accentText: '#b4bcff',
+    text: '#f1f3fc',
+    muted: '#929bbd',
+    tooltipBg: '#252d50',
+    tooltipDot: '#39c95a',
+    bannerBg: 'radial-gradient(90% 160% at 100% 0%, rgba(76,91,255,0.55) 0%, transparent 60%), linear-gradient(135deg, #141a3d 0%, #0b0f24 100%)',
+    logoFilter: 'invert(1) hue-rotate(180deg) saturate(1.15)',
+  },
   pastel: {
     bg: 'linear-gradient(180deg, rgba(244,248,252,0.96) 0%, rgba(241,248,245,0.96) 55%, rgba(249,243,242,0.96) 100%)',
     border: 'rgba(20,32,42,0.09)',
@@ -99,7 +117,7 @@ export function readStoredCorbelPalette(): CorbelPalette {
   } catch {
     // ignore storage errors
   }
-  return 'pastel';
+  return 'night';
 }
 
 export function setStoredCorbelPalette(next: CorbelPalette): void {
@@ -137,4 +155,16 @@ export function useCorbelPalette(): [CorbelPalette, (next: CorbelPalette) => voi
   };
 
   return [palette, update];
+}
+
+/** The website is always in Night. The dashboard and the admin area are when that palette is chosen. */
+export function useNightLook(pathname: string): { night: boolean; dashboard: boolean } {
+  const [palette] = useCorbelPalette();
+  const dashboard = /^\/(app|admin)(\/|$)/.test(pathname);
+  const night = palette === 'night' || !dashboard;
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('night', night);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', night ? '#060814' : '#ffffff');
+  }, [night]);
+  return { night, dashboard };
 }

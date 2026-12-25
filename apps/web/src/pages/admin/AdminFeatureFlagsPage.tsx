@@ -137,17 +137,17 @@ export function AdminFeatureFlagsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-display font-bold text-[#111827]">
+        <h1 className="text-xl font-display font-bold text-ink">
           Feature Flags & Live User App Controls
         </h1>
-        <p className="text-xs text-[#6B7280] mt-0.5">
+        <p className="text-xs text-ink3 mt-0.5">
           Toggle global or per-tenant feature flags. Built-in control keys immediately update the User Dashboard (`/app`).
         </p>
       </div>
 
       {/* Live User App Control Presets */}
       <Card className="p-5 space-y-3">
-        <h2 className="text-sm font-semibold text-[#111827]">Built-In User App Controls</h2>
+        <h2 className="text-sm font-semibold text-ink">Built-In User App Controls</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {CONTROL_PRESETS.map((preset) => {
             const existing = globalFlagMap.get(preset.key);
@@ -155,18 +155,18 @@ export function AdminFeatureFlagsPage() {
             return (
               <div
                 key={preset.key}
-                className="p-3.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] flex flex-col justify-between gap-3"
+                className="p-3.5 rounded-xl border border-line bg-well flex flex-col justify-between gap-3"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-mono font-semibold text-[#111827]">
+                    <span className="text-xs font-mono font-semibold text-ink">
                       {preset.key}
                     </span>
                     <Badge variant={currentEnabled ? 'success' : 'neutral'}>
                       {currentEnabled ? 'ON' : 'OFF'}
                     </Badge>
                   </div>
-                  <p className="text-[11px] text-[#6B7280] mt-1">
+                  <p className="text-[11px] text-ink3 mt-1">
                     {existing?.description ?? preset.description}
                   </p>
                 </div>
@@ -196,8 +196,8 @@ export function AdminFeatureFlagsPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <Card className="lg:col-span-4 p-5 space-y-3 h-fit">
-          <h2 className="text-sm font-semibold text-[#111827] flex items-center gap-2">
-            <Flag className="h-4 w-4 text-[#4B5563]" /> Add / Override Flag
+          <h2 className="text-sm font-semibold text-ink flex items-center gap-2">
+            <Flag className="h-4 w-4 text-ink2" /> Add / Override Flag
           </h2>
           <Input
             label="Flag Key"
@@ -212,13 +212,13 @@ export function AdminFeatureFlagsPage() {
             onChange={(e) => setForm({ ...form, description: e.target.value })}
           />
           <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">
+            <label className="block text-xs font-medium text-ink2 mb-1">
               Target Scope
             </label>
             <select
               value={form.organizationId}
               onChange={(e) => setForm({ ...form, organizationId: e.target.value })}
-              className="w-full h-9 rounded-lg border border-[#E5E7EB] px-2.5 text-xs bg-white"
+              className="w-full h-9 rounded-lg border border-line px-2.5 text-xs bg-surface"
             >
               <option value="">Global (All Tenants)</option>
               {(tenantsQuery.data ?? []).map((t) => (
@@ -229,7 +229,7 @@ export function AdminFeatureFlagsPage() {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">
+            <label className="block text-xs font-medium text-ink2 mb-1">
               Rollout Percentage ({form.rolloutPercent}%)
             </label>
             <input
@@ -248,7 +248,7 @@ export function AdminFeatureFlagsPage() {
             value={form.allowedPlanCodes}
             onChange={(e) => setForm({ ...form, allowedPlanCodes: e.target.value })}
           />
-          <label className="flex items-center gap-2 text-xs text-[#374151]">
+          <label className="flex items-center gap-2 text-xs text-ink2">
             <input
               type="checkbox"
               checked={form.enabled}
@@ -279,8 +279,8 @@ export function AdminFeatureFlagsPage() {
         </Card>
 
         <Card className="lg:col-span-8 overflow-hidden">
-          <div className="p-4 border-b border-[#E5E7EB]">
-            <h2 className="text-sm font-semibold text-[#111827]">All Configured Flags</h2>
+          <div className="p-4 border-b border-line">
+            <h2 className="text-sm font-semibold text-ink">All Configured Flags</h2>
           </div>
           {flagsQuery.isLoading ? (
             <div className="p-4 space-y-2">
@@ -288,16 +288,16 @@ export function AdminFeatureFlagsPage() {
               <Skeleton className="h-12 w-full" />
             </div>
           ) : !(flagsQuery.data ?? []).length ? (
-            <p className="p-6 text-xs text-[#6B7280] text-center">
+            <p className="p-6 text-xs text-ink3 text-center">
               No custom feature flags stored yet. Toggle a preset above or add one on the left.
             </p>
           ) : (
-            <div className="divide-y divide-[#E5E7EB]">
+            <div className="divide-y divide-line">
               {(flagsQuery.data ?? []).map((f) => (
                 <div key={f.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-mono font-semibold text-[#111827]">{f.key}</span>
+                      <span className="text-xs font-mono font-semibold text-ink">{f.key}</span>
                       <Badge variant={f.organizationId ? 'warning' : 'brand'}>
                         {f.organization ? f.organization.name : 'Global'}
                       </Badge>
@@ -312,7 +312,7 @@ export function AdminFeatureFlagsPage() {
                       )}
                     </div>
                     {f.description && (
-                      <p className="text-[11px] text-[#6B7280] mt-1">{f.description}</p>
+                      <p className="text-[11px] text-ink3 mt-1">{f.description}</p>
                     )}
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -324,7 +324,7 @@ export function AdminFeatureFlagsPage() {
                       {f.enabled ? 'Disable' : 'Enable'}
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => deleteMutation.mutate(f.id)}>
-                      <Trash2 className="h-3.5 w-3.5 text-[#DC2626]" />
+                      <Trash2 className="h-3.5 w-3.5 text-red-600" />
                     </Button>
                   </div>
                 </div>

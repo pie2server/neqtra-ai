@@ -50,7 +50,7 @@ export function AvailabilityPanel({ settings }: { settings: BookingSettings }) {
     >
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         <Card className="p-5 space-y-4">
-          <h2 className="text-sm font-semibold text-[#111827]">Booking hours</h2>
+          <h2 className="text-sm font-semibold text-ink">Booking hours</h2>
           <Labelled label="Your time zone">
             <select
               value={form.timezone}
@@ -72,14 +72,14 @@ export function AvailabilityPanel({ settings }: { settings: BookingSettings }) {
 
         <div className="space-y-5">
           <Card className="p-5 space-y-3">
-            <h2 className="text-sm font-semibold text-[#111827]">Days off and special hours</h2>
+            <h2 className="text-sm font-semibold text-ink">Days off and special hours</h2>
             {!form.dateOverrides.length && (
-              <p className="text-xs text-[#6B7280]">
+              <p className="text-xs text-ink3">
                 Add holidays, or different hours for certain dates.
               </p>
             )}
             {form.dateOverrides.map((o, i) => (
-              <div key={i} className="rounded-lg border border-[#E5E7EB] p-3 space-y-2">
+              <div key={i} className="rounded-lg border border-line p-3 space-y-2">
                 <div className="flex items-center gap-2">
                   <input
                     type="date"
@@ -94,7 +94,7 @@ export function AvailabilityPanel({ settings }: { settings: BookingSettings }) {
                     }
                     className={`${field} min-w-0 flex-1`}
                   />
-                  <span className="text-xs text-[#6B7280]">to</span>
+                  <span className="text-xs text-ink3">to</span>
                   <input
                     type="date"
                     required
@@ -110,7 +110,7 @@ export function AvailabilityPanel({ settings }: { settings: BookingSettings }) {
                     onClick={() =>
                       set({ dateOverrides: form.dateOverrides.filter((_, j) => j !== i) })
                     }
-                    className="text-[#6B7280] hover:text-[#DC2626]"
+                    className="text-ink3 hover:text-red-600"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -152,16 +152,16 @@ export function AvailabilityPanel({ settings }: { settings: BookingSettings }) {
           </Card>
 
           <Card className="p-5 space-y-3">
-            <h2 className="text-sm font-semibold text-[#111827]">Calendars that block time</h2>
+            <h2 className="text-sm font-semibold text-ink">Calendars that block time</h2>
             {!settings.calendar ? (
-              <p className="text-xs text-[#6B7280]">Connect Google Calendar to choose calendars.</p>
+              <p className="text-xs text-ink3">Connect Google Calendar to choose calendars.</p>
             ) : calendars.isError ? (
-              <p className="text-xs text-[#B91C1C]">{calendars.error.message}</p>
+              <p className="text-xs text-red-700">{calendars.error.message}</p>
             ) : !calendars.data ? (
               <Skeleton className="h-12 w-full" />
             ) : (
               calendars.data.map((c) => (
-                <label key={c.id} className="flex items-center gap-2 text-xs text-[#111827]">
+                <label key={c.id} className="flex items-center gap-2 text-xs text-ink">
                   <input
                     type="checkbox"
                     disabled={c.primary}
@@ -176,7 +176,7 @@ export function AvailabilityPanel({ settings }: { settings: BookingSettings }) {
                   />
                   <span className="min-w-0 break-words">
                     {c.name}
-                    {c.primary && <span className="text-[#6B7280]"> (main, always checked)</span>}
+                    {c.primary && <span className="text-ink3"> (main, always checked)</span>}
                   </span>
                 </label>
               ))

@@ -292,19 +292,19 @@ export function MailboxesPage() {
   const msAdminConsentUrl = `https://login.microsoftonline.com/YOUR_TENANT_ID/adminconsent?client_id=${msClientId}&redirect_uri=${msRedirectUri}`;
 
   const renderConnectionRows = (items: IntegrationConnectionDTO[]) => (
-    <div className="divide-y divide-[#F1F3F6]">
+    <div className="divide-y divide-line">
       {items.map((conn) => (
         <div
           key={conn.id}
           className="py-3.5 flex flex-wrap items-center justify-between gap-4"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="h-9 w-9 rounded-lg bg-[#F8F9FB] border border-[#E5E7EB] flex items-center justify-center text-xs font-bold uppercase text-[#374151] shrink-0">
+            <div className="h-9 w-9 rounded-lg bg-well border border-line flex items-center justify-center text-xs font-bold uppercase text-ink2 shrink-0">
               {(conn.provider ?? '').slice(0, 2)}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <p className="text-sm font-semibold text-[#111827] truncate">
+                <p className="text-sm font-semibold text-ink truncate">
                   {conn.displayName}
                 </p>
                 <Badge
@@ -327,7 +327,7 @@ export function MailboxesPage() {
                   )}
                 </Badge>
               </div>
-              <p className="text-xs text-[#6B7280] truncate mt-0.5">
+              <p className="text-xs text-ink3 truncate mt-0.5">
                 {conn.accounts?.[0]?.accountEmail || conn.provider}
                 {conn.lastSyncedAt
                   ? ` · Synced ${new Date(conn.lastSyncedAt).toLocaleString()}`
@@ -348,7 +348,7 @@ export function MailboxesPage() {
             <button
               type="button"
               onClick={() => disconnectMutation.mutate(conn.id)}
-              className="h-8 w-8 rounded-lg border border-[#E5E7EB] hover:border-red-200 hover:bg-red-50 text-[#6B7280] hover:text-red-600 flex items-center justify-center transition-colors"
+              className="h-8 w-8 rounded-lg border border-line hover:border-red-200 hover:bg-red-50 text-ink3 hover:text-red-600 flex items-center justify-center transition-colors"
               title="Disconnect mailbox"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -363,21 +363,21 @@ export function MailboxesPage() {
     <div className="space-y-5">
       {/* Page Header */}
       <div>
-        <h1 className="text-2xl font-display font-bold text-[#111827]">Mailboxes</h1>
-        <p className="text-xs text-[#6B7280] mt-1">
+        <h1 className="text-2xl font-display font-bold text-ink">Mailboxes</h1>
+        <p className="text-xs text-ink3 mt-1">
           Every inbox your agents reply from, wherever it is connected.
         </p>
       </div>
 
       {/* Sub-Tabs */}
-      <div className="flex items-center gap-5 border-b border-[#E5E7EB]">
+      <div className="flex items-center gap-5 border-b border-line">
         <button
           type="button"
           onClick={() => setTab('direct')}
           className={`relative pb-3 text-xs font-medium flex items-center gap-2 transition-colors ${
             tab === 'direct'
-              ? 'text-[#111827] font-semibold'
-              : 'text-[#6B7280] hover:text-[#111827]'
+              ? 'text-ink font-semibold'
+              : 'text-ink3 hover:text-ink'
           }`}
         >
           <span className="inline-flex items-center gap-1">
@@ -386,12 +386,12 @@ export function MailboxesPage() {
           </span>
           Connected directly
           {directConnections.length > 0 && (
-            <span className="rounded-full bg-[#F3F4F6] px-1.5 py-0.5 text-[10px] text-[#4B5563]">
+            <span className="rounded-full bg-well2 px-1.5 py-0.5 text-[10px] text-ink2">
               {directConnections.length}
             </span>
           )}
           {tab === 'direct' && (
-            <span className="absolute bottom-0 inset-x-0 h-[2px] bg-[#111827] rounded-full" />
+            <span className="absolute bottom-0 inset-x-0 h-[2px] bg-strong rounded-full" />
           )}
         </button>
 
@@ -400,19 +400,19 @@ export function MailboxesPage() {
           onClick={() => setTab('outbound')}
           className={`relative pb-3 text-xs font-medium flex items-center gap-2 transition-colors ${
             tab === 'outbound'
-              ? 'text-[#111827] font-semibold'
-              : 'text-[#6B7280] hover:text-[#111827]'
+              ? 'text-ink font-semibold'
+              : 'text-ink3 hover:text-ink'
           }`}
         >
-          <Inbox className="h-3.5 w-3.5 text-[#4B5563]" />
+          <Inbox className="h-3.5 w-3.5 text-ink2" />
           From outbound tools
           {outboundConnections.length > 0 && (
-            <span className="rounded-full bg-[#F3F4F6] px-1.5 py-0.5 text-[10px] text-[#4B5563]">
+            <span className="rounded-full bg-well2 px-1.5 py-0.5 text-[10px] text-ink2">
               {outboundConnections.length}
             </span>
           )}
           {tab === 'outbound' && (
-            <span className="absolute bottom-0 inset-x-0 h-[2px] bg-[#111827] rounded-full" />
+            <span className="absolute bottom-0 inset-x-0 h-[2px] bg-strong rounded-full" />
           )}
         </button>
 
@@ -421,14 +421,14 @@ export function MailboxesPage() {
           onClick={() => setTab('linkedin')}
           className={`relative pb-3 text-xs font-medium flex items-center gap-2 transition-colors ${
             tab === 'linkedin'
-              ? 'text-[#111827] font-semibold'
-              : 'text-[#6B7280] hover:text-[#111827]'
+              ? 'text-ink font-semibold'
+              : 'text-ink3 hover:text-ink'
           }`}
         >
           <ProviderIcon provider="linkedin" size={14} />
           LinkedIn
           {tab === 'linkedin' && (
-            <span className="absolute bottom-0 inset-x-0 h-[2px] bg-[#111827] rounded-full" />
+            <span className="absolute bottom-0 inset-x-0 h-[2px] bg-strong rounded-full" />
           )}
         </button>
       </div>
@@ -486,7 +486,7 @@ export function MailboxesPage() {
                   return (
                     <div
                       key={d.domain}
-                      className="rounded-2xl border border-[var(--cb-line,rgba(20,32,42,0.09))] bg-white/80 p-4 space-y-3"
+                      className="rounded-2xl border border-[var(--cb-line,rgba(20,32,42,0.09))] bg-surface/80 p-4 space-y-3"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
@@ -537,7 +537,7 @@ export function MailboxesPage() {
 
           {/* Outbound Mailbox Rotation & Daily Send Caps */}
           {rotationPoolQuery.data && rotationPoolQuery.data.mailboxes.length > 0 && (
-            <div className="rounded-2xl border border-[var(--cb-line,rgba(20,32,42,0.1))] bg-white/85 backdrop-blur-md p-5 space-y-4 shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+            <div className="rounded-2xl border border-[var(--cb-line,rgba(20,32,42,0.1))] bg-surface/85 backdrop-blur-md p-5 space-y-4 shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-sm font-semibold text-[var(--cb-text,#14202a)]">
@@ -629,7 +629,7 @@ export function MailboxesPage() {
                             className={`px-2 py-0.5 rounded-md text-[11px] font-medium border transition-colors ${
                               mb.dailySendLimit === cap
                                 ? 'bg-[var(--cb-pill,#14202a)] text-[var(--cb-on-pill,#f3f7f8)] border-transparent'
-                                : 'bg-white text-[var(--cb-muted,#4c5a65)] border-[var(--cb-line-2,rgba(20,32,42,0.14))] hover:bg-gray-50'
+                                : 'bg-surface text-[var(--cb-muted,#4c5a65)] border-[var(--cb-line-2,rgba(20,32,42,0.14))] hover:bg-gray-50'
                             }`}
                           >
                             {cap}/day
@@ -645,14 +645,14 @@ export function MailboxesPage() {
 
           {!bannerDismissed && (
             <div
-              className="relative rounded-2xl border border-emerald-200/80 bg-white p-5 sm:p-6 shadow-[0_1px_2px_rgba(16,24,40,0.03)]"
+              className="relative rounded-2xl border border-emerald-200/80 bg-surface p-5 sm:p-6 shadow-[0_1px_2px_rgba(16,24,40,0.03)]"
               style={GRID_BG_STYLE}
             >
               <button
                 type="button"
                 onClick={handleDismissBanner}
                 aria-label="Dismiss banner"
-                className="absolute top-4 right-4 p-1 rounded-lg text-[#9CA3AF] hover:text-[#111827] hover:bg-white/80 transition-colors"
+                className="absolute top-4 right-4 p-1 rounded-lg text-ink4 hover:text-ink hover:bg-surface/80 transition-colors"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -664,10 +664,10 @@ export function MailboxesPage() {
 
                 <div className="space-y-3">
                   <div>
-                    <h2 className="text-sm font-semibold text-[#111827]">
+                    <h2 className="text-sm font-semibold text-ink">
                       Reply from your own mailboxes. Connect them directly.
                     </h2>
-                    <p className="text-xs text-[#4B5563] mt-1 max-w-2xl leading-relaxed">
+                    <p className="text-xs text-ink2 mt-1 max-w-2xl leading-relaxed">
                       Instead of replying through your sequencer&apos;s API, your agents can read
                       and reply straight from your Gmail, Google Workspace, or Microsoft 365
                       mailboxes with full thread preservation.
@@ -679,27 +679,27 @@ export function MailboxesPage() {
                       (name) => (
                         <span
                           key={name}
-                          className="rounded-full bg-white border border-[#E5E7EB] px-2.5 py-0.5 text-[11px] font-medium text-[#374151]"
+                          className="rounded-full bg-surface border border-line px-2.5 py-0.5 text-[11px] font-medium text-ink2"
                         >
                           {name}
                         </span>
                       )
                     )}
-                    <span className="text-[11px] text-[#9CA3AF]">and more</span>
+                    <span className="text-[11px] text-ink4">and more</span>
                   </div>
 
                   <div className="flex items-center gap-4 pt-1">
                     <button
                       type="button"
                       onClick={() => setAddOpen(true)}
-                      className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#111827] hover:bg-[#1F2937] text-white text-xs font-medium transition-colors"
+                      className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-strong hover:bg-strong2 text-white text-xs font-medium transition-colors"
                     >
                       Connect a mailbox <ArrowUpRight className="h-3.5 w-3.5" />
                     </button>
                     <button
                       type="button"
                       onClick={handleDismissBanner}
-                      className="text-xs font-medium text-[#6B7280] hover:text-[#111827] transition-colors"
+                      className="text-xs font-medium text-ink3 hover:text-ink transition-colors"
                     >
                       Not now
                     </button>
@@ -709,16 +709,16 @@ export function MailboxesPage() {
             </div>
           )}
 
-          <div className="rounded-2xl border border-[#E5E7EB] bg-white overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#F1F3F6] flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-2xl border border-line bg-surface overflow-hidden">
+            <div className="px-5 py-4 border-b border-line flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="h-9 px-2 rounded-xl bg-[#F8F9FB] border border-[#E5E7EB] flex items-center justify-center gap-1.5 shrink-0">
+                <div className="h-9 px-2 rounded-xl bg-well border border-line flex items-center justify-center gap-1.5 shrink-0">
                   <ProviderIcon provider="gmail" size={16} />
                   <ProviderIcon provider="outlook" size={16} />
                 </div>
                 <div>
-                  <h2 className="text-sm font-semibold text-[#111827]">Connected directly</h2>
-                  <p className="text-xs text-[#6B7280] mt-0.5">
+                  <h2 className="text-sm font-semibold text-ink">Connected directly</h2>
+                  <p className="text-xs text-ink3 mt-0.5">
                     Gmail and Outlook accounts signed in to Neqtra AI. Replies are read and sent
                     from here.
                   </p>
@@ -729,7 +729,7 @@ export function MailboxesPage() {
                 <button
                   type="button"
                   onClick={() => navigate('/app/integrations')}
-                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-xs font-medium text-[#374151] transition-colors"
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border border-line bg-surface hover:bg-well text-xs font-medium text-ink2 transition-colors"
                 >
                   <Settings className="h-3.5 w-3.5" />
                   Settings
@@ -737,7 +737,7 @@ export function MailboxesPage() {
                 <button
                   type="button"
                   onClick={() => setAddOpen(true)}
-                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#111827] hover:bg-[#1F2937] text-white text-xs font-medium transition-colors"
+                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-strong hover:bg-strong2 text-white text-xs font-medium transition-colors"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Add mailbox
@@ -753,15 +753,15 @@ export function MailboxesPage() {
                 </div>
               ) : directConnections.length === 0 ? (
                 <div className="py-16 flex flex-col items-center justify-center text-center">
-                  <Mail className="h-10 w-10 text-[#9CA3AF] stroke-[1.5] mb-3.5" />
-                  <h3 className="text-sm font-semibold text-[#111827]">No mailboxes connected</h3>
-                  <p className="text-xs text-[#6B7280] mt-1.5 max-w-sm leading-relaxed">
+                  <Mail className="h-10 w-10 text-ink4 stroke-[1.5] mb-3.5" />
+                  <h3 className="text-sm font-semibold text-ink">No mailboxes connected</h3>
+                  <p className="text-xs text-ink3 mt-1.5 max-w-sm leading-relaxed">
                     Connect a Gmail or Outlook account directly to start receiving emails here.
                   </p>
                   <button
                     type="button"
                     onClick={() => setAddOpen(true)}
-                    className="mt-5 inline-flex items-center gap-1.5 h-9 px-5 rounded-full bg-[#111827] hover:bg-[#1F2937] text-white text-xs font-medium transition-colors"
+                    className="mt-5 inline-flex items-center gap-1.5 h-9 px-5 rounded-full bg-strong hover:bg-strong2 text-white text-xs font-medium transition-colors"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Add mailbox
@@ -777,15 +777,15 @@ export function MailboxesPage() {
 
       {/* ==================== TAB 2: FROM OUTBOUND TOOLS ==================== */}
       {tab === 'outbound' && (
-        <div className="rounded-2xl border border-[#E5E7EB] bg-white overflow-hidden">
-          <div className="px-5 py-4 border-b border-[#F1F3F6] flex flex-wrap items-center justify-between gap-3">
+        <div className="rounded-2xl border border-line bg-surface overflow-hidden">
+          <div className="px-5 py-4 border-b border-line flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="h-9 w-9 rounded-xl bg-violet-50 border border-violet-100 flex items-center justify-center shrink-0">
                 <Plug className="h-4 w-4 text-violet-600" />
               </div>
               <div>
-                <h2 className="text-sm font-semibold text-[#111827]">Sending mailboxes</h2>
-                <p className="text-xs text-[#6B7280] mt-0.5">
+                <h2 className="text-sm font-semibold text-ink">Sending mailboxes</h2>
+                <p className="text-xs text-ink3 mt-0.5">
                   Pulled from your outbound tools. Edit them in the tool; Neqtra AI only reads
                   this list.
                 </p>
@@ -795,7 +795,7 @@ export function MailboxesPage() {
             <button
               type="button"
               onClick={handleRefreshFromTools}
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-xs font-medium text-[#111827] transition-colors"
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border border-line bg-surface hover:bg-well text-xs font-medium text-ink transition-colors"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${integrationsQuery.isFetching ? 'animate-spin' : ''}`}
@@ -809,9 +809,9 @@ export function MailboxesPage() {
               <Skeleton className="h-24 w-full" />
             ) : outboundConnections.length === 0 ? (
               <div className="py-16 flex flex-col items-center justify-center text-center">
-                <Plug className="h-9 w-9 text-[#9CA3AF] stroke-[1.5] mb-3.5" />
-                <h3 className="text-sm font-semibold text-[#111827]">No sending mailboxes yet</h3>
-                <p className="text-xs text-[#6B7280] mt-1.5 max-w-sm leading-relaxed">
+                <Plug className="h-9 w-9 text-ink4 stroke-[1.5] mb-3.5" />
+                <h3 className="text-sm font-semibold text-ink">No sending mailboxes yet</h3>
+                <p className="text-xs text-ink3 mt-1.5 max-w-sm leading-relaxed">
                   Connect an outbound tool under Integrations, Apps, then refresh to pull its
                   mailboxes.
                 </p>
@@ -819,14 +819,14 @@ export function MailboxesPage() {
                   <button
                     type="button"
                     onClick={() => navigate('/app/integrations')}
-                    className="h-9 px-4 rounded-full border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-xs font-medium text-[#111827] transition-colors"
+                    className="h-9 px-4 rounded-full border border-line bg-surface hover:bg-well text-xs font-medium text-ink transition-colors"
                   >
                     Go to integrations
                   </button>
                   <button
                     type="button"
                     onClick={handleRefreshFromTools}
-                    className="h-9 px-4 rounded-full border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-xs font-medium text-[#111827] transition-colors"
+                    className="h-9 px-4 rounded-full border border-line bg-surface hover:bg-well text-xs font-medium text-ink transition-colors"
                   >
                     Refresh from tools
                   </button>
@@ -841,15 +841,15 @@ export function MailboxesPage() {
 
       {/* ==================== TAB 3: LINKEDIN ==================== */}
       {tab === 'linkedin' && (
-        <div className="rounded-2xl border border-[#E5E7EB] bg-white overflow-hidden">
-          <div className="px-5 py-4 border-b border-[#F1F3F6] flex flex-wrap items-center justify-between gap-3">
+        <div className="rounded-2xl border border-line bg-surface overflow-hidden">
+          <div className="px-5 py-4 border-b border-line flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="h-9 w-9 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center shrink-0">
                 <Linkedin className="h-4 w-4 text-[#0A66C2]" />
               </div>
               <div>
-                <h2 className="text-sm font-semibold text-[#111827]">LinkedIn accounts</h2>
-                <p className="text-xs text-[#6B7280] mt-0.5">
+                <h2 className="text-sm font-semibold text-ink">LinkedIn accounts</h2>
+                <p className="text-xs text-ink3 mt-0.5">
                   Replies from HeyReach arrive in your inbox, and answers go out from the same LinkedIn
                   profile.
                 </p>
@@ -859,7 +859,7 @@ export function MailboxesPage() {
             <button
               type="button"
               onClick={handleRefreshFromTools}
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-xs font-medium text-[#111827] transition-colors"
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border border-line bg-surface hover:bg-well text-xs font-medium text-ink transition-colors"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${integrationsQuery.isFetching ? 'animate-spin' : ''}`}
@@ -874,24 +874,24 @@ export function MailboxesPage() {
             ) : linkedinConnections.length === 0 ? (
               <div className="py-16 flex flex-col items-center justify-center text-center">
                 <Linkedin className="h-8 w-8 text-[#0A66C2] mb-3.5" />
-                <h3 className="text-sm font-semibold text-[#111827]">
+                <h3 className="text-sm font-semibold text-ink">
                   No LinkedIn tool connected yet
                 </h3>
-                <p className="text-xs text-[#6B7280] mt-1.5 max-w-sm leading-relaxed">
+                <p className="text-xs text-ink3 mt-1.5 max-w-sm leading-relaxed">
                   Connect HeyReach under Integrations to read and answer LinkedIn replies here.
                 </p>
                 <div className="mt-5 flex items-center gap-2.5">
                   <button
                     type="button"
                     onClick={() => navigate('/app/integrations')}
-                    className="h-9 px-4 rounded-full border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-xs font-medium text-[#111827] transition-colors"
+                    className="h-9 px-4 rounded-full border border-line bg-surface hover:bg-well text-xs font-medium text-ink transition-colors"
                   >
                     Go to integrations
                   </button>
                   <button
                     type="button"
                     onClick={handleRefreshFromTools}
-                    className="h-9 px-4 rounded-full border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-xs font-medium text-[#111827] transition-colors"
+                    className="h-9 px-4 rounded-full border border-line bg-surface hover:bg-well text-xs font-medium text-ink transition-colors"
                   >
                     Refresh from tools
                   </button>
@@ -907,12 +907,12 @@ export function MailboxesPage() {
       {/* ==================== ADD MAILBOX MODAL (GMAIL + OUTLOOK DIRECT) ==================== */}
       {addOpen && (
         <DialogOverlay onClose={() => setAddOpen(false)} className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-[520px] rounded-2xl bg-white border border-[#E5E7EB] shadow-[0_24px_60px_rgba(16,24,40,0.2)] p-6 space-y-5 my-auto">
+          <div className="w-full max-w-[520px] rounded-2xl bg-surface border border-line shadow-[0_24px_60px_rgba(16,24,40,0.2)] p-6 space-y-5 my-auto">
             {/* Modal Header */}
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h2 className="text-lg font-display font-bold text-[#111827]">Add mailbox</h2>
-                <p className="text-xs text-[#6B7280] mt-1 leading-relaxed">
+                <h2 className="text-lg font-display font-bold text-ink">Add mailbox</h2>
+                <p className="text-xs text-ink3 mt-1 leading-relaxed">
                   Mailboxes are added without an inbox agent. Link one later from this list using
                   Edit, or from the agent&apos;s Mailboxes tab.
                 </p>
@@ -921,7 +921,7 @@ export function MailboxesPage() {
                 type="button"
                 onClick={() => setAddOpen(false)}
                 aria-label="Close modal"
-                className="p-1 rounded-lg text-[#6B7280] hover:text-[#111827] hover:bg-[#F3F4F6] transition-colors"
+                className="p-1 rounded-lg text-ink3 hover:text-ink hover:bg-well2 transition-colors"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -929,7 +929,7 @@ export function MailboxesPage() {
 
             {/* Provider Radio Selector */}
             <div className="space-y-2">
-              <p className="text-xs font-semibold text-[#111827]">Provider</p>
+              <p className="text-xs font-semibold text-ink">Provider</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
                   type="button"
@@ -939,23 +939,23 @@ export function MailboxesPage() {
                   }}
                   className={`flex items-center gap-3 p-3.5 rounded-xl border text-left transition-all ${
                     directProvider === 'gmail'
-                      ? 'border-[#111827] bg-[#F8F9FB] ring-1 ring-[#111827]'
-                      : 'border-[#E5E7EB] bg-white hover:border-[#D1D5DB]'
+                      ? 'border-strong bg-well ring-1 ring-strong'
+                      : 'border-line bg-surface hover:border-line2'
                   }`}
                 >
                   <span
                     className={`h-4 w-4 rounded-full border flex items-center justify-center shrink-0 ${
-                      directProvider === 'gmail' ? 'border-[#111827]' : 'border-[#9CA3AF]'
+                      directProvider === 'gmail' ? 'border-strong' : 'border-line2'
                     }`}
                   >
                     {directProvider === 'gmail' && (
-                      <span className="h-2 w-2 rounded-full bg-[#111827]" />
+                      <span className="h-2 w-2 rounded-full bg-strong" />
                     )}
                   </span>
                   <ProviderIcon provider="gmail" size={20} />
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[#111827]">Gmail</p>
-                    <p className="text-[11px] text-[#6B7280]">Gmail API / OAuth</p>
+                    <p className="text-xs font-semibold text-ink">Gmail</p>
+                    <p className="text-[11px] text-ink3">Gmail API / OAuth</p>
                   </div>
                 </button>
 
@@ -967,46 +967,46 @@ export function MailboxesPage() {
                   }}
                   className={`flex items-center gap-3 p-3.5 rounded-xl border text-left transition-all ${
                     directProvider === 'outlook'
-                      ? 'border-[#111827] bg-[#F8F9FB] ring-1 ring-[#111827]'
-                      : 'border-[#E5E7EB] bg-white hover:border-[#D1D5DB]'
+                      ? 'border-strong bg-well ring-1 ring-strong'
+                      : 'border-line bg-surface hover:border-line2'
                   }`}
                 >
                   <span
                     className={`h-4 w-4 rounded-full border flex items-center justify-center shrink-0 ${
-                      directProvider === 'outlook' ? 'border-[#111827]' : 'border-[#9CA3AF]'
+                      directProvider === 'outlook' ? 'border-strong' : 'border-line2'
                     }`}
                   >
                     {directProvider === 'outlook' && (
-                      <span className="h-2 w-2 rounded-full bg-[#111827]" />
+                      <span className="h-2 w-2 rounded-full bg-strong" />
                     )}
                   </span>
                   <ProviderIcon provider="outlook" size={20} />
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[#111827]">Outlook Direct</p>
-                    <p className="text-[11px] text-[#6B7280]">Microsoft Graph / OAuth</p>
+                    <p className="text-xs font-semibold text-ink">Outlook Direct</p>
+                    <p className="text-[11px] text-ink3">Microsoft Graph / OAuth</p>
                   </div>
                 </button>
               </div>
             </div>
 
             {/* Provider Details Panel */}
-            <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4 space-y-4">
+            <div className="rounded-2xl border border-line bg-surface p-4 space-y-4">
               {directProvider === 'gmail' ? (
                 <>
-                  <div className="flex items-center gap-2 text-xs font-semibold text-[#111827]">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-ink">
                     <ProviderIcon provider="gmail" size={16} />
                     Gmail
                   </div>
 
                   {/* Segmented Toggle: Google Workspace vs Personal Gmail */}
-                  <div className="grid grid-cols-2 rounded-xl border border-[#E5E7EB] overflow-hidden text-xs font-medium">
+                  <div className="grid grid-cols-2 rounded-xl border border-line overflow-hidden text-xs font-medium">
                     <button
                       type="button"
                       onClick={() => setAccountType('work')}
                       className={`py-2.5 px-3 text-center transition-colors ${
                         accountType === 'work'
-                          ? 'bg-[#111827] text-white'
-                          : 'bg-white text-[#374151] hover:bg-[#F8F9FB]'
+                          ? 'bg-strong text-white'
+                          : 'bg-surface text-ink2 hover:bg-well'
                       }`}
                     >
                       Google Workspace (@company.com)
@@ -1016,8 +1016,8 @@ export function MailboxesPage() {
                       onClick={() => setAccountType('personal')}
                       className={`py-2.5 px-3 text-center transition-colors ${
                         accountType === 'personal'
-                          ? 'bg-[#111827] text-white'
-                          : 'bg-white text-[#374151] hover:bg-[#F8F9FB]'
+                          ? 'bg-strong text-white'
+                          : 'bg-surface text-ink2 hover:bg-well'
                       }`}
                     >
                       Personal Gmail (@gmail.com)
@@ -1025,9 +1025,9 @@ export function MailboxesPage() {
                   </div>
 
                   {accountType === 'work' ? (
-                    <div className="space-y-3.5 text-xs text-[#374151]">
+                    <div className="space-y-3.5 text-xs text-ink2">
                       <p className="leading-relaxed">
-                        For <strong className="text-[#111827]">@company.com</strong> accounts,
+                        For <strong className="text-ink">@company.com</strong> accounts,
                         Google blocks third-party sign-in until your Workspace admin adds our
                         OAuth client. Then each user signs in with Google like personal Gmail.
                       </p>
@@ -1039,7 +1039,7 @@ export function MailboxesPage() {
                             href="https://admin.google.com/ac/owl/list?tab=configuredApps"
                             target="_blank"
                             rel="noreferrer"
-                            className="underline font-medium text-[#111827] inline-flex items-center gap-0.5"
+                            className="underline font-medium text-ink inline-flex items-center gap-0.5"
                           >
                             Google Admin → API controls → Configured apps
                             <ExternalLink className="h-3 w-3" />
@@ -1048,27 +1048,27 @@ export function MailboxesPage() {
                         </li>
                         <li>
                           Add a new OAuth client using the{' '}
-                          <strong className="text-[#111827]">Client ID</strong> below (OAuth Web
+                          <strong className="text-ink">Client ID</strong> below (OAuth Web
                           application type). Choose{' '}
-                          <strong className="text-[#111827]">Trusted</strong> so users can
+                          <strong className="text-ink">Trusted</strong> so users can
                           authorize Gmail scopes.
                         </li>
                         <li>
                           Ask each mailbox user to click{' '}
-                          <strong className="text-[#111827]">Connect</strong> here and sign in
+                          <strong className="text-ink">Connect</strong> here and sign in
                           with their work Google account.
                         </li>
                       </ol>
 
-                      <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFB] p-3 space-y-2">
+                      <div className="rounded-xl border border-line bg-well p-3 space-y-2">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-[#111827]">
+                          <span className="text-xs font-semibold text-ink">
                             OAuth 2.0 Client ID
                           </span>
                           <button
                             type="button"
                             onClick={() => handleCopy(googleClientId, 'google')}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-[#374151] hover:text-[#111827]"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-ink2 hover:text-ink"
                           >
                             {copiedField === 'google' ? (
                               <Check className="h-3.5 w-3.5 text-emerald-600" />
@@ -1078,18 +1078,18 @@ export function MailboxesPage() {
                             {copiedField === 'google' ? 'Copied' : 'Copy'}
                           </button>
                         </div>
-                        <div className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 font-mono text-[11px] text-[#374151] break-all">
+                        <div className="rounded-lg border border-line bg-surface px-3 py-2 font-mono text-[11px] text-ink2 break-all">
                           {googleClientId}
                         </div>
                       </div>
 
-                      <p className="text-[11px] text-[#6B7280]">
+                      <p className="text-[11px] text-ink3">
                         Docs:{' '}
                         <a
                           href="https://support.google.com/a/answer/7281227"
                           target="_blank"
                           rel="noreferrer"
-                          className="underline text-[#111827] inline-flex items-center gap-0.5"
+                          className="underline text-ink inline-flex items-center gap-0.5"
                         >
                           Manage third-party OAuth app access (Google Workspace)
                           <ExternalLink className="h-3 w-3" />
@@ -1105,7 +1105,7 @@ export function MailboxesPage() {
                             accountKind: 'work',
                           })
                         }
-                        className="w-full h-11 rounded-full bg-[#111827] hover:bg-[#1F2937] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+                        className="w-full h-11 rounded-full bg-strong hover:bg-strong2 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
                       >
                         {startOAuthMutation.isPending ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -1117,8 +1117,8 @@ export function MailboxesPage() {
                     </div>
                   ) : (
                     <div className="space-y-4">
-                      <p className="text-xs text-[#4B5563]">
-                        Connects your personal <strong className="text-[#111827]">@gmail.com</strong>{' '}
+                      <p className="text-xs text-ink2">
+                        Connects your personal <strong className="text-ink">@gmail.com</strong>{' '}
                         inbox directly via OAuth.
                       </p>
                       <button
@@ -1130,7 +1130,7 @@ export function MailboxesPage() {
                             accountKind: 'personal',
                           })
                         }
-                        className="w-full h-11 rounded-full bg-[#111827] hover:bg-[#1F2937] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+                        className="w-full h-11 rounded-full bg-strong hover:bg-strong2 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
                       >
                         {startOAuthMutation.isPending ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -1144,20 +1144,20 @@ export function MailboxesPage() {
                 </>
               ) : (
                 <>
-                  <div className="flex items-center gap-2 text-xs font-semibold text-[#111827]">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-ink">
                     <ProviderIcon provider="outlook" size={16} />
                     Outlook Direct · Microsoft OAuth
                   </div>
 
                   {/* Segmented Toggle: Microsoft 365 vs Personal Outlook */}
-                  <div className="grid grid-cols-2 rounded-xl border border-[#E5E7EB] overflow-hidden text-xs font-medium">
+                  <div className="grid grid-cols-2 rounded-xl border border-line overflow-hidden text-xs font-medium">
                     <button
                       type="button"
                       onClick={() => setAccountType('work')}
                       className={`py-2.5 px-3 text-center transition-colors ${
                         accountType === 'work'
-                          ? 'bg-[#111827] text-white'
-                          : 'bg-white text-[#374151] hover:bg-[#F8F9FB]'
+                          ? 'bg-strong text-white'
+                          : 'bg-surface text-ink2 hover:bg-well'
                       }`}
                     >
                       Microsoft 365 / Work account
@@ -1167,8 +1167,8 @@ export function MailboxesPage() {
                       onClick={() => setAccountType('personal')}
                       className={`py-2.5 px-3 text-center transition-colors ${
                         accountType === 'personal'
-                          ? 'bg-[#111827] text-white'
-                          : 'bg-white text-[#374151] hover:bg-[#F8F9FB]'
+                          ? 'bg-strong text-white'
+                          : 'bg-surface text-ink2 hover:bg-well'
                       }`}
                     >
                       Personal (@outlook.com / @hotmail.com)
@@ -1176,28 +1176,28 @@ export function MailboxesPage() {
                   </div>
 
                   {accountType === 'work' ? (
-                    <div className="space-y-3.5 text-xs text-[#374151]">
+                    <div className="space-y-3.5 text-xs text-ink2">
                       <p className="leading-relaxed">
-                        For <strong className="text-[#111827]">@company.com</strong> Microsoft 365
+                        For <strong className="text-ink">@company.com</strong> Microsoft 365
                         or Exchange Online accounts. Your IT admin may need to grant consent
                         first.
                       </p>
 
-                      <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFB] p-3.5 space-y-2.5">
-                        <p className="text-xs font-semibold text-[#111827]">
+                      <div className="rounded-xl border border-line bg-well p-3.5 space-y-2.5">
+                        <p className="text-xs font-semibold text-ink">
                           If connection fails with &ldquo;Admin approval required&rdquo;
                         </p>
-                        <p className="text-[11px] text-[#6B7280]">
+                        <p className="text-[11px] text-ink3">
                           Send this admin consent URL to your Microsoft 365 tenant admin:
                         </p>
                         <div className="flex items-start gap-2">
-                          <div className="flex-1 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 font-mono text-[11px] text-[#374151] break-all">
+                          <div className="flex-1 rounded-lg border border-line bg-surface px-3 py-2 font-mono text-[11px] text-ink2 break-all">
                             {msAdminConsentUrl}
                           </div>
                           <button
                             type="button"
                             onClick={() => handleCopy(msAdminConsentUrl, 'ms')}
-                            className="shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#F3F4F6] text-xs font-medium text-[#111827]"
+                            className="shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-line bg-surface hover:bg-well2 text-xs font-medium text-ink"
                           >
                             {copiedField === 'ms' ? (
                               <Check className="h-3.5 w-3.5 text-emerald-600" />
@@ -1218,7 +1218,7 @@ export function MailboxesPage() {
                             accountKind: 'work',
                           })
                         }
-                        className="w-full h-11 rounded-full bg-[#111827] hover:bg-[#1F2937] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+                        className="w-full h-11 rounded-full bg-strong hover:bg-strong2 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
                       >
                         {startOAuthMutation.isPending ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -1230,10 +1230,10 @@ export function MailboxesPage() {
                     </div>
                   ) : (
                     <div className="space-y-4">
-                      <p className="text-xs text-[#4B5563]">
-                        Connects your personal <strong className="text-[#111827]">@outlook.com</strong>
-                        , <strong className="text-[#111827]">@hotmail.com</strong>, or{' '}
-                        <strong className="text-[#111827]">@live.com</strong> inbox directly via
+                      <p className="text-xs text-ink2">
+                        Connects your personal <strong className="text-ink">@outlook.com</strong>
+                        , <strong className="text-ink">@hotmail.com</strong>, or{' '}
+                        <strong className="text-ink">@live.com</strong> inbox directly via
                         Microsoft Graph OAuth.
                       </p>
                       <button
@@ -1245,7 +1245,7 @@ export function MailboxesPage() {
                             accountKind: 'personal',
                           })
                         }
-                        className="w-full h-11 rounded-full bg-[#111827] hover:bg-[#1F2937] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+                        className="w-full h-11 rounded-full bg-strong hover:bg-strong2 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
                       >
                         {startOAuthMutation.isPending ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -1265,7 +1265,7 @@ export function MailboxesPage() {
               <button
                 type="button"
                 onClick={() => setAddOpen(false)}
-                className="h-9 px-5 rounded-full border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-xs font-medium text-[#374151] transition-colors"
+                className="h-9 px-5 rounded-full border border-line bg-surface hover:bg-well text-xs font-medium text-ink2 transition-colors"
               >
                 Cancel
               </button>

@@ -21,7 +21,7 @@ export function MeetingPeople({ meeting }: { meeting: Meeting }) {
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#4B5563]">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink2">
         <span className="inline-flex items-center gap-1.5 min-w-0 break-words">
           <UserRound className="h-3.5 w-3.5 shrink-0" />
           {meeting.host ? `Assigned to ${meeting.host.fullName}` : 'Not assigned'}
@@ -30,7 +30,7 @@ export function MeetingPeople({ meeting }: { meeting: Meeting }) {
           type="button"
           aria-expanded={choosing}
           onClick={() => setChoosing(!choosing)}
-          className="font-medium text-[#2563EB] hover:underline"
+          className="font-medium text-blue-600 hover:underline"
         >
           {meeting.host ? 'Change person' : 'Assign'}
         </button>
@@ -44,7 +44,7 @@ export function MeetingPeople({ meeting }: { meeting: Meeting }) {
               type="button"
               disabled={send.isPending}
               onClick={() => send.mutate(undefined)}
-              className="font-medium text-[#2563EB] hover:underline disabled:opacity-50"
+              className="font-medium text-blue-600 hover:underline disabled:opacity-50"
             >
               {meeting.detailsSentAt ? 'Send again' : 'Send link'}
             </button>

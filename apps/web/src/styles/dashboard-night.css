@@ -1,0 +1,117 @@
+/* Night: the dashboard and the admin area wear the website's look.
+   Everything here sits under html.night, so the four light palettes are untouched. */
+
+html.night :is(.app-corbel-shell, .admin-shell) {
+  background-color: transparent;
+}
+
+/* The page colour comes from the body, so the grid and pixels behind it show through */
+html.night div:has(> .app-corbel-shell) {
+  background-color: transparent;
+}
+
+.dash-backdrop .site-floor {
+  mask-image: radial-gradient(80% 70% at 75% 0%, #000, transparent);
+}
+
+/* Headings: large and calm, as on the website */
+html.night :is(.app-corbel-shell, .admin-shell) main :is(h1, h2, h3, h4) {
+  font-weight: 500;
+}
+
+html.night :is(.app-corbel-shell, .admin-shell) main h1:not(.sr-only, .site-title) {
+  font-size: clamp(1.625rem, 1.3rem + 1vw, 2.125rem);
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+/* The website has no all-caps labels */
+html.night :is(.app-corbel-shell, .admin-shell) .uppercase {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* Page banner: the hero's grid, with a glow in the corner */
+html.night .admin-shell main > div > div:first-child:not([data-corbel-hero]):has(h1),
+html.night .app-corbel-shell main > div > div:first-child:not([data-corbel-hero]):has(> h1, > div > h1),
+html.night :is(.app-corbel-shell, .admin-shell) main [data-corbel-hero] {
+  background:
+    radial-gradient(70% 170% at 100% 0%, rgba(76, 91, 255, 0.5), transparent 62%),
+    linear-gradient(rgba(127, 139, 255, 0.1) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, rgba(127, 139, 255, 0.1) 1px, transparent 1px) 0 0 / 32px 32px,
+    #0b0f24 !important;
+  border: 1px solid #252e5c;
+  border-radius: 1.25rem;
+  box-shadow: none;
+  padding: 1.75rem;
+}
+
+/* Main buttons */
+html.night :is(.app-corbel-shell, .admin-shell) :is(button, a):is([class~='bg-strong'], [class*=' bg-[var(--cb-pill'], [class^='bg-[var(--cb-pill']):not(:disabled) {
+  background-color: #4c5bff !important;
+  color: #ffffff !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 14px 34px -14px rgba(76, 91, 255, 0.9);
+  transition: background-color 200ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.night :is(.app-corbel-shell, .admin-shell) :is(button, a):is([class~='bg-strong'], [class*=' bg-[var(--cb-pill'], [class^='bg-[var(--cb-pill']) svg {
+  color: inherit !important;
+}
+
+/* The white main button of a banner turns blue too */
+html.night :is(.app-corbel-shell, .admin-shell) [data-corbel-hero] :is(button, a).bg-surface.font-semibold.shadow-sm {
+  background-color: #4c5bff;
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 14px 34px -14px rgba(76, 91, 255, 0.9);
+}
+
+/* The white top edge belongs to the light palettes */
+html.night [class*='rgba(255,255,255,0.75)_inset'],
+html.night [class*='rgba(255,255,255,0.85)_inset'] {
+  box-shadow: none;
+}
+
+/* Cards: the website's panel. Drawn as backgrounds, so cards that clip their contents keep their edge. */
+html.night :is(.app-corbel-shell, .admin-shell) main :is(.cb-pane, .cb-tile, :is(.rounded-xl, .rounded-2xl).border.bg-surface) {
+  --edge: transparent;
+  --tint: transparent;
+  border: 1px solid transparent;
+  border-radius: 1.25rem;
+  background:
+    radial-gradient(85% 120% at 0% 0%, var(--tint), transparent 70%) padding-box,
+    linear-gradient(180deg, #0e1226, #0a0e1f) padding-box,
+    radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), var(--edge), transparent 72%) border-box,
+    linear-gradient(#1f2747, #1f2747) border-box !important;
+  box-shadow: none;
+}
+
+html.night .cb-tile.cb-sky { --tint: rgba(76, 91, 255, 0.3) !important; --mark: #8c97ff; }
+html.night .cb-tile.cb-mint { --tint: rgba(57, 201, 90, 0.2) !important; --mark: #39c95a; }
+html.night .cb-tile.cb-lemon { --tint: rgba(255, 180, 84, 0.18) !important; --mark: #ffb454; }
+html.night .cb-tile.cb-coral { --tint: rgba(255, 107, 94, 0.2) !important; --mark: #ff7d71; }
+
+html.night .cb-tile > :first-child svg {
+  color: var(--mark);
+}
+
+@media (hover: hover) {
+  html.night :is(.app-corbel-shell, .admin-shell) main :is(.cb-pane, .cb-tile, :is(.rounded-xl, .rounded-2xl).border.bg-surface):hover {
+    --edge: #8c97ff;
+  }
+
+  html.night :is(.app-corbel-shell, .admin-shell) :is(button, a):is([class~='bg-strong'], [class*=' bg-[var(--cb-pill'], [class^='bg-[var(--cb-pill']):not(:disabled):hover {
+    background-color: #6270ff !important;
+    opacity: 1;
+  }
+}
+
+/* Blocks arrive one after another when a page opens */
+@media (prefers-reduced-motion: no-preference) {
+  html.night :is(.app-corbel-shell, .admin-shell) main > div > * {
+    animation: page-in 520ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  html.night :is(.app-corbel-shell, .admin-shell) main > div > :nth-child(2) { animation-delay: 70ms; }
+  html.night :is(.app-corbel-shell, .admin-shell) main > div > :nth-child(3) { animation-delay: 140ms; }
+  html.night :is(.app-corbel-shell, .admin-shell) main > div > :nth-child(n + 4) { animation-delay: 210ms; }
+}

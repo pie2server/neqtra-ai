@@ -28,7 +28,7 @@ interface GuestMeeting {
 
 function Shell({ children }: { children: ReactNode }) {
   return (
-    <main className="min-h-screen bg-[#F8F9FB] flex justify-center px-4 py-8 sm:py-16">
+    <main className="min-h-screen bg-well flex justify-center px-4 py-8 sm:py-16">
       <Card className="w-full max-w-lg h-fit p-5 sm:p-7 space-y-6">{children}</Card>
     </main>
   );
@@ -39,11 +39,11 @@ function Unavailable({ error }: { error: Error }) {
   return (
     <Shell>
       <div className="text-center py-8 space-y-2">
-        <CalendarX className="h-6 w-6 mx-auto text-[#6B7280]" />
-        <h1 className="text-base font-semibold text-[#111827]">
+        <CalendarX className="h-6 w-6 mx-auto text-ink3" />
+        <h1 className="text-base font-semibold text-ink">
           {missing ? 'This page isn’t available' : 'Something went wrong'}
         </h1>
-        <p className="text-sm text-[#6B7280]">
+        <p className="text-sm text-ink3">
           {missing ? 'Please check the link, or ask for a new one.' : error.message}
         </p>
       </div>
@@ -53,7 +53,7 @@ function Unavailable({ error }: { error: Error }) {
 
 function TimezoneSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
-    <label className="flex items-center gap-2 text-xs text-[#4B5563]">
+    <label className="flex items-center gap-2 text-xs text-ink2">
       <Globe className="h-3.5 w-3.5 shrink-0" />
       <span className="sr-only">Time zone</span>
       <select
@@ -88,34 +88,34 @@ function Slots({
     retry: false,
     staleTime: 60_000,
   });
-  if (slots.isError) return <p className="text-sm text-[#B91C1C]">{slots.error.message}</p>;
+  if (slots.isError) return <p className="text-sm text-red-700">{slots.error.message}</p>;
   if (!slots.data) return <Skeleton className="h-48 w-full" />;
   return <SlotPicker slots={slots.data} timezone={timezone} value={value} onChange={onChange} />;
 }
 
 function MeetingTime({ meeting, timezone }: { meeting: GuestMeeting; timezone: string }) {
   return (
-    <div className="rounded-lg border border-[#E5E7EB] p-4 space-y-1">
-      <p className="text-sm font-semibold text-[#111827] break-words">{meeting.title}</p>
-      <p className="text-sm text-[#4B5563]">
+    <div className="rounded-lg border border-line p-4 space-y-1">
+      <p className="text-sm font-semibold text-ink break-words">{meeting.title}</p>
+      <p className="text-sm text-ink2">
         {formatDay(meeting.startTime, timezone)}, {formatTime(meeting.startTime, timezone)} –{' '}
         {formatTime(meeting.endTime, timezone)}
       </p>
-      <p className="text-xs text-[#6B7280]">{timezoneLabel(timezone)}</p>
+      <p className="text-xs text-ink3">{timezoneLabel(timezone)}</p>
       {meeting.meetingUrl && meeting.status !== 'CANCELLED' && (
         <a
           href={meeting.meetingUrl}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-[#2563EB] hover:underline pt-1"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-600 hover:underline pt-1"
         >
           <Video className="h-4 w-4" /> Join the video call
         </a>
       )}
       {meeting.contact && meeting.status !== 'CANCELLED' && (
-        <div className="pt-3 mt-2 border-t border-[#E5E7EB] text-sm text-[#4B5563] break-words">
-          <p className="text-xs text-[#6B7280]">You will speak with</p>
-          <p className="font-medium text-[#111827]">
+        <div className="pt-3 mt-2 border-t border-line text-sm text-ink2 break-words">
+          <p className="text-xs text-ink3">You will speak with</p>
+          <p className="font-medium text-ink">
             {[meeting.contact.fullName, meeting.contact.jobTitle].filter(Boolean).join(', ')}
           </p>
           <a href={`mailto:${meeting.contact.email}`} className="block hover:underline">
@@ -182,16 +182,16 @@ export function BookingPage() {
     return (
       <Shell>
         <div className="space-y-1">
-          <CalendarCheck className="h-6 w-6 text-[#059669]" />
-          <h1 className="text-lg font-display font-bold text-[#111827]">You’re booked</h1>
-          <p className="text-sm text-[#6B7280]">
+          <CalendarCheck className="h-6 w-6 text-emerald-600" />
+          <h1 className="text-lg font-display font-bold text-ink">You’re booked</h1>
+          <p className="text-sm text-ink3">
             An invitation is on its way to {book.data.guestEmail}.
           </p>
         </div>
         <MeetingTime meeting={book.data} timezone={timezone} />
         <Link
           to={`/book/manage/${book.data.manageToken}`}
-          className="text-sm font-medium text-[#2563EB] hover:underline"
+          className="text-sm font-medium text-blue-600 hover:underline"
         >
           Change or cancel
         </Link>
@@ -203,8 +203,8 @@ export function BookingPage() {
     return (
       <Shell>
         <div className="space-y-1">
-          <p className="text-xs font-medium text-[#6B7280]">{page.data.host}</p>
-          <h1 className="text-lg font-display font-bold text-[#111827]">
+          <p className="text-xs font-medium text-ink3">{page.data.host}</p>
+          <h1 className="text-lg font-display font-bold text-ink">
             {types.length ? 'What would you like to book?' : 'Nothing to book right now'}
           </h1>
         </div>
@@ -213,17 +213,17 @@ export function BookingPage() {
             <Link
               key={t.slug}
               to={`/book/${slug}/${t.slug}`}
-              className="flex items-center justify-between gap-3 rounded-lg border border-[#E5E7EB] p-4 hover:border-[#111827]"
+              className="flex items-center justify-between gap-3 rounded-lg border border-line p-4 hover:border-strong"
             >
               <span className="min-w-0">
-                <span className="block text-sm font-semibold text-[#111827] break-words">
+                <span className="block text-sm font-semibold text-ink break-words">
                   {t.name}
                 </span>
                 {t.description && (
-                  <span className="block text-xs text-[#6B7280] break-words">{t.description}</span>
+                  <span className="block text-xs text-ink3 break-words">{t.description}</span>
                 )}
               </span>
-              <span className="text-xs text-[#6B7280] shrink-0">{t.durationMin} min</span>
+              <span className="text-xs text-ink3 shrink-0">{t.durationMin} min</span>
             </Link>
           ))}
         </div>
@@ -235,19 +235,19 @@ export function BookingPage() {
   return (
     <Shell>
       <div className="space-y-1">
-        <p className="text-xs font-medium text-[#6B7280]">{page.data.host}</p>
-        <h1 className="text-lg font-display font-bold text-[#111827]">{type.name}</h1>
-        <p className="flex items-center gap-1.5 text-xs text-[#6B7280]">
+        <p className="text-xs font-medium text-ink3">{page.data.host}</p>
+        <h1 className="text-lg font-display font-bold text-ink">{type.name}</h1>
+        <p className="flex items-center gap-1.5 text-xs text-ink3">
           <Clock className="h-3.5 w-3.5" /> {type.durationMin} minutes, Google Meet
         </p>
         {type.description && (
-          <p className="text-sm text-[#4B5563] pt-1 whitespace-pre-line">{type.description}</p>
+          <p className="text-sm text-ink2 pt-1 whitespace-pre-line">{type.description}</p>
         )}
         {types.length > 1 && (
           <Link
             to={`/book/${slug}`}
             onClick={() => setSlot(null)}
-            className="inline-block text-xs font-medium text-[#2563EB] hover:underline pt-1"
+            className="inline-block text-xs font-medium text-blue-600 hover:underline pt-1"
           >
             Choose another meeting
           </Link>
@@ -281,7 +281,7 @@ export function BookingPage() {
             value={form.email}
             onChange={(e) => set({ email: e.target.value })}
           />
-          <label className="block space-y-1.5 text-xs font-medium text-[#374151]">
+          <label className="block space-y-1.5 text-xs font-medium text-ink2">
             <span>What would you like to talk about?</span>
             <textarea
               rows={3}
@@ -289,7 +289,7 @@ export function BookingPage() {
               placeholder="Optional"
               value={form.notes}
               onChange={(e) => set({ notes: e.target.value })}
-              className="block w-full rounded-lg border border-[#E5E7EB] p-3 text-sm font-normal"
+              className="block w-full rounded-lg border border-line p-3 text-sm font-normal"
             />
           </label>
           <Button type="submit" size="lg" className="w-full h-auto min-h-11 py-2" loading={book.isPending}>
@@ -298,7 +298,7 @@ export function BookingPage() {
         </form>
       )}
       {book.isError && (
-        <p role="alert" className="text-sm text-[#B91C1C]">
+        <p role="alert" className="text-sm text-red-700">
           {book.error.message}
         </p>
       )}
@@ -351,12 +351,12 @@ export function ManageBookingPage() {
   return (
     <Shell>
       <div className="space-y-1">
-        <p className="text-xs font-medium text-[#6B7280]">{meeting.data.host}</p>
-        <h1 className="text-lg font-display font-bold text-[#111827]">
+        <p className="text-xs font-medium text-ink3">{meeting.data.host}</p>
+        <h1 className="text-lg font-display font-bold text-ink">
           {cancelled ? 'This meeting is cancelled' : over ? 'This meeting is over' : 'Your meeting'}
         </h1>
         {change.isSuccess && !cancelled && (
-          <p role="status" className="text-sm text-[#047857]">
+          <p role="status" className="text-sm text-emerald-700">
             Moved. An updated invitation is on its way.
           </p>
         )}
@@ -388,7 +388,7 @@ export function ManageBookingPage() {
       )}
       {mode === 'cancel' && (
         <div className="space-y-3">
-          <p className="text-sm text-[#4B5563]">Cancel this meeting? {meeting.data.host} will be told.</p>
+          <p className="text-sm text-ink2">Cancel this meeting? {meeting.data.host} will be told.</p>
           <div className="flex gap-2">
             <Button variant="danger" loading={change.isPending} onClick={() => change.mutate()}>
               Yes, cancel it
@@ -400,7 +400,7 @@ export function ManageBookingPage() {
         </div>
       )}
       {change.isError && (
-        <p role="alert" className="text-sm text-[#B91C1C]">
+        <p role="alert" className="text-sm text-red-700">
           {change.error.message}
         </p>
       )}

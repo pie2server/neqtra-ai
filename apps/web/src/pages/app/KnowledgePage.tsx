@@ -74,8 +74,8 @@ export function KnowledgePage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-display font-bold text-[#111827]">Knowledge Base (RAG)</h1>
-        <p className="text-xs text-[#6B7280] mt-0.5">
+        <h1 className="text-xl font-display font-bold text-ink">Knowledge Base (RAG)</h1>
+        <p className="text-xs text-ink3 mt-0.5">
           Tenant-isolated product documentation, pricing sheets, and FAQs used to ground AI replies.
         </p>
       </div>
@@ -83,7 +83,7 @@ export function KnowledgePage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Ingest Form */}
         <Card className="lg:col-span-5 p-5 space-y-4 h-fit">
-          <h2 className="text-sm font-semibold text-[#111827] flex items-center gap-2">
+          <h2 className="text-sm font-semibold text-ink flex items-center gap-2">
             <Plus className="h-4 w-4" /> Add Approved Knowledge
           </h2>
           <Input
@@ -93,12 +93,12 @@ export function KnowledgePage() {
             onChange={(e) => setTitle(e.target.value)}
           />
           <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">Source Type</label>
+            <label className="block text-xs font-medium text-ink2 mb-1">Source Type</label>
             <select
               aria-label="Source Type"
               value={sourceType}
               onChange={(e) => setSourceType(e.target.value)}
-              className="w-full h-9 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
+              className="w-full h-9 rounded-lg border border-line bg-surface px-2.5 text-xs"
             >
               <option value="manual">Manual Entry</option>
               <option value="faq">FAQ</option>
@@ -109,14 +109,14 @@ export function KnowledgePage() {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">Content</label>
+            <label className="block text-xs font-medium text-ink2 mb-1">Content</label>
             <textarea
               rows={6}
               value={content}
               onChange={(e) => setContent(e.target.value)}
               placeholder="Paste approved product specs, pricing tiers, or FAQ answers..."
               aria-label="Knowledge content"
-              className="w-full rounded-lg border border-[#E5E7EB] p-3 text-xs"
+              className="w-full rounded-lg border border-line p-3 text-xs"
             />
           </div>
           <Button
@@ -133,7 +133,7 @@ export function KnowledgePage() {
         <div className="lg:col-span-7 space-y-5">
           <Card className="p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#111827]">Indexed Documents</h2>
+              <h2 className="text-sm font-semibold text-ink">Indexed Documents</h2>
               <Badge variant="neutral">{docsQuery.data?.length ?? 0} docs</Badge>
             </div>
             {docsQuery.isLoading ? (
@@ -145,12 +145,12 @@ export function KnowledgePage() {
                 description="Add approved company documentation so AI agents answer accurately without hallucinating."
               />
             ) : (
-              <div className="divide-y divide-[#E5E7EB] border border-[#E5E7EB] rounded-lg">
+              <div className="divide-y divide-line border border-line rounded-lg">
                 {docsQuery.data.map((d) => (
                   <div key={d.id} className="p-3.5 flex items-center justify-between gap-3">
                     <div>
-                      <p className="text-xs font-semibold text-[#111827]">{d.title}</p>
-                      <p className="text-[11px] text-[#6B7280]">
+                      <p className="text-xs font-semibold text-ink">{d.title}</p>
+                      <p className="text-[11px] text-ink3">
                         {d.sourceType.toUpperCase()} · {d.chunkCount} chunks
                       </p>
                     </div>
@@ -158,7 +158,7 @@ export function KnowledgePage() {
                       <Badge variant="success">{d.status}</Badge>
                       <button
                         onClick={() => deleteMutation.mutate(d.id)}
-                        className="p-1 text-[#9CA3AF] hover:text-[#DC2626]"
+                        className="p-1 text-ink4 hover:text-red-600"
                         aria-label="Delete document"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -171,7 +171,7 @@ export function KnowledgePage() {
           </Card>
 
           <Card className="p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-[#111827]">
+            <h2 className="text-sm font-semibold text-ink">
               Knowledge Retrieval Diagnostics
             </h2>
             <div className="flex gap-2">
@@ -180,7 +180,7 @@ export function KnowledgePage() {
                 onChange={(e) => setTestQuery(e.target.value)}
                 placeholder="Ask a question to test semantic RAG retrieval..."
                 aria-label="Test question"
-                className="flex-1 h-9 rounded-lg border border-[#E5E7EB] px-3 text-xs"
+                className="flex-1 h-9 rounded-lg border border-line px-3 text-xs"
               />
               <Button
                 size="sm"
@@ -196,15 +196,15 @@ export function KnowledgePage() {
                 {citations.map((c) => (
                   <div
                     key={`${c.documentId}-${c.chunkIndex}`}
-                    className="p-3 rounded-lg bg-[#F8F9FB] border border-[#E5E7EB] text-xs space-y-1"
+                    className="p-3 rounded-lg bg-well border border-line text-xs space-y-1"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-[#111827]">
+                      <span className="font-semibold text-ink">
                         {c.documentTitle} (chunk #{c.chunkIndex})
                       </span>
                       <Badge variant="brand">Score {c.score}</Badge>
                     </div>
-                    <p className="text-[#4B5563] leading-relaxed">{c.excerpt}</p>
+                    <p className="text-ink2 leading-relaxed">{c.excerpt}</p>
                   </div>
                 ))}
               </div>

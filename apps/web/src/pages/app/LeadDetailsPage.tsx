@@ -147,7 +147,7 @@ export function LeadDetailsPage() {
 
   const lead = leadQuery.data;
   if (!lead) {
-    return <p className="text-sm text-[#6B7280]">Lead not found.</p>;
+    return <p className="text-sm text-ink3">Lead not found.</p>;
   }
 
   const allStages = pipelinesQuery.data?.[0]?.stages ?? [];
@@ -158,7 +158,7 @@ export function LeadDetailsPage() {
         <div className="flex items-center gap-3">
           <Link
             to="/app/leads"
-            className="h-8 w-8 rounded-lg border border-[#E5E7EB] bg-white flex items-center justify-center text-[#4B5563] hover:bg-[#F1F3F6]"
+            className="h-8 w-8 rounded-lg border border-line bg-surface flex items-center justify-center text-ink2 hover:bg-well2"
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
@@ -168,10 +168,10 @@ export function LeadDetailsPage() {
             size="lg"
           />
           <div>
-            <h1 className="text-xl font-display font-bold text-[#111827]">
+            <h1 className="text-xl font-display font-bold text-ink">
               {lead.contact.firstName} {lead.contact.lastName ?? ''}
             </h1>
-            <p className="text-xs text-[#6B7280]">
+            <p className="text-xs text-ink3">
               {lead.contact.jobTitle ? `${lead.contact.jobTitle} at ` : ''}
               {lead.contact.company ?? lead.contact.email ?? lead.contact.phone}
             </p>
@@ -185,7 +185,7 @@ export function LeadDetailsPage() {
             aria-label="Pipeline stage"
             value={lead.stageId ?? ''}
             onChange={(e) => updateMutation.mutate({ stageId: e.target.value })}
-            className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs font-medium"
+            className="h-8 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium"
           >
             {allStages.map((s) => (
               <option key={s.id} value={s.id}>
@@ -205,46 +205,46 @@ export function LeadDetailsPage() {
         {/* Left Column: Contact & Company */}
         <div className="lg:col-span-4 space-y-5">
           <Card className="p-5 space-y-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-ink3">
               Contact & Company
             </h2>
             <div className="space-y-2.5 text-xs">
-              <p className="flex items-center gap-2 text-[#111827]">
-                <Mail className="h-3.5 w-3.5 text-[#6B7280]" /> {lead.contact.email ?? '—'}
+              <p className="flex items-center gap-2 text-ink">
+                <Mail className="h-3.5 w-3.5 text-ink3" /> {lead.contact.email ?? '—'}
               </p>
-              <p className="flex items-center justify-between gap-2 text-[#111827]">
+              <p className="flex items-center justify-between gap-2 text-ink">
                 <span className="flex items-center gap-2">
-                  <Phone className="h-3.5 w-3.5 text-[#6B7280]" /> {lead.contact.phone ?? '—'}
+                  <Phone className="h-3.5 w-3.5 text-ink3" /> {lead.contact.phone ?? '—'}
                 </span>
               </p>
-              <p className="flex items-center gap-2 text-[#111827]">
-                <Building2 className="h-3.5 w-3.5 text-[#6B7280]" /> {lead.contact.company ?? '—'}
+              <p className="flex items-center gap-2 text-ink">
+                <Building2 className="h-3.5 w-3.5 text-ink3" /> {lead.contact.company ?? '—'}
               </p>
-              <p className="flex items-center gap-2 text-[#111827]">
-                <Globe className="h-3.5 w-3.5 text-[#6B7280]" /> {lead.contact.website ?? '—'}
+              <p className="flex items-center gap-2 text-ink">
+                <Globe className="h-3.5 w-3.5 text-ink3" /> {lead.contact.website ?? '—'}
               </p>
             </div>
-            <div className="pt-2 border-t border-[#E5E7EB] flex items-center justify-between text-xs">
-              <span className="text-[#6B7280]">Source</span>
+            <div className="pt-2 border-t border-line flex items-center justify-between text-xs">
+              <span className="text-ink3">Source</span>
               <Badge variant="neutral">{lead.source ?? 'manual'}</Badge>
             </div>
           </Card>
 
           <Card className="p-5 space-y-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-ink3">
               Conversations ({lead.contact.conversations.length})
             </h2>
             {lead.contact.conversations.length === 0 ? (
-              <p className="text-xs text-[#6B7280]">No conversations linked yet.</p>
+              <p className="text-xs text-ink3">No conversations linked yet.</p>
             ) : (
               <div className="space-y-2">
                 {lead.contact.conversations.map((c) => (
                   <Link
                     key={c.id}
                     to="/app/inbox"
-                    className="block p-2.5 rounded-lg border border-[#E5E7EB] hover:bg-[#F8F9FB]"
+                    className="block p-2.5 rounded-lg border border-line hover:bg-well"
                   >
-                    <p className="text-xs font-medium text-[#111827]">
+                    <p className="text-xs font-medium text-ink">
                       {c.subject ?? 'Conversation'}
                     </p>
                     <div className="flex items-center gap-2 mt-1">
@@ -258,10 +258,10 @@ export function LeadDetailsPage() {
           </Card>
 
           <Card className="p-5 space-y-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280] flex items-center gap-1.5">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-ink3 flex items-center gap-1.5">
               <Calendar className="h-3.5 w-3.5" /> Meetings & Follow-ups
             </h2>
-            <p className="text-xs text-[#6B7280]">
+            <p className="text-xs text-ink3">
               {lead.meetings.length} meeting(s) · {lead.followUps.length} scheduled follow-up(s)
             </p>
           </Card>
@@ -335,7 +335,7 @@ export function LeadDetailsPage() {
           </Card>
 
           <Card className="p-5 space-y-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280] flex items-center gap-1.5">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-ink3 flex items-center gap-1.5">
               <StickyNote className="h-3.5 w-3.5" /> Internal Notes
             </h2>
             <div className="flex gap-2">
@@ -344,7 +344,7 @@ export function LeadDetailsPage() {
                 value={noteDraft}
                 onChange={(e) => setNoteDraft(e.target.value)}
                 placeholder="Add a note about qualification criteria, budget, or next steps..."
-                className="flex-1 rounded-lg border border-[#E5E7EB] p-2.5 text-xs focus:outline-none focus:border-[#2563EB]"
+                className="flex-1 rounded-lg border border-line p-2.5 text-xs focus:outline-none focus:border-blue-600"
               />
               <Button
                 size="sm"
@@ -360,10 +360,10 @@ export function LeadDetailsPage() {
               {lead.internalNotes.map((n) => (
                 <div
                   key={n.id}
-                  className="p-3 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#78350F]"
+                  className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900"
                 >
                   <p>{n.content}</p>
-                  <p className="text-[10px] text-[#B45309] mt-1">
+                  <p className="text-[10px] text-amber-700 mt-1">
                     {n.author.fullName} · {new Date(n.createdAt).toLocaleString()}
                   </p>
                 </div>
@@ -372,7 +372,7 @@ export function LeadDetailsPage() {
           </Card>
 
           <Card className="p-5 space-y-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-ink3">
               Activity Timeline
             </h2>
             <ActivityTimeline events={lead.activityEvents} />

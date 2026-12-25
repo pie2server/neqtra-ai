@@ -153,6 +153,55 @@
   --cb-sea-soft: #e4e4e1;
 }
 
+/* Night. Also on the page itself, for windows and menus that open outside the dashboard. */
+html.night,
+.cb-scope[data-palette='night'] {
+  --cb-bg: #060814;
+  --cb-mesh-a: rgba(76, 91, 255, 0.13);
+  --cb-mesh-b: rgba(57, 201, 90, 0.06);
+  --cb-mesh-c: rgba(76, 91, 255, 0.07);
+  --cb-glass: rgba(14, 18, 38, 0.82);
+  --cb-glass-2: rgba(14, 18, 38, 0.92);
+  --cb-glass-3: #0e1226;
+  --cb-rim: #1f2747;
+  --cb-surface: #0e1226;
+  --cb-well: rgba(146, 155, 189, 0.1);
+  --cb-line: #1f2747;
+  --cb-line-2: #333d68;
+  --cb-shadow: none;
+  --cb-shadow-pop: 0 24px 60px -18px rgba(0, 0, 0, 0.8);
+  --cb-text: #f1f3fc;
+  --cb-muted: #a9b1d0;
+  --cb-faint: #8d96ba;
+  --cb-primary: #7f8bff;
+  --cb-primary-2: #4c5bff;
+  --cb-primary-ink: #b4bcff;
+  --cb-primary-soft: #1b2250;
+  --cb-pill: #4c5bff;
+  --cb-on-pill: #ffffff;
+  --cb-sky: linear-gradient(160deg, #1a2154, #10142e);
+  --cb-mint: linear-gradient(160deg, #11342c, #0d1a24);
+  --cb-lemon: linear-gradient(160deg, #38290f, #17151f);
+  --cb-coral: linear-gradient(160deg, #3d1c27, #171225);
+  --cb-ocean: #141a3d;
+  --cb-oc-1: #8c97ff;
+  --cb-oc-2: #39c95a;
+  --cb-oc-3: #ffb454;
+  --cb-c1: #7f8bff;
+  --cb-c2: #39c95a;
+  --cb-c3: #ff7d71;
+  --cb-c4: #ffb454;
+  --cb-c5: #4c5bff;
+  --cb-hatch: rgba(127, 139, 255, 0.3);
+  --cb-hatch-bg: rgba(127, 139, 255, 0.07);
+  --cb-up: #7be695;
+  --cb-up-soft: rgba(57, 201, 90, 0.16);
+  --cb-down: #ff9d94;
+  --cb-down-soft: rgba(255, 107, 94, 0.16);
+  --cb-sea: #7fd6de;
+  --cb-sea-soft: #12303a;
+}
+
 .cb-pane {
   position: relative;
   min-width: 0;
@@ -180,6 +229,23 @@
   border-radius: 22px;
   border: 1px solid rgba(255, 255, 255, 0.45);
   box-shadow: 0 12px 28px -18px rgba(20, 40, 56, 0.28);
+}
+
+html.night .cb-tile {
+  --cb-text: #f1f3fc;
+  --cb-muted: #b6bddb;
+  --cb-faint: #9ea7ca;
+  --cb-well: rgba(255, 255, 255, 0.08);
+  --cb-line: rgba(255, 255, 255, 0.1);
+  --cb-line-2: rgba(255, 255, 255, 0.2);
+  --cb-surface: rgba(6, 8, 20, 0.6);
+  --cb-primary: #f1f3fc;
+  --cb-primary-ink: #f1f3fc;
+  --cb-c1: #f1f3fc;
+  --cb-c2: rgba(255, 255, 255, 0.35);
+  --cb-c3: #f1f3fc;
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: none;
 }
 
 .cb-sky {

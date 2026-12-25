@@ -58,8 +58,8 @@ export function ApiKeysPage() {
   return (
     <div className="space-y-6 max-w-3xl">
       <div>
-        <h1 className="text-xl font-display font-bold text-[#111827]">API Keys</h1>
-        <p className="text-xs text-[#6B7280] mt-0.5">
+        <h1 className="text-xl font-display font-bold text-ink">API Keys</h1>
+        <p className="text-xs text-ink3 mt-0.5">
           Keys are hashed with SHA-256 server-side and displayed only once upon creation.
         </p>
       </div>
@@ -79,7 +79,7 @@ export function ApiKeysPage() {
             <select
               value={expiresInDays}
               onChange={(e) => setExpiresInDays(e.target.value)}
-              className="h-9 px-3 rounded-xl border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white text-sm font-normal"
+              className="h-9 px-3 rounded-xl border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface text-sm font-normal"
             >
               <option value="">Never</option>
               <option value="30">After 30 days</option>
@@ -97,8 +97,8 @@ export function ApiKeysPage() {
         </div>
 
         {newKey && (
-          <div className="p-3 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] flex items-center justify-between gap-2">
-            <code className="text-xs text-[#047857] truncate">{newKey}</code>
+          <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+            <code className="text-xs text-emerald-700 truncate">{newKey}</code>
             <Button
               size="sm"
               variant="secondary"
@@ -114,14 +114,14 @@ export function ApiKeysPage() {
         )}
       </Card>
 
-      <Card className="divide-y divide-[#E5E7EB]">
+      <Card className="divide-y divide-line">
         {keysQuery.data?.map((k) => (
           <div key={k.id} className="p-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <KeyRound className="h-4 w-4 text-[#6B7280]" />
+              <KeyRound className="h-4 w-4 text-ink3" />
               <div>
-                <p className="text-sm font-semibold text-[#111827]">{k.name}</p>
-                <p className="text-xs font-mono text-[#6B7280]">{k.keyPrefix}••••••••</p>
+                <p className="text-sm font-semibold text-ink">{k.name}</p>
+                <p className="text-xs font-mono text-ink3">{k.keyPrefix}••••••••</p>
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -133,7 +133,7 @@ export function ApiKeysPage() {
               <Badge variant="neutral">{k.scopes.length} scopes</Badge>
               <button
                 onClick={() => setPendingRevoke({ id: k.id, name: k.name })}
-                className="p-1.5 text-[#9CA3AF] hover:text-[#DC2626]"
+                className="p-1.5 text-ink4 hover:text-red-600"
                 aria-label="Revoke API key"
               >
                 <Trash2 className="h-4 w-4" />
@@ -162,7 +162,7 @@ export function ApiKeysPage() {
           </div>
         }
       >
-        <p className="text-sm text-[#374151]">
+        <p className="text-sm text-ink2">
           Anything using <strong>{pendingRevoke?.name}</strong> stops working immediately. This cannot be undone.
         </p>
       </Modal>

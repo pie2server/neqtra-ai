@@ -49,7 +49,7 @@ import { useRealtimeEvents } from '../hooks/useRealtimeEvents';
 import { NotificationBell } from '../components/ui/NotificationBell';
 import { GlobalThemeControl } from '../components/ui/GlobalThemeControl';
 import { CommandPalette } from '../components/ui/CommandPalette';
-import { CORBEL_SHELL_THEMES } from '../styles/corbel-shell-theme';
+import { CORBEL_SHELL_THEMES, useCorbelPalette } from '../styles/corbel-shell-theme';
 import { SetupChecklistWidget } from '../components/onboarding/SetupChecklistWidget';
 import { Badge } from '../components/ui/Primitives';
 import { Modal } from '../components/ui/Modal';
@@ -83,96 +83,6 @@ const PAGE_TITLES: Record<string, string> = {
   'api-keys': 'API keys',
   settings: 'Settings',
 };
-
-const SIDEBAR_THEME: Record<
-  string,
-  {
-    bg: string;
-    border: string;
-    divider: string;
-    activeBg: string;
-    activeText: string;
-    activeIcon: string;
-    hoverBg: string;
-    accentSoft: string;
-    accentText: string;
-    text: string;
-    muted: string;
-    tooltipBg: string;
-    tooltipDot: string;
-  }
-> = {
-  pastel: {
-    bg: 'linear-gradient(180deg, rgba(244,248,252,0.96) 0%, rgba(241,248,245,0.96) 55%, rgba(249,243,242,0.96) 100%)',
-    border: 'rgba(20,32,42,0.09)',
-    divider: 'rgba(20,32,42,0.07)',
-    activeBg: '#14202a',
-    activeText: '#f3f7f8',
-    activeIcon: '#a7e1ca',
-    hoverBg: 'rgba(20,32,42,0.055)',
-    accentSoft: '#d6e8f5',
-    accentText: '#1d5578',
-    text: '#14202a',
-    muted: '#4c5a65',
-    tooltipBg: '#14202a',
-    tooltipDot: '#a7e1ca',
-  },
-  sage: {
-    bg: 'linear-gradient(180deg, rgba(241,246,241,0.97) 0%, rgba(246,245,235,0.96) 55%, rgba(235,244,239,0.97) 100%)',
-    border: 'rgba(35,74,58,0.12)',
-    divider: 'rgba(35,74,58,0.08)',
-    activeBg: '#234a3a',
-    activeText: '#f3f7f5',
-    activeIcon: '#bfe0c4',
-    hoverBg: 'rgba(35,74,58,0.065)',
-    accentSoft: '#dcede3',
-    accentText: '#245640',
-    text: '#162b22',
-    muted: '#445e53',
-    tooltipBg: '#234a3a',
-    tooltipDot: '#bfe0c4',
-  },
-  ocean: {
-    bg: 'linear-gradient(180deg, rgba(236,244,250,0.97) 0%, rgba(235,246,247,0.96) 100%)',
-    border: 'rgba(23,63,95,0.12)',
-    divider: 'rgba(23,63,95,0.08)',
-    activeBg: '#173f5f',
-    activeText: '#f2f7fb',
-    activeIcon: '#9fcbef',
-    hoverBg: 'rgba(23,63,95,0.065)',
-    accentSoft: '#d6e9f8',
-    accentText: '#173f5f',
-    text: '#122a3d',
-    muted: '#455e72',
-    tooltipBg: '#173f5f',
-    tooltipDot: '#9fcbef',
-  },
-  mono: {
-    bg: 'linear-gradient(180deg, #f7f7f5 0%, #f3f3f1 100%)',
-    border: 'rgba(18,18,18,0.1)',
-    divider: 'rgba(18,18,18,0.075)',
-    activeBg: '#121212',
-    activeText: '#f6f6f4',
-    activeIcon: '#e2e2de',
-    hoverBg: 'rgba(18,18,18,0.06)',
-    accentSoft: '#e4e4e1',
-    accentText: '#121212',
-    text: '#121212',
-    muted: '#4f4f4c',
-    tooltipBg: '#121212',
-    tooltipDot: '#e2e2de',
-  },
-};
-
-function readCorbelPalette(): string {
-  try {
-    const raw = localStorage.getItem('neqtra_corbel_palette');
-    if (raw && raw in SIDEBAR_THEME) return raw;
-  } catch {
-    // ignore storage errors
-  }
-  return 'pastel';
-}
 
 export function AppShell() {
   const navigate = useNavigate();
@@ -213,24 +123,7 @@ export function AppShell() {
   const [sidebarTip, setSidebarTip] = useState<{ label: string; top: number; left: number } | null>(
     null
   );
-  const [tipPalette, setTipPalette] = useState<string>(readCorbelPalette);
-
-  useEffect(() => {
-    const syncPalette = (ev?: Event) => {
-      const custom = ev as CustomEvent<string> | undefined;
-      if (custom?.detail && custom.detail in SIDEBAR_THEME) {
-        setTipPalette(custom.detail);
-      } else {
-        setTipPalette(readCorbelPalette());
-      }
-    };
-    window.addEventListener('neqtra-palette-change', syncPalette);
-    window.addEventListener('storage', syncPalette);
-    return () => {
-      window.removeEventListener('neqtra-palette-change', syncPalette);
-      window.removeEventListener('storage', syncPalette);
-    };
-  }, []);
+  const [tipPalette] = useCorbelPalette();
 
   useEffect(() => {
     if (!collapsed) setSidebarTip(null);
@@ -382,7 +275,7 @@ export function AppShell() {
     (!apiKeysEnabled && location.pathname.startsWith('/app/api-keys'));
 
   const handleLogout = useLogout();
-  const sb = SIDEBAR_THEME[tipPalette] ?? SIDEBAR_THEME.pastel;
+  const sb = CORBEL_SHELL_THEMES[tipPalette];
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     `group flex items-center ${
@@ -427,26 +320,22 @@ export function AppShell() {
           type="button"
           onClick={() => (collapsed ? setCollapsed(false) : setWsMenuOpen((v) => !v))}
           className={`flex items-center gap-2.5 min-w-0 rounded-lg transition-colors ${
-            collapsed ? 'justify-center h-9 w-9 p-0 hover:bg-[#F1F3F6]' : 'flex-1 px-1.5 py-1.5 hover:bg-[#F1F3F6]'
+            collapsed ? 'justify-center h-9 w-9 p-0 hover:bg-well2' : 'flex-1 px-1.5 py-1.5 hover:bg-well2'
           }`}
           title={collapsed ? 'Expand sidebar' : (activeWorkspace?.name ?? activeOrg?.name ?? 'Neqtra AI')}
         >
           <img
             src="/icons/icon-green-192.png"
             alt="Neqtra AI"
-            style={{
-              filter:
-                CORBEL_SHELL_THEMES[tipPalette as keyof typeof CORBEL_SHELL_THEMES]?.logoFilter ??
-                CORBEL_SHELL_THEMES.pastel.logoFilter,
-            }}
+            style={{ filter: sb.logoFilter }}
             className="h-8 w-8 rounded-lg object-contain shrink-0 transition-[filter] duration-300"
           />
           {!collapsed && (
             <>
-              <span className="font-display font-semibold text-sm tracking-tight text-[#111827] truncate flex-1 text-left">
+              <span className="font-display font-semibold text-sm tracking-tight text-ink truncate flex-1 text-left">
                 {activeWorkspace ? activeWorkspace.name : 'Master View (All)'}
               </span>
-              <ChevronsUpDown className="h-3.5 w-3.5 text-[#6B7280] shrink-0" />
+              <ChevronsUpDown className="h-3.5 w-3.5 text-ink3 shrink-0" />
             </>
           )}
         </button>
@@ -460,7 +349,7 @@ export function AppShell() {
           }}
           className={
             collapsed
-              ? 'hidden lg:flex absolute -right-3 top-1/2 -translate-y-1/2 z-50 h-6 w-6 items-center justify-center rounded-full bg-white border border-[var(--sb-divider)] shadow-[0_6px_14px_-6px_rgba(20,32,42,0.35)] text-[var(--sb-text)] hover:bg-[var(--sb-active-bg)] hover:text-[var(--sb-active-text)] hover:border-transparent cursor-pointer transition-all'
+              ? 'hidden lg:flex absolute -right-3 top-1/2 -translate-y-1/2 z-50 h-6 w-6 items-center justify-center rounded-full bg-surface border border-[var(--sb-divider)] shadow-[0_6px_14px_-6px_rgba(20,32,42,0.35)] text-[var(--sb-text)] hover:bg-[var(--sb-active-bg)] hover:text-[var(--sb-active-text)] hover:border-transparent cursor-pointer transition-all'
               : 'hidden lg:flex h-7 w-7 items-center justify-center text-[var(--sb-muted)] hover:text-[var(--sb-text)] hover:bg-[var(--sb-hover-bg)] rounded-full shrink-0 cursor-pointer transition-colors'
           }
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
@@ -471,7 +360,7 @@ export function AppShell() {
 
         {/* Workspace Dropdown Popover */}
         {wsMenuOpen && !collapsed && (
-          <div className="absolute left-3 top-[52px] w-[236px] z-50 rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_12px_32px_rgba(16,24,40,0.12)] py-2">
+          <div className="absolute left-3 top-[52px] w-[236px] z-50 rounded-2xl border border-line bg-surface shadow-[0_12px_32px_rgba(16,24,40,0.12)] py-2">
             {/* Master View (All) */}
             <button
               type="button"
@@ -479,18 +368,18 @@ export function AppShell() {
                 setActiveWorkspace(null);
                 setWsMenuOpen(false);
               }}
-              className="w-full px-3.5 py-2 flex items-center justify-between gap-2 text-xs font-medium text-[#111827] hover:bg-[#F8F9FB] transition-colors"
+              className="w-full px-3.5 py-2 flex items-center justify-between gap-2 text-xs font-medium text-ink hover:bg-well transition-colors"
             >
               <span className="flex items-center gap-2.5 truncate">
-                <Building2 className="h-4 w-4 text-[#6B7280] shrink-0" />
+                <Building2 className="h-4 w-4 text-ink3 shrink-0" />
                 Master View (All)
               </span>
-              {!activeWorkspaceId && <Check className="h-3.5 w-3.5 text-[#111827] shrink-0" />}
+              {!activeWorkspaceId && <Check className="h-3.5 w-3.5 text-ink shrink-0" />}
             </button>
 
-            <div className="my-1.5 border-t border-[#F1F3F6]" />
+            <div className="my-1.5 border-t border-line" />
 
-            <p className="px-3.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
+            <p className="px-3.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-ink3">
               Workspaces
             </p>
 
@@ -505,26 +394,26 @@ export function AppShell() {
                       setActiveWorkspace(ws.id);
                       setWsMenuOpen(false);
                     }}
-                    className="w-full px-3.5 py-2 flex items-center justify-between gap-2 text-xs font-medium text-[#111827] hover:bg-[#F8F9FB] transition-colors"
+                    className="w-full px-3.5 py-2 flex items-center justify-between gap-2 text-xs font-medium text-ink hover:bg-well transition-colors"
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
-                      <Folder className="h-4 w-4 text-[#6B7280] shrink-0" />
+                      <Folder className="h-4 w-4 text-ink3 shrink-0" />
                       <span className="truncate">{ws.name}</span>
                     </span>
                     <span className="flex items-center gap-1.5 shrink-0">
                       {idx === 0 && (
-                        <span className="rounded-full border border-[#E5E7EB] bg-[#FAFAFB] px-2 py-0.5 text-[10px] font-medium text-[#374151]">
+                        <span className="rounded-full border border-line bg-well px-2 py-0.5 text-[10px] font-medium text-ink2">
                           Default
                         </span>
                       )}
-                      {selected && <Check className="h-3.5 w-3.5 text-[#111827]" />}
+                      {selected && <Check className="h-3.5 w-3.5 text-ink" />}
                     </span>
                   </button>
                 );
               })}
             </div>
 
-            <div className="my-1.5 border-t border-[#F1F3F6]" />
+            <div className="my-1.5 border-t border-line" />
 
             <button
               type="button"
@@ -533,7 +422,7 @@ export function AppShell() {
                 setMobileMenuOpen(false);
                 setCreateWsOpen(true);
               }}
-              className="w-full px-3.5 py-2 flex items-center gap-2.5 text-xs font-medium text-[#6B7280] hover:text-[#111827] hover:bg-[#F8F9FB] transition-colors"
+              className="w-full px-3.5 py-2 flex items-center gap-2.5 text-xs font-medium text-ink3 hover:text-ink hover:bg-well transition-colors"
             >
               <Plus className="h-4 w-4" />
               Create Workspace
@@ -561,7 +450,7 @@ export function AppShell() {
             title={collapsed ? navLabel('/app', 'Dashboard') : undefined}
           >
             <span className="flex items-center gap-2.5 min-w-0">
-              <LayoutGrid className="h-4 w-4 text-[#374151] shrink-0" />
+              <LayoutGrid className="h-4 w-4 text-ink2 shrink-0" />
               {!collapsed && <span className="truncate">{navLabel('/app', 'Dashboard')}</span>}
             </span>
           </NavLink>
@@ -575,7 +464,7 @@ export function AppShell() {
             title={collapsed ? navLabel('/app/agents', 'All inbox agents') : undefined}
           >
             <span className="flex items-center gap-2.5 min-w-0">
-              <UserCog className="h-4 w-4 text-[#374151] shrink-0" />
+              <UserCog className="h-4 w-4 text-ink2 shrink-0" />
               {!collapsed && <span className="truncate">{navLabel('/app/agents', 'All inbox agents')}</span>}
             </span>
           </NavLink>
@@ -589,7 +478,7 @@ export function AppShell() {
             title={collapsed ? navLabel('/app/inbox', 'Unified Inbox') : undefined}
           >
             <span className="flex items-center gap-2.5 min-w-0">
-              <Inbox className="h-4 w-4 text-[#374151] shrink-0" />
+              <Inbox className="h-4 w-4 text-ink2 shrink-0" />
               {!collapsed && <span className="truncate">{navLabel('/app/inbox', 'Unified Inbox')}</span>}
             </span>
           </NavLink>
@@ -603,11 +492,11 @@ export function AppShell() {
             title={collapsed ? navLabel('/app/automations', 'Workflows') : undefined}
           >
             <span className="flex items-center gap-2.5 min-w-0">
-              <Workflow className="h-4 w-4 text-[#374151] shrink-0" />
+              <Workflow className="h-4 w-4 text-ink2 shrink-0" />
               {!collapsed && <span className="truncate">{navLabel('/app/automations', 'Workflows')}</span>}
             </span>
             {!collapsed && (navCfgByRoute.get('/app/automations')?.badge ?? 'NEW') && (
-              <span className="rounded-full bg-[#111827] px-2 py-0.5 text-[10px] font-semibold tracking-wider text-white uppercase shrink-0">
+              <span className="rounded-full bg-strong px-2 py-0.5 text-[10px] font-semibold tracking-wider text-white uppercase shrink-0">
                 {navCfgByRoute.get('/app/automations')?.badge ?? 'NEW'}
               </span>
             )}
@@ -621,7 +510,7 @@ export function AppShell() {
           title={collapsed ? 'AI Receptionist' : undefined}
         >
           <span className="flex items-center gap-2.5 min-w-0">
-            <PhoneIncoming className="h-4 w-4 text-[#374151] shrink-0" />
+            <PhoneIncoming className="h-4 w-4 text-ink2 shrink-0" />
             {!collapsed && <span className="truncate">AI Receptionist</span>}
           </span>
         </NavLink>
@@ -641,32 +530,32 @@ export function AppShell() {
               collapsed ? 'justify-center px-0 h-9 w-9 mx-auto' : 'w-full justify-between gap-2.5 px-3 py-2'
             } rounded-full text-[13px] font-medium transition-colors ${
               isLeadsSectionActive && !leadsOpen
-                ? 'bg-[#EFEFF2] text-[#111827] font-semibold'
-                : 'text-[#1F2937] hover:bg-[#F4F5F7]'
+                ? 'bg-well2 text-ink font-semibold'
+                : 'text-ink hover:bg-well2'
             }`}
             title={collapsed ? 'Leads' : undefined}
           >
             <span className="flex items-center gap-2.5 min-w-0">
-              <Target className="h-4 w-4 text-[#374151] shrink-0" />
+              <Target className="h-4 w-4 text-ink2 shrink-0" />
               {!collapsed && <span className="truncate">Leads</span>}
             </span>
             {!collapsed &&
               (leadsOpen ? (
-                <ChevronUp className="h-3.5 w-3.5 text-[#6B7280]" />
+                <ChevronUp className="h-3.5 w-3.5 text-ink3" />
               ) : (
-                <ChevronDown className="h-3.5 w-3.5 text-[#6B7280]" />
+                <ChevronDown className="h-3.5 w-3.5 text-ink3" />
               ))}
           </button>
 
           {!collapsed && leadsOpen && (
-            <div className="ml-5 mt-1 pl-3 border-l border-[#E5E7EB] space-y-0.5">
+            <div className="ml-5 mt-1 pl-3 border-l border-line space-y-0.5">
               <NavLink
                 to="/app/leads"
                 onClick={() => setMobileMenuOpen(false)}
                 className={subLinkClass}
               >
                 <span className="flex items-center gap-2.5 truncate">
-                  <Target className="h-3.5 w-3.5 text-[#4B5563] shrink-0" />
+                  <Target className="h-3.5 w-3.5 text-ink2 shrink-0" />
                   All leads
                 </span>
               </NavLink>
@@ -676,7 +565,7 @@ export function AppShell() {
                 className={subLinkClass}
               >
                 <span className="flex items-center gap-2.5 truncate">
-                  <Kanban className="h-3.5 w-3.5 text-[#4B5563] shrink-0" />
+                  <Kanban className="h-3.5 w-3.5 text-ink2 shrink-0" />
                   Pipeline
                 </span>
               </NavLink>
@@ -686,7 +575,7 @@ export function AppShell() {
                 className={subLinkClass}
               >
                 <span className="flex items-center gap-2.5 truncate">
-                  <Users className="h-3.5 w-3.5 text-[#4B5563] shrink-0" />
+                  <Users className="h-3.5 w-3.5 text-ink2 shrink-0" />
                   Contacts
                 </span>
               </NavLink>
@@ -696,7 +585,7 @@ export function AppShell() {
                 className={subLinkClass}
               >
                 <span className="flex items-center gap-2.5 truncate">
-                  <CalendarClock className="h-3.5 w-3.5 text-[#4B5563] shrink-0" />
+                  <CalendarClock className="h-3.5 w-3.5 text-ink2 shrink-0" />
                   Follow-ups
                 </span>
               </NavLink>
@@ -706,7 +595,7 @@ export function AppShell() {
                 className={subLinkClass}
               >
                 <span className="flex items-center gap-2.5 truncate">
-                  <CalendarCheck className="h-3.5 w-3.5 text-[#4B5563] shrink-0" />
+                  <CalendarCheck className="h-3.5 w-3.5 text-ink2 shrink-0" />
                   Bookings
                 </span>
               </NavLink>
@@ -729,25 +618,25 @@ export function AppShell() {
               collapsed ? 'justify-center px-0 h-9 w-9 mx-auto' : 'w-full justify-between gap-2.5 px-3 py-2'
             } rounded-full text-[13px] font-medium transition-colors ${
               isIntegrationsSectionActive && !integrationsOpen
-                ? 'bg-[#EFEFF2] text-[#111827] font-semibold'
-                : 'text-[#1F2937] hover:bg-[#F4F5F7]'
+                ? 'bg-well2 text-ink font-semibold'
+                : 'text-ink hover:bg-well2'
             }`}
             title={collapsed ? 'Integrations' : undefined}
           >
             <span className="flex items-center gap-2.5 min-w-0">
-              <Plug className="h-4 w-4 text-[#374151] shrink-0" />
+              <Plug className="h-4 w-4 text-ink2 shrink-0" />
               {!collapsed && <span className="truncate">Integrations</span>}
             </span>
             {!collapsed &&
               (integrationsOpen ? (
-                <ChevronUp className="h-3.5 w-3.5 text-[#6B7280]" />
+                <ChevronUp className="h-3.5 w-3.5 text-ink3" />
               ) : (
-                <ChevronDown className="h-3.5 w-3.5 text-[#6B7280]" />
+                <ChevronDown className="h-3.5 w-3.5 text-ink3" />
               ))}
           </button>
 
           {!collapsed && integrationsOpen && (
-            <div className="ml-5 mt-1 pl-3 border-l border-[#E5E7EB] space-y-0.5">
+            <div className="ml-5 mt-1 pl-3 border-l border-line space-y-0.5">
               <NavLink
                 to="/app/integrations"
                 end
@@ -755,7 +644,7 @@ export function AppShell() {
                 className={subLinkClass}
               >
                 <span className="flex items-center gap-2.5 truncate">
-                  <AppWindow className="h-3.5 w-3.5 text-[#4B5563] shrink-0" />
+                  <AppWindow className="h-3.5 w-3.5 text-ink2 shrink-0" />
                   Apps
                 </span>
               </NavLink>
@@ -765,7 +654,7 @@ export function AppShell() {
                 className={subLinkClass}
               >
                 <span className="flex items-center gap-2.5 truncate">
-                  <Mail className="h-3.5 w-3.5 text-[#4B5563] shrink-0" />
+                  <Mail className="h-3.5 w-3.5 text-ink2 shrink-0" />
                   Mailboxes
                 </span>
               </NavLink>
@@ -776,7 +665,7 @@ export function AppShell() {
                   className={subLinkClass}
                 >
                   <span className="flex items-center gap-2.5 truncate">
-                    <BookOpen className="h-3.5 w-3.5 text-[#4B5563] shrink-0" />
+                    <BookOpen className="h-3.5 w-3.5 text-ink2 shrink-0" />
                     Knowledge Base
                   </span>
                 </NavLink>
@@ -788,10 +677,10 @@ export function AppShell() {
                   className={subLinkClass}
                 >
                   <span className="flex items-center gap-2.5 truncate">
-                    <KeyRound className="h-3.5 w-3.5 text-[#4B5563] shrink-0" />
+                    <KeyRound className="h-3.5 w-3.5 text-ink2 shrink-0" />
                     MCP &amp; API
                   </span>
-                  <span className="rounded-full bg-[#111827] px-2 py-0.5 text-[10px] font-semibold tracking-wider text-white uppercase shrink-0">
+                  <span className="rounded-full bg-strong px-2 py-0.5 text-[10px] font-semibold tracking-wider text-white uppercase shrink-0">
                     NEW
                   </span>
                 </NavLink>
@@ -808,7 +697,7 @@ export function AppShell() {
           title={collapsed ? 'Analytics' : undefined}
         >
           <span className="flex items-center gap-2.5 min-w-0">
-            <BarChart3 className="h-4 w-4 text-[#374151] shrink-0" />
+            <BarChart3 className="h-4 w-4 text-ink2 shrink-0" />
             {!collapsed && <span className="truncate">Analytics</span>}
           </span>
         </NavLink>
@@ -820,7 +709,7 @@ export function AppShell() {
           title={collapsed ? 'Team' : undefined}
         >
           <span className="flex items-center gap-2.5 min-w-0">
-            <Users className="h-4 w-4 text-[#374151] shrink-0" />
+            <Users className="h-4 w-4 text-ink2 shrink-0" />
             {!collapsed && <span className="truncate">Team</span>}
           </span>
         </NavLink>
@@ -833,7 +722,7 @@ export function AppShell() {
             title={collapsed ? 'Super Admin' : undefined}
           >
             <span className="flex items-center gap-2.5 min-w-0">
-              <Shield className="h-4 w-4 text-[#374151] shrink-0" />
+              <Shield className="h-4 w-4 text-ink2 shrink-0" />
               {!collapsed && <span className="truncate">Super Admin</span>}
             </span>
           </NavLink>
@@ -853,7 +742,7 @@ export function AppShell() {
             title={collapsed ? 'Billing' : undefined}
           >
             <span className="flex items-center gap-2.5 min-w-0">
-              <Wallet className="h-4 w-4 text-[#374151] shrink-0" />
+              <Wallet className="h-4 w-4 text-ink2 shrink-0" />
               {!collapsed && <span className="truncate">Billing</span>}
             </span>
           </NavLink>
@@ -866,7 +755,7 @@ export function AppShell() {
           title={collapsed ? 'Settings' : undefined}
         >
           <span className="flex items-center gap-2.5 min-w-0">
-            <Settings className="h-4 w-4 text-[#374151] shrink-0" />
+            <Settings className="h-4 w-4 text-ink2 shrink-0" />
             {!collapsed && <span className="truncate">Settings</span>}
           </span>
         </NavLink>
@@ -878,7 +767,7 @@ export function AppShell() {
           title={collapsed ? 'Phone app' : undefined}
         >
           <span className="flex items-center gap-2.5 min-w-0">
-            <Smartphone className="h-4 w-4 text-[#374151] shrink-0" />
+            <Smartphone className="h-4 w-4 text-ink2 shrink-0" />
             {!collapsed && <span className="truncate">Phone app</span>}
           </span>
         </NavLink>
@@ -890,25 +779,25 @@ export function AppShell() {
             onClick={() => setHelpOpen((v) => !v)}
             className={`flex items-center ${
               collapsed ? 'justify-center px-0 h-9 w-9 mx-auto' : 'w-full justify-between gap-2.5 px-3 py-2'
-            } rounded-full text-[13px] font-medium text-[#1F2937] hover:bg-[#F4F5F7] transition-colors`}
+            } rounded-full text-[13px] font-medium text-ink hover:bg-well2 transition-colors`}
             title={collapsed ? 'Help' : undefined}
           >
             <span className="flex items-center gap-2.5 min-w-0">
-              <HelpCircle className="h-4 w-4 text-[#374151] shrink-0" />
+              <HelpCircle className="h-4 w-4 text-ink2 shrink-0" />
               {!collapsed && <span className="truncate">Help</span>}
             </span>
-            {!collapsed && <ChevronRight className="h-3.5 w-3.5 text-[#6B7280]" />}
+            {!collapsed && <ChevronRight className="h-3.5 w-3.5 text-ink3" />}
           </button>
 
           {helpOpen && (
-            <div className="absolute left-0 bottom-full mb-2 lg:left-full lg:bottom-0 lg:mb-0 lg:ml-2 w-56 rounded-xl border border-[#E5E7EB] bg-white shadow-[0_12px_32px_rgba(16,24,40,0.12)] py-1.5 z-50">
+            <div className="absolute left-0 bottom-full mb-2 lg:left-full lg:bottom-0 lg:mb-0 lg:ml-2 w-56 rounded-xl border border-line bg-surface shadow-[0_12px_32px_rgba(16,24,40,0.12)] py-1.5 z-50">
               <button
                 type="button"
                 onClick={() => {
                   setHelpOpen(false);
                   navigate('/app/setup');
                 }}
-                className="w-full text-left px-3.5 py-2 text-xs font-medium text-[#111827] hover:bg-[#F8F9FB]"
+                className="w-full text-left px-3.5 py-2 text-xs font-medium text-ink hover:bg-well"
               >
                 Guided Setup Wizard
               </button>
@@ -918,15 +807,15 @@ export function AppShell() {
                   setHelpOpen(false);
                   setCmdOpen(true);
                 }}
-                className="w-full text-left px-3.5 py-2 text-xs font-medium text-[#111827] hover:bg-[#F8F9FB] flex items-center justify-between"
+                className="w-full text-left px-3.5 py-2 text-xs font-medium text-ink hover:bg-well flex items-center justify-between"
               >
                 <span>Command Search</span>
-                <kbd className="font-mono text-[10px] text-[#6B7280]">⌘K</kbd>
+                <kbd className="font-mono text-[10px] text-ink3">⌘K</kbd>
               </button>
               <Link
                 to="/app/support"
                 onClick={() => setHelpOpen(false)}
-                className="block px-3.5 py-2 text-xs font-medium text-[#111827] hover:bg-[#F8F9FB]"
+                className="block px-3.5 py-2 text-xs font-medium text-ink hover:bg-well"
               >
                 Contact Support
               </Link>
@@ -946,7 +835,7 @@ export function AppShell() {
             collapsed
               ? 'justify-center h-10 w-10 mx-auto px-0'
               : 'w-full justify-start gap-2.5 px-3 py-2'
-          } rounded-full text-[13px] font-medium text-[var(--sb-muted)] hover:bg-[#FEE2E2]/80 hover:text-[#B91C1C] transition-colors`}
+          } rounded-full text-[13px] font-medium text-[var(--sb-muted)] hover:bg-red-100/80 hover:text-red-700 transition-colors`}
         >
           <LogOut className="h-4 w-4 shrink-0" />
           {!collapsed && <span className="truncate">Sign out</span>}
@@ -962,11 +851,11 @@ export function AppShell() {
       tokens={effectiveExperience?.brandTokens}
       className={`${
         isInboxRoute ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'
-      } flex bg-[#F8F9FB]`}
+      } flex bg-well`}
     >
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-3 focus:py-2 focus:rounded-lg focus:bg-[#111827] focus:text-white focus:text-xs focus:font-semibold"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-3 focus:py-2 focus:rounded-lg focus:bg-strong focus:text-white focus:text-xs focus:font-semibold"
       >
         Skip to main content
       </a>
@@ -1015,17 +904,17 @@ export function AppShell() {
       {/* Mobile Sidebar Overlay */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-64 bg-[#FAFAFA] border-r border-[#E5E7EB] h-full shadow-elevated relative">
+          <div className="w-64 bg-well border-r border-line h-full shadow-elevated relative">
             <button
               onClick={() => setMobileMenuOpen(false)}
-              className="absolute top-3.5 right-3 p-1 text-[#6B7280] z-10"
+              className="absolute top-3.5 right-3 p-1 text-ink3 z-10"
               aria-label="Close menu"
             >
               <X className="h-4 w-4" />
             </button>
             {sidebarContent}
           </div>
-          <div className="flex-1 bg-[#111827]/30" onClick={() => setMobileMenuOpen(false)} />
+          <div className="flex-1 bg-[#060814]/30" onClick={() => setMobileMenuOpen(false)} />
         </div>
       )}
 
@@ -1035,8 +924,7 @@ export function AppShell() {
         style={
           {
             '--app-banner-bg':
-              CORBEL_SHELL_THEMES[tipPalette as keyof typeof CORBEL_SHELL_THEMES]?.bannerBg ??
-              CORBEL_SHELL_THEMES.pastel.bannerBg,
+              sb.bannerBg,
           } as React.CSSProperties
         }
         className="flex-1 flex flex-col min-w-0 min-h-0 app-corbel-shell cb-scope cb-mesh-backdrop"
@@ -1089,7 +977,7 @@ export function AppShell() {
                   value={activeOrgId ?? ''}
                   onChange={(e) => setActiveOrg(e.target.value)}
                   style={{ borderColor: sb.border, color: sb.text }}
-                  className="text-xs font-semibold bg-white/80 border rounded-full px-3 py-1.5 focus:outline-none max-w-[160px] truncate"
+                  className="text-xs font-semibold bg-surface/80 border rounded-full px-3 py-1.5 focus:outline-none max-w-[160px] truncate"
                 >
                   {user.organizations.map((org) => (
                     <option key={org.id} value={org.id}>
@@ -1115,7 +1003,7 @@ export function AppShell() {
               <Link
                 to="/app/billing"
                 style={{ borderColor: sb.border, color: sb.text }}
-                className="hidden lg:inline-flex items-center gap-2 h-8 px-3.5 rounded-full border bg-white/80 hover:bg-white text-xs font-medium shadow-[0_2px_8px_-4px_rgba(20,32,42,0.18)] transition-colors"
+                className="hidden lg:inline-flex items-center gap-2 h-8 px-3.5 rounded-full border bg-surface/80 hover:bg-surface text-xs font-medium shadow-[0_2px_8px_-4px_rgba(20,32,42,0.18)] transition-colors"
                 title="View plan & credits"
               >
                 <span className="font-semibold">{runtimeOrg.planName ?? 'Trial Plan'}</span>
@@ -1140,13 +1028,13 @@ export function AppShell() {
             <button
               onClick={() => setCmdOpen(true)}
               style={{ borderColor: sb.border, color: sb.muted }}
-              className="hidden lg:flex items-center gap-2 h-8 px-3.5 rounded-full bg-white/75 hover:bg-white border text-xs shadow-[0_2px_8px_-4px_rgba(20,32,42,0.14)] transition-colors"
+              className="hidden lg:flex items-center gap-2 h-8 px-3.5 rounded-full bg-surface/75 hover:bg-surface border text-xs shadow-[0_2px_8px_-4px_rgba(20,32,42,0.14)] transition-colors"
             >
               <Search className="h-3.5 w-3.5" />
               <span>Search...</span>
               <kbd
                 style={{ borderColor: sb.divider, color: sb.muted }}
-                className="ml-1 font-mono text-[10px] bg-white/90 px-1.5 py-0.5 rounded-md border"
+                className="ml-1 font-mono text-[10px] bg-surface/90 px-1.5 py-0.5 rounded-md border"
               >
                 ⌘K
               </kbd>
@@ -1167,7 +1055,7 @@ export function AppShell() {
               <button
                 type="button"
                 onClick={() => setUserMenuOpen((v) => !v)}
-                className="flex items-center justify-center lg:gap-2 h-8 w-8 lg:h-auto lg:w-auto rounded-full p-0 lg:py-1 lg:pl-1 lg:pr-2.5 bg-white/80 hover:bg-white border shadow-[0_2px_8px_-4px_rgba(20,32,42,0.14)] transition-colors"
+                className="flex items-center justify-center lg:gap-2 h-8 w-8 lg:h-auto lg:w-auto rounded-full p-0 lg:py-1 lg:pl-1 lg:pr-2.5 bg-surface/80 hover:bg-surface border shadow-[0_2px_8px_-4px_rgba(20,32,42,0.14)] transition-colors"
                 style={{ borderColor: sb.border }}
                 aria-label="User menu"
               >
@@ -1187,15 +1075,15 @@ export function AppShell() {
               </button>
 
               {userMenuOpen && (
-                <div className="absolute right-0 mt-2 w-56 bg-white/95 backdrop-blur-md border border-[var(--cb-line,rgba(20,32,42,0.1))] rounded-2xl shadow-[0_20px_48px_-18px_rgba(20,40,56,0.34)] py-1.5 z-50 animate-scale-in">
-                  <div className="px-3.5 py-2 border-b border-[#F1F3F6]">
-                    <p className="text-xs font-semibold text-[#111827] truncate">{user?.fullName}</p>
-                    <p className="text-[11px] text-[#6B7280] truncate">{user?.email}</p>
+                <div className="absolute right-0 mt-2 w-56 bg-surface/95 backdrop-blur-md border border-[var(--cb-line,rgba(20,32,42,0.1))] rounded-2xl shadow-[0_20px_48px_-18px_rgba(20,40,56,0.34)] py-1.5 z-50 animate-scale-in">
+                  <div className="px-3.5 py-2 border-b border-line">
+                    <p className="text-xs font-semibold text-ink truncate">{user?.fullName}</p>
+                    <p className="text-[11px] text-ink3 truncate">{user?.email}</p>
                   </div>
                   <Link
                     to="/app/settings"
                     onClick={() => setUserMenuOpen(false)}
-                    className="block px-3.5 py-2 text-xs text-[#111827] hover:bg-[#F1F3F6]"
+                    className="block px-3.5 py-2 text-xs text-ink hover:bg-well2"
                   >
                     Settings
                   </Link>
@@ -1203,7 +1091,7 @@ export function AppShell() {
                     <Link
                       to="/app/billing"
                       onClick={() => setUserMenuOpen(false)}
-                      className="block px-3.5 py-2 text-xs text-[#111827] hover:bg-[#F1F3F6]"
+                      className="block px-3.5 py-2 text-xs text-ink hover:bg-well2"
                     >
                       Billing &amp; Credits
                     </Link>
@@ -1212,19 +1100,19 @@ export function AppShell() {
                     <Link
                       to="/admin"
                       onClick={() => setUserMenuOpen(false)}
-                      className="block px-3.5 py-2 text-xs text-[#059669] font-medium hover:bg-[#F1F3F6]"
+                      className="block px-3.5 py-2 text-xs text-emerald-600 font-medium hover:bg-well2"
                     >
                       Super Admin Console
                     </Link>
                   )}
-                  <div className="my-1 border-t border-[#F1F3F6]" />
+                  <div className="my-1 border-t border-line" />
                   <button
                     type="button"
                     onClick={() => {
                       setUserMenuOpen(false);
                       handleLogout();
                     }}
-                    className="w-full text-left px-3.5 py-2 text-xs text-[#DC2626] hover:bg-rose-50"
+                    className="w-full text-left px-3.5 py-2 text-xs text-red-600 hover:bg-rose-50"
                   >
                     Log out
                   </button>
@@ -1237,10 +1125,10 @@ export function AppShell() {
         <ImpersonationBanner />
         <VerifyEmailBanner />
         {overrideOrg && (
-          <div className="bg-[#111827] text-white px-4 lg:px-6 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
+          <div className="bg-strong text-white px-4 lg:px-6 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
             <span>
               <strong>Admin Override Mode:</strong> Inspecting tenant{' '}
-              <span className="font-mono text-[#10B981]">{overrideOrg.name}</span>
+              <span className="font-mono text-emerald-500">{overrideOrg.name}</span>
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -1253,7 +1141,7 @@ export function AppShell() {
               <Link
                 to="/admin/organizations"
                 onClick={() => setOverrideOrg(null)}
-                className="px-2.5 py-1 rounded bg-white text-[#111827] font-semibold"
+                className="px-2.5 py-1 rounded bg-surface text-ink font-semibold"
               >
                 Back to Admin
               </Link>
@@ -1262,7 +1150,7 @@ export function AppShell() {
         )}
 
         {platformBanner && (
-          <div className="bg-[#EFF6FF] border-b border-[#BFDBFE] text-[#1E40AF] px-4 lg:px-6 py-2 text-xs font-medium">
+          <div className="bg-blue-50 border-b border-blue-200 text-blue-800 px-4 lg:px-6 py-2 text-xs font-medium">
             {platformBanner}
           </div>
         )}
@@ -1301,14 +1189,14 @@ export function AppShell() {
 
         {(isSuspended || maintenanceMode) && !user?.isPlatformAdmin ? (
           <main id="main-content" tabIndex={-1} className="flex-1 flex items-center justify-center p-6">
-            <div className="max-w-md w-full bg-white border border-[#E5E7EB] rounded-2xl p-6 text-center space-y-3 shadow-card">
-              <div className="h-10 w-10 rounded-xl bg-[#FEF2F2] text-[#DC2626] flex items-center justify-center mx-auto">
+            <div className="max-w-md w-full bg-surface border border-line rounded-2xl p-6 text-center space-y-3 shadow-card">
+              <div className="h-10 w-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center mx-auto">
                 <Shield className="h-5 w-5" />
               </div>
-              <h2 className="text-base font-display font-bold text-[#111827]">
+              <h2 className="text-base font-display font-bold text-ink">
                 {isSuspended ? 'Workspace Suspended' : 'Scheduled Maintenance'}
               </h2>
-              <p className="text-xs text-[#6B7280] leading-relaxed">
+              <p className="text-xs text-ink3 leading-relaxed">
                 {isSuspended
                   ? `Access to ${runtimeOrg?.name ?? 'this organization'} has been temporarily suspended by a Platform Administrator. Your data remains preserved.`
                   : 'Neqtra AI is currently undergoing scheduled maintenance. Please check back shortly.'}
@@ -1316,7 +1204,7 @@ export function AppShell() {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#111827] text-white text-xs font-medium"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-strong text-white text-xs font-medium"
               >
                 <LogOut className="h-3.5 w-3.5" /> Sign Out
               </button>
@@ -1324,16 +1212,16 @@ export function AppShell() {
           </main>
         ) : isDisabledRoute && !user?.isPlatformAdmin ? (
           <main id="main-content" tabIndex={-1} className="flex-1 flex items-center justify-center p-6">
-            <div className="max-w-md w-full bg-white border border-[#E5E7EB] rounded-2xl p-6 text-center space-y-3 shadow-card">
-              <h2 className="text-base font-display font-bold text-[#111827]">
+            <div className="max-w-md w-full bg-surface border border-line rounded-2xl p-6 text-center space-y-3 shadow-card">
+              <h2 className="text-base font-display font-bold text-ink">
                 Module Disabled
               </h2>
-              <p className="text-xs text-[#6B7280]">
+              <p className="text-xs text-ink3">
                 This module has been disabled by your Platform Administrator via feature flags.
               </p>
               <Link
                 to="/app"
-                className="inline-flex items-center px-4 py-2 rounded-lg bg-[#111827] text-white text-xs font-medium"
+                className="inline-flex items-center px-4 py-2 rounded-lg bg-strong text-white text-xs font-medium"
               >
                 Return to Dashboard
               </Link>

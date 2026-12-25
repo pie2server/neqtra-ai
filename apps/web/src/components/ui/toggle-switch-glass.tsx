@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, useMotionValue, useReducedMotion, useSpring } from 'framer-motion';
 import { cn } from '../../lib/cn';
+import { useCorbelPalette } from '../../styles/corbel-shell-theme';
 
 export type ToggleSize = 'xs' | 'sm' | 'md' | 'lg';
 export type ToggleColorTheme = 'default' | 'success' | 'warning' | 'danger' | 'purple' | 'cyan';
@@ -108,7 +109,6 @@ export interface ToggleSwitchProps {
   ariaLabel?: string;
   /** When embedded inside an outer button, render as non-interactive visual track/knob. */
   decorative?: boolean;
-  darkMode?: boolean;
   glassEffect?: boolean;
   size?: ToggleSize;
   colorTheme?: ToggleColorTheme;
@@ -121,11 +121,11 @@ export function ToggleSwitchGlass({
   disabled = false,
   ariaLabel,
   decorative = false,
-  darkMode = false,
   glassEffect = true,
   size = 'sm',
   colorTheme = 'default',
 }: ToggleSwitchProps) {
+  const darkMode = useCorbelPalette()[0] === 'night';
   const [isActive, setIsActive] = useState(controlledActive);
   const [isDragging, setIsDragging] = useState(false);
   const [isPressed, setIsPressed] = useState(false);

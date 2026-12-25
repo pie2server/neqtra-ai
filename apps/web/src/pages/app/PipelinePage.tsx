@@ -145,7 +145,7 @@ export function PipelinePage() {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center h-9 w-56 sm:w-64 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/80 px-3 gap-2 focus-within:bg-white transition-colors">
+          <div className="flex items-center h-9 w-56 sm:w-64 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/80 px-3 gap-2 focus-within:bg-surface transition-colors">
             <Search className="h-3.5 w-3.5 text-[var(--cb-faint)] shrink-0" />
             <input
               type="text"
@@ -170,7 +170,7 @@ export function PipelinePage() {
             <select
               value={activePipeline?.id ?? ''}
               onChange={(e) => setSelectedPipelineId(e.target.value)}
-              className="h-9 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/85 px-3.5 text-xs font-semibold text-[var(--cb-text)] focus:outline-none"
+              className="h-9 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/85 px-3.5 text-xs font-semibold text-[var(--cb-text)] focus:outline-none"
             >
               {pipelinesQuery.data.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -296,7 +296,7 @@ export function PipelinePage() {
                 }}
                 className={`cb-pane w-[292px] shrink-0 flex flex-col max-h-[calc(100vh-20.5rem)] transition-all ${
                   isDropTarget
-                    ? 'ring-2 ring-[var(--cb-primary)] bg-white/90 scale-[1.005]'
+                    ? 'ring-2 ring-[var(--cb-primary)] bg-surface/90 scale-[1.005]'
                     : ''
                 }`}
               >
@@ -305,7 +305,7 @@ export function PipelinePage() {
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <span
-                        className="h-2.5 w-2.5 rounded-full shrink-0 ring-2 ring-white shadow-xs"
+                        className="h-2.5 w-2.5 rounded-full shrink-0 ring-2 ring-surface shadow-xs"
                         style={{ backgroundColor: stage.color }}
                       />
                       <h3 className="text-[13px] font-semibold text-[var(--cb-text)] truncate">
@@ -366,7 +366,7 @@ export function PipelinePage() {
                             setDraggingLeadId(null);
                             setDragOverStageId(null);
                           }}
-                          className={`group rounded-xl border border-[var(--cb-line)] bg-white/95 hover:bg-white p-3.5 shadow-[0_1px_2px_rgba(20,32,42,0.04)] hover:shadow-[0_8px_20px_-10px_rgba(20,32,42,0.2)] cursor-grab active:cursor-grabbing transition-all ${
+                          className={`group rounded-xl border border-[var(--cb-line)] bg-surface/95 hover:bg-surface p-3.5 shadow-[0_1px_2px_rgba(20,32,42,0.04)] hover:shadow-[0_8px_20px_-10px_rgba(20,32,42,0.2)] cursor-grab active:cursor-grabbing transition-all ${
                             isDragging ? 'opacity-50 scale-[0.98]' : ''
                           }`}
                         >

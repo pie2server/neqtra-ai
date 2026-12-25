@@ -57,7 +57,7 @@ export function OAuthCallbackPage() {
   }, [params, navigate, queryClient, pushToast]);
 
   return (
-    <div className="py-24 flex flex-col items-center gap-3 text-sm text-[#4B5563]" role="status">
+    <div className="py-24 flex flex-col items-center gap-3 text-sm text-ink2" role="status">
       <Loader2 className="h-5 w-5 animate-spin" />
       Finishing the connection…
     </div>

@@ -74,12 +74,12 @@ function WorkspaceItem({ ws, mayEdit, onSaved }: { ws: WorkspaceRow; mayEdit: bo
   return (
     <div className="p-3.5 flex items-center justify-between gap-4">
       <div>
-        <p className="text-sm font-medium text-[#111827]">{ws.name}</p>
-        <p className="text-xs text-[#6B7280] font-mono">
+        <p className="text-sm font-medium text-ink">{ws.name}</p>
+        <p className="text-xs text-ink3 font-mono">
           {ws.slug} · {ws.timezone}
         </p>
       </div>
-      <div className="flex items-center gap-2 text-xs text-[#6B7280]">
+      <div className="flex items-center gap-2 text-xs text-ink3">
         <span>{ws._count.leads} leads</span>
         <span>·</span>
         <span>{ws._count.agents} agents</span>
@@ -171,10 +171,10 @@ export function SettingsPage() {
   return (
     <div className="space-y-6 max-w-4xl">
       <div>
-        <h1 className="text-xl font-display font-bold text-[#111827]">
+        <h1 className="text-xl font-display font-bold text-ink">
           Organization & Workspace Settings
         </h1>
-        <p className="text-xs text-[#6B7280] mt-0.5">
+        <p className="text-xs text-ink3 mt-0.5">
           Manage tenant profile, multi-client workspaces, and role assignments.
         </p>
       </div>
@@ -204,8 +204,8 @@ export function SettingsPage() {
           {/* Organization Settings */}
           <Card className="p-6 space-y-4">
             <div className="flex items-center gap-2">
-              <Building2 className="h-4 w-4 text-[#4B5563]" />
-              <h2 className="text-sm font-semibold text-[#111827]">Organization Profile</h2>
+              <Building2 className="h-4 w-4 text-ink2" />
+              <h2 className="text-sm font-semibold text-ink">Organization Profile</h2>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
               <Input
@@ -229,13 +229,13 @@ export function SettingsPage() {
           <Card className="p-6 space-y-5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Layers className="h-4 w-4 text-[#4B5563]" />
-                <h2 className="text-sm font-semibold text-[#111827]">Workspaces</h2>
+                <Layers className="h-4 w-4 text-ink2" />
+                <h2 className="text-sm font-semibold text-ink">Workspaces</h2>
               </div>
               <Badge variant="neutral">{workspacesQuery.data?.length ?? 0} total</Badge>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end p-4 rounded-lg bg-[#F8F9FB] border border-[#E5E7EB]">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end p-4 rounded-lg bg-well border border-line">
               <Input
                 label="New Workspace Name"
                 placeholder="Enterprise Client A"
@@ -260,7 +260,7 @@ export function SettingsPage() {
             {workspacesQuery.isLoading ? (
               <Skeleton className="h-24 w-full" />
             ) : (
-              <div className="divide-y divide-[#E5E7EB] border border-[#E5E7EB] rounded-lg">
+              <div className="divide-y divide-line border border-line rounded-lg">
                 {workspacesQuery.data?.map((ws) => (
                   <WorkspaceItem key={ws.id} ws={ws} mayEdit={mayManage} onSaved={refreshProfile} />
                 ))}
@@ -271,18 +271,18 @@ export function SettingsPage() {
           {/* Organization Members */}
           <Card className="p-6 space-y-4">
             <div className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-[#4B5563]" />
-              <h2 className="text-sm font-semibold text-[#111827]">Team Members</h2>
+              <Users className="h-4 w-4 text-ink2" />
+              <h2 className="text-sm font-semibold text-ink">Team Members</h2>
             </div>
             {membersQuery.isLoading ? (
               <Skeleton className="h-20 w-full" />
             ) : (
-              <div className="divide-y divide-[#E5E7EB] border border-[#E5E7EB] rounded-lg">
+              <div className="divide-y divide-line border border-line rounded-lg">
                 {membersQuery.data?.map((m) => (
                   <div key={m.id} className="p-3.5 flex items-center justify-between gap-4">
                     <div>
-                      <p className="text-sm font-medium text-[#111827]">{m.user.fullName}</p>
-                      <p className="text-xs text-[#6B7280]">{m.user.email}</p>
+                      <p className="text-sm font-medium text-ink">{m.user.fullName}</p>
+                      <p className="text-xs text-ink3">{m.user.email}</p>
                     </div>
                     <Badge variant="brand">{m.role.replace('_', ' ')}</Badge>
                   </div>

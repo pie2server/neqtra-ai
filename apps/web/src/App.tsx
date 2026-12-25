@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-do
 import { useAuthStore } from './store/auth';
 import { useFreshProfile } from './hooks/useSession';
 import { useNotificationClicks } from './hooks/useNotificationClicks';
+import { useNightLook } from './styles/corbel-shell-theme';
 import { ToastContainer } from './components/ui/ToastContainer';
 import { BrandLoader } from './components/ui/BrandLoader';
 import { PublicLayout } from './layouts/PublicLayout';
@@ -16,6 +17,7 @@ function lazyNamed<T extends Record<string, ComponentType<any>>, K extends keyof
 }
 
 const HomePage = lazyNamed(() => import('./pages/public/HomePage'), 'HomePage');
+const DashboardBackdrop = lazy(() => import('./components/marketing/motion').then((m) => ({ default: m.DashboardBackdrop })));
 const AboutPage = lazyNamed(() => import('./pages/public/MarketingPages'), 'AboutPage');
 const AgentsPublicPage = lazyNamed(() => import('./pages/public/MarketingPages'), 'AgentsPublicPage');
 const ContactPage = lazyNamed(() => import('./pages/public/MarketingPages'), 'ContactPage');
@@ -151,6 +153,7 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
 
 export function App() {
   useNotificationClicks();
+  const { night, dashboard } = useNightLook(useLocation().pathname);
   const [booting, setBooting] = useState(() => isMobileViewport());
 
   useEffect(() => {
@@ -165,6 +168,11 @@ export function App() {
 
   return (
     <>
+      {night && dashboard && (
+        <Suspense fallback={null}>
+          <DashboardBackdrop />
+        </Suspense>
+      )}
       <Suspense fallback={<BrandLoader fullScreen />}>
         <Routes>
         {/* Public Marketing & Auth Routes */}

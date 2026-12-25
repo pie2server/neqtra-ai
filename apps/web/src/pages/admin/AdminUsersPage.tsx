@@ -430,13 +430,13 @@ export function AdminUsersPage() {
             setCreateForm({ fullName: '', email: '', password: '', permissions: ['*'] });
             setCreateOpen(true);
           }}
-          className="bg-white hover:bg-white/90 text-[#14202a] font-semibold border-0 rounded-full px-4 h-9 shadow-sm"
+          className="bg-surface hover:bg-surface/90 text-ink font-semibold border-0 rounded-full px-4 h-9 shadow-sm"
         >
           <UserPlus className="h-4 w-4" /> Create Admin User
         </Button>
       </div>
 
-      <Card className="p-3.5 rounded-[22px] bg-white/80 backdrop-blur-md border-[var(--cb-line,rgba(20,32,42,0.09))] shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_18px_36px_-26px_rgba(28,60,82,0.18)] flex flex-wrap items-center gap-3">
+      <Card className="p-3.5 rounded-[22px] bg-surface/80 backdrop-blur-md border-[var(--cb-line,rgba(20,32,42,0.09))] shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_18px_36px_-26px_rgba(28,60,82,0.18)] flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[220px]">
           <Search className="h-3.5 w-3.5 text-[var(--cb-faint,#5f6d78)] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
@@ -444,7 +444,7 @@ export function AdminUsersPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by user name or email..."
-            className="w-full h-9 pl-9 pr-3.5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/75 text-xs text-[var(--cb-text,#14202a)] placeholder:text-[var(--cb-faint,#5f6d78)] focus:bg-white focus:outline-none"
+            className="w-full h-9 pl-9 pr-3.5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/75 text-xs text-[var(--cb-text,#14202a)] placeholder:text-[var(--cb-faint,#5f6d78)] focus:bg-surface focus:outline-none"
           />
         </div>
         <div className="inline-flex items-center p-1 rounded-full bg-[var(--cb-well,rgba(20,32,42,0.06))] border border-[var(--cb-line,rgba(20,32,42,0.09))] gap-0.5">
@@ -465,7 +465,7 @@ export function AdminUsersPage() {
         </div>
       </Card>
 
-      <Card className="overflow-hidden rounded-[22px] bg-white/80 backdrop-blur-md border-[var(--cb-line,rgba(20,32,42,0.09))] shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_18px_36px_-26px_rgba(28,60,82,0.22)]">
+      <Card className="overflow-hidden rounded-[22px] bg-surface/80 backdrop-blur-md border-[var(--cb-line,rgba(20,32,42,0.09))] shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_18px_36px_-26px_rgba(28,60,82,0.22)]">
         {usersQuery.isLoading ? (
           <div className="p-4 space-y-3">
             {Array.from({ length: 4 }).map((_, i) => (
@@ -500,7 +500,7 @@ export function AdminUsersPage() {
                     .slice(0, 2)
                     .toUpperCase();
                   return (
-                    <tr key={u.id} className="hover:bg-white/70 transition-colors">
+                    <tr key={u.id} className="hover:bg-surface/70 transition-colors">
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
                           <div
@@ -522,7 +522,7 @@ export function AdminUsersPage() {
                       </td>
                       <td className="py-3.5 px-4">
                         {u.isPlatformAdmin && u.memberships.length === 0 ? (
-                          <span className="text-[11px] font-medium text-[#059669]">
+                          <span className="text-[11px] font-medium text-emerald-600">
                             Platform-only (Isolated)
                           </span>
                         ) : u.memberships.length ? (
@@ -534,7 +534,7 @@ export function AdminUsersPage() {
                             ))}
                           </div>
                         ) : (
-                          <span className="text-[#9CA3AF]">No organizations</span>
+                          <span className="text-ink4">No organizations</span>
                         )}
                       </td>
                       <td className="py-3.5 px-4">
@@ -591,7 +591,7 @@ export function AdminUsersPage() {
                                   );
                                 }}
                               >
-                                <ShieldCheck className="h-3.5 w-3.5 text-[#059669]" />
+                                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
                                 Admin Roles
                               </Button>
                               <Button
@@ -614,11 +614,11 @@ export function AdminUsersPage() {
                               >
                                 {isDisabled ? (
                                   <>
-                                    <UserCheck className="h-3.5 w-3.5 text-[#059669]" /> Restore
+                                    <UserCheck className="h-3.5 w-3.5 text-emerald-600" /> Restore
                                   </>
                                 ) : (
                                   <>
-                                    <UserX className="h-3.5 w-3.5 text-[#DC2626]" /> Disable
+                                    <UserX className="h-3.5 w-3.5 text-red-600" /> Disable
                                   </>
                                 )}
                               </Button>
@@ -654,21 +654,21 @@ export function AdminUsersPage() {
 
       {/* Create Admin User Modal */}
       {createOpen && (
-        <div className="fixed inset-0 z-50 bg-[#111827]/40 flex items-center justify-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-[#060814]/40 flex items-center justify-center p-4 overflow-y-auto">
           <Card className="w-full max-w-2xl p-5 sm:p-6 space-y-4 my-auto max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-base font-display font-bold text-[#111827]">
+                <h2 className="text-base font-display font-bold text-ink">
                   Create Admin User
                 </h2>
-                <p className="text-xs text-[#6B7280] mt-0.5">
+                <p className="text-xs text-ink3 mt-0.5">
                   Provision an isolated platform administrator and assign a role preset or custom permissions.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="text-[#6B7280] hover:text-[#111827] p-1"
+                className="text-ink3 hover:text-ink p-1"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -676,40 +676,40 @@ export function AdminUsersPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="block text-xs font-semibold text-[#374151]">Full Name</label>
+                <label className="block text-xs font-semibold text-ink2">Full Name</label>
                 <input
                   type="text"
                   value={createForm.fullName}
                   onChange={(e) => setCreateForm((f) => ({ ...f, fullName: e.target.value }))}
                   placeholder="Alex Morgan"
-                  className="w-full h-9 px-3 rounded-lg border border-[#E5E7EB] text-xs focus:outline-none focus:border-[#10B981]"
+                  className="w-full h-9 px-3 rounded-lg border border-line text-xs focus:outline-none focus:border-emerald-500"
                 />
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-semibold text-[#374151]">Email</label>
+                <label className="block text-xs font-semibold text-ink2">Email</label>
                 <input
                   type="email"
                   value={createForm.email}
                   onChange={(e) => setCreateForm((f) => ({ ...f, email: e.target.value }))}
                   placeholder="ops-admin@neqtra.ai"
-                  className="w-full h-9 px-3 rounded-lg border border-[#E5E7EB] text-xs focus:outline-none focus:border-[#10B981]"
+                  className="w-full h-9 px-3 rounded-lg border border-line text-xs focus:outline-none focus:border-emerald-500"
                 />
               </div>
               <div className="sm:col-span-2 space-y-1">
-                <label className="block text-xs font-semibold text-[#374151]">Password</label>
+                <label className="block text-xs font-semibold text-ink2">Password</label>
                 <input
                   type="password"
                   value={createForm.password}
                   onChange={(e) => setCreateForm((f) => ({ ...f, password: e.target.value }))}
                   placeholder="At least 8 characters"
-                  className="w-full h-9 px-3 rounded-lg border border-[#E5E7EB] text-xs focus:outline-none focus:border-[#10B981]"
+                  className="w-full h-9 px-3 rounded-lg border border-line text-xs focus:outline-none focus:border-emerald-500"
                 />
               </div>
             </div>
 
             {/* Role Presets */}
-            <div className="space-y-2 pt-2 border-t border-[#E5E7EB]">
-              <p className="text-xs font-semibold text-[#111827]">1. Choose an Admin Role Preset</p>
+            <div className="space-y-2 pt-2 border-t border-line">
+              <p className="text-xs font-semibold text-ink">1. Choose an Admin Role Preset</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {ADMIN_ROLE_PRESETS.map((preset) => {
                   const selected =
@@ -724,15 +724,15 @@ export function AdminUsersPage() {
                       }
                       className={`text-left rounded-xl border p-3 transition-all ${
                         selected
-                          ? 'border-[#10B981] bg-[#ECFDF5]/60 ring-1 ring-[#10B981]/30'
-                          : 'border-[#E5E7EB] bg-white hover:border-[#CBD5E1]'
+                          ? 'border-emerald-500 bg-emerald-50/60 ring-1 ring-emerald-500/30'
+                          : 'border-line bg-surface hover:border-line2'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[#111827]">{preset.label}</span>
-                        {selected && <Check className="h-3.5 w-3.5 text-[#059669]" />}
+                        <span className="text-xs font-semibold text-ink">{preset.label}</span>
+                        {selected && <Check className="h-3.5 w-3.5 text-emerald-600" />}
                       </div>
-                      <p className="text-[11px] text-[#6B7280] mt-0.5 leading-snug">{preset.desc}</p>
+                      <p className="text-[11px] text-ink3 mt-0.5 leading-snug">{preset.desc}</p>
                     </button>
                   );
                 })}
@@ -740,12 +740,12 @@ export function AdminUsersPage() {
             </div>
 
             {/* Granular Permissions */}
-            <div className="space-y-2.5 pt-2 border-t border-[#E5E7EB]">
+            <div className="space-y-2.5 pt-2 border-t border-line">
               <div className="flex items-center justify-between">
-                <p className="text-xs font-semibold text-[#111827]">
+                <p className="text-xs font-semibold text-ink">
                   2. Fine-Tune Permissions ({createForm.permissions.includes('*') ? 'All (*)' : createForm.permissions.length})
                 </p>
-                <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#059669] cursor-pointer">
+                <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-600 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={createForm.permissions.includes('*')}
@@ -755,15 +755,15 @@ export function AdminUsersPage() {
                         permissions: togglePermInList(f.permissions, '*'),
                       }))
                     }
-                    className="accent-[#059669]"
+                    className="accent-emerald-600"
                   />
                   Full Super Admin (*)
                 </label>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {PERMISSION_GROUPS.map((g) => (
-                  <div key={g.group} className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3 space-y-1.5">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                  <div key={g.group} className="rounded-xl border border-line bg-well p-3 space-y-1.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-ink3">
                       {g.group}
                     </p>
                     {g.items.map((item) => {
@@ -773,7 +773,7 @@ export function AdminUsersPage() {
                       return (
                         <label
                           key={item.key}
-                          className="flex items-center gap-2 text-xs text-[#374151] cursor-pointer"
+                          className="flex items-center gap-2 text-xs text-ink2 cursor-pointer"
                         >
                           <input
                             type="checkbox"
@@ -784,7 +784,7 @@ export function AdminUsersPage() {
                                 permissions: togglePermInList(f.permissions, item.key),
                               }))
                             }
-                            className="accent-[#059669]"
+                            className="accent-emerald-600"
                           />
                           <span>{item.label}</span>
                         </label>
@@ -795,7 +795,7 @@ export function AdminUsersPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E5E7EB]">
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-line">
               <Button variant="secondary" size="sm" onClick={() => setCreateOpen(false)}>
                 Cancel
               </Button>
@@ -809,7 +809,7 @@ export function AdminUsersPage() {
                   createForm.permissions.length === 0
                 }
                 onClick={() => createAdminMutation.mutate()}
-                className="bg-[#059669] hover:bg-[#047857] text-white"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white"
               >
                 <UserPlus className="h-3.5 w-3.5" /> Create Admin User
               </Button>
@@ -820,19 +820,19 @@ export function AdminUsersPage() {
 
       {/* Edit Admin Roles & Permissions Modal */}
       {roleEditUser && (
-        <div className="fixed inset-0 z-50 bg-[#111827]/40 flex items-center justify-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-[#060814]/40 flex items-center justify-center p-4 overflow-y-auto">
           <Card className="w-full max-w-2xl p-5 sm:p-6 space-y-4 my-auto max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-base font-display font-bold text-[#111827]">
+                <h2 className="text-base font-display font-bold text-ink">
                   Admin Roles &amp; Permissions — {roleEditUser.fullName}
                 </h2>
-                <p className="text-xs text-[#6B7280] mt-0.5">{roleEditUser.email}</p>
+                <p className="text-xs text-ink3 mt-0.5">{roleEditUser.email}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setRoleEditUser(null)}
-                className="text-[#6B7280] hover:text-[#111827] p-1"
+                className="text-ink3 hover:text-ink p-1"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -850,39 +850,39 @@ export function AdminUsersPage() {
                     onClick={() => setRoleEditPerms([...preset.permissions])}
                     className={`text-left rounded-xl border p-3 transition-all ${
                       selected
-                        ? 'border-[#10B981] bg-[#ECFDF5]/60 ring-1 ring-[#10B981]/30'
-                        : 'border-[#E5E7EB] bg-white hover:border-[#CBD5E1]'
+                        ? 'border-emerald-500 bg-emerald-50/60 ring-1 ring-emerald-500/30'
+                        : 'border-line bg-surface hover:border-line2'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#111827]">{preset.label}</span>
-                      {selected && <Check className="h-3.5 w-3.5 text-[#059669]" />}
+                      <span className="text-xs font-semibold text-ink">{preset.label}</span>
+                      {selected && <Check className="h-3.5 w-3.5 text-emerald-600" />}
                     </div>
-                    <p className="text-[11px] text-[#6B7280] mt-0.5 leading-snug">{preset.desc}</p>
+                    <p className="text-[11px] text-ink3 mt-0.5 leading-snug">{preset.desc}</p>
                   </button>
                 );
               })}
             </div>
 
-            <div className="space-y-2.5 pt-2 border-t border-[#E5E7EB]">
+            <div className="space-y-2.5 pt-2 border-t border-line">
               <div className="flex items-center justify-between">
-                <p className="text-xs font-semibold text-[#111827]">
+                <p className="text-xs font-semibold text-ink">
                   Granular Permissions ({roleEditPerms.includes('*') ? 'All (*)' : roleEditPerms.length})
                 </p>
-                <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#059669] cursor-pointer">
+                <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-600 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={roleEditPerms.includes('*')}
                     onChange={() => setRoleEditPerms((prev) => togglePermInList(prev, '*'))}
-                    className="accent-[#059669]"
+                    className="accent-emerald-600"
                   />
                   Full Super Admin (*)
                 </label>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {PERMISSION_GROUPS.map((g) => (
-                  <div key={g.group} className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3 space-y-1.5">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                  <div key={g.group} className="rounded-xl border border-line bg-well p-3 space-y-1.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-ink3">
                       {g.group}
                     </p>
                     {g.items.map((item) => {
@@ -891,7 +891,7 @@ export function AdminUsersPage() {
                       return (
                         <label
                           key={item.key}
-                          className="flex items-center gap-2 text-xs text-[#374151] cursor-pointer"
+                          className="flex items-center gap-2 text-xs text-ink2 cursor-pointer"
                         >
                           <input
                             type="checkbox"
@@ -899,7 +899,7 @@ export function AdminUsersPage() {
                             onChange={() =>
                               setRoleEditPerms((prev) => togglePermInList(prev, item.key))
                             }
-                            className="accent-[#059669]"
+                            className="accent-emerald-600"
                           />
                           <span>{item.label}</span>
                         </label>
@@ -910,7 +910,7 @@ export function AdminUsersPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E5E7EB]">
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-line">
               <Button variant="secondary" size="sm" onClick={() => setRoleEditUser(null)}>
                 Cancel
               </Button>
@@ -925,7 +925,7 @@ export function AdminUsersPage() {
                     adminPermissions: roleEditPerms,
                   })
                 }
-                className="bg-[#059669] hover:bg-[#047857] text-white"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white"
               >
                 Save Admin Roles
               </Button>
@@ -936,19 +936,19 @@ export function AdminUsersPage() {
 
       {/* Organization Membership Modal */}
       {membershipUser && (
-        <div className="fixed inset-0 z-50 bg-[#111827]/40 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-[#060814]/40 flex items-center justify-center p-4">
           <Card className="w-full max-w-lg p-5 space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-sm font-semibold text-[#111827]">
+                <h2 className="text-sm font-semibold text-ink">
                   Organization Access — {membershipUser.fullName}
                 </h2>
-                <p className="text-[11px] text-[#6B7280]">{membershipUser.email}</p>
+                <p className="text-[11px] text-ink3">{membershipUser.email}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setMembershipUser(null)}
-                className="text-[#6B7280] hover:text-[#111827]"
+                className="text-ink3 hover:text-ink"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -958,11 +958,11 @@ export function AdminUsersPage() {
               {membershipUser.memberships.map((m) => (
                 <div
                   key={m.id}
-                  className="p-2.5 rounded-lg border border-[#E5E7EB] flex items-center justify-between text-xs"
+                  className="p-2.5 rounded-lg border border-line flex items-center justify-between text-xs"
                 >
                   <div>
-                    <p className="font-semibold text-[#111827]">{m.organization.name}</p>
-                    <p className="text-[11px] text-[#6B7280]">Role: {m.role}</p>
+                    <p className="font-semibold text-ink">{m.organization.name}</p>
+                    <p className="text-[11px] text-ink3">Role: {m.role}</p>
                   </div>
                   <Button
                     size="sm"
@@ -974,19 +974,19 @@ export function AdminUsersPage() {
                       })
                     }
                   >
-                    <Trash2 className="h-3.5 w-3.5 text-[#DC2626]" />
+                    <Trash2 className="h-3.5 w-3.5 text-red-600" />
                   </Button>
                 </div>
               ))}
             </div>
 
-            <div className="border-t border-[#E5E7EB] pt-3 space-y-2.5">
-              <p className="text-xs font-semibold text-[#111827]">Add or Update Membership</p>
+            <div className="border-t border-line pt-3 space-y-2.5">
+              <p className="text-xs font-semibold text-ink">Add or Update Membership</p>
               <div className="grid grid-cols-2 gap-2.5">
                 <select
                   value={assignForm.organizationId}
                   onChange={(e) => setAssignForm({ ...assignForm, organizationId: e.target.value })}
-                  className="h-9 rounded-lg border border-[#E5E7EB] px-2.5 text-xs bg-white"
+                  className="h-9 rounded-lg border border-line px-2.5 text-xs bg-surface"
                 >
                   {(tenantsQuery.data ?? []).map((t) => (
                     <option key={t.id} value={t.id}>
@@ -997,7 +997,7 @@ export function AdminUsersPage() {
                 <select
                   value={assignForm.role}
                   onChange={(e) => setAssignForm({ ...assignForm, role: e.target.value })}
-                  className="h-9 rounded-lg border border-[#E5E7EB] px-2.5 text-xs bg-white"
+                  className="h-9 rounded-lg border border-line px-2.5 text-xs bg-surface"
                 >
                   {ORG_ROLES.map((r) => (
                     <option key={r} value={r}>
@@ -1032,23 +1032,23 @@ export function AdminUsersPage() {
           <div className="space-y-4">
             <Card className="p-4 space-y-2 text-xs">
               <div className="flex items-center justify-between">
-                <span className="text-[#6B7280]">Platform Role</span>
+                <span className="text-ink3">Platform Role</span>
                 <Badge variant={userDetailQuery.data.isPlatformAdmin ? 'brand' : 'neutral'}>
                   {userDetailQuery.data.isPlatformAdmin ? 'Super Admin' : 'Standard User'}
                 </Badge>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-[#6B7280]">Two-step sign-in</span>
+                <span className="text-ink3">Two-step sign-in</span>
                 <Badge variant={userDetailQuery.data.twoFactorEnabledAt ? 'success' : 'neutral'}>
                   {userDetailQuery.data.twoFactorEnabledAt ? 'On' : 'Off'}
                 </Badge>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-[#6B7280]">Active Refresh Sessions</span>
+                <span className="text-ink3">Active Refresh Sessions</span>
                 <span className="font-mono font-semibold">{userDetailQuery.data.activeSessionCount}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-[#6B7280]">Last Login</span>
+                <span className="text-ink3">Last Login</span>
                 <span>
                   {userDetailQuery.data.lastLoginAt
                     ? new Date(userDetailQuery.data.lastLoginAt).toLocaleString()
@@ -1056,8 +1056,8 @@ export function AdminUsersPage() {
                 </span>
               </div>
               {userDetailQuery.data.adminPermissions && userDetailQuery.data.isPlatformAdmin && (
-                <div className="pt-2 border-t border-[#F0F0F0]">
-                  <p className="text-[11px] text-[#6B7280] mb-1">Admin Scopes</p>
+                <div className="pt-2 border-t border-line">
+                  <p className="text-[11px] text-ink3 mb-1">Admin Scopes</p>
                   <div className="flex flex-wrap gap-1">
                     {userDetailQuery.data.adminPermissions.map((perm) => (
                       <Badge key={perm}>{perm}</Badge>
@@ -1093,7 +1093,7 @@ export function AdminUsersPage() {
 
             {resetReason !== null && (
               <Card className="p-4 space-y-3">
-                <p className="text-xs text-[#374151]">
+                <p className="text-xs text-ink2">
                   Only for someone who lost their phone and recovery codes. First make sure it is really them, for
                   example on a call. They are signed out everywhere and get an email.
                 </p>
@@ -1121,7 +1121,7 @@ export function AdminUsersPage() {
             )}
 
             <Card className="p-4">
-              <h4 className="text-xs font-semibold text-[#111827] mb-2">Recent User Activity</h4>
+              <h4 className="text-xs font-semibold text-ink mb-2">Recent User Activity</h4>
               <AuditTimeline events={userDetailQuery.data.recentActivity} />
             </Card>
           </div>

@@ -42,28 +42,28 @@ export function Drawer({
     >
       <div
         className={cn(
-          'h-full bg-white border-l border-[#E5E7EB] shadow-elevated flex flex-col animate-slide-in-right',
+          'h-full bg-surface border-l border-line shadow-elevated flex flex-col animate-slide-in-right',
           widthClass
         )}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 border-b border-[#E5E7EB] flex items-start justify-between gap-3 shrink-0">
+        <div className="px-5 py-4 border-b border-line flex items-start justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            {title && <h2 className="text-sm font-semibold text-[#111827] truncate">{title}</h2>}
-            {subtitle && <p className="text-xs text-[#6B7280] mt-0.5 truncate">{subtitle}</p>}
+            {title && <h2 className="text-sm font-semibold text-ink truncate">{title}</h2>}
+            {subtitle && <p className="text-xs text-ink3 mt-0.5 truncate">{subtitle}</p>}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close drawer"
-            className="h-7 w-7 rounded-lg text-[#6B7280] hover:text-[#111827] hover:bg-[#F1F3F6] flex items-center justify-center shrink-0 transition-colors"
+            className="h-7 w-7 rounded-lg text-ink3 hover:text-ink hover:bg-well2 flex items-center justify-center shrink-0 transition-colors"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
         <div className="flex-1 overflow-y-auto p-5">{children}</div>
         {footer && (
-          <div className="px-5 py-3.5 border-t border-[#E5E7EB] bg-[#F8F9FB] flex items-center justify-end gap-2 shrink-0">
+          <div className="px-5 py-3.5 border-t border-line bg-well flex items-center justify-end gap-2 shrink-0">
             {footer}
           </div>
         )}

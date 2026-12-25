@@ -64,7 +64,7 @@ export function SavedViews({
       {views.map((view) => (
         <span
           key={view.id}
-          className="inline-flex items-center gap-1 pl-3 pr-2 py-1 rounded-full bg-white/85 border border-[var(--cb-line,rgba(20,32,42,0.1))] text-[var(--cb-text,#14202a)]"
+          className="inline-flex items-center gap-1 pl-3 pr-2 py-1 rounded-full bg-surface/85 border border-[var(--cb-line,rgba(20,32,42,0.1))] text-[var(--cb-text,#14202a)]"
         >
           <button type="button" onClick={() => onOpen(view)} className="hover:opacity-75">
             {view.name}
@@ -107,7 +107,7 @@ export function SavedViews({
               onChange={(e) => setName(e.target.value)}
               placeholder="Name this view"
               aria-label="Name this view"
-              className="h-7 px-3 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/90 text-xs text-[var(--cb-text,#14202a)]"
+              className="h-7 px-3 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/90 text-xs text-[var(--cb-text,#14202a)]"
             />
             <button
               type="submit"

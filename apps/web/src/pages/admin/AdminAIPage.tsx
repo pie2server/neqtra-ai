@@ -130,22 +130,22 @@ export function AdminAIPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-display font-bold text-[#111827]">
+          <h1 className="text-xl font-display font-bold text-ink">
             Platform AI Providers & OmniRoute Hub
           </h1>
-          <p className="text-xs text-[#6B7280] mt-0.5">
+          <p className="text-xs text-ink3 mt-0.5">
             Platform-wide providers configured here are immediately available to all workspaces in `/app` when no org-specific override is set.
           </p>
         </div>
         <Button size="sm" variant="secondary" onClick={applyOmniRoutePreset}>
-          <Sparkles className="h-3.5 w-3.5 text-[#10B981]" /> Fill OmniRoute Preset
+          <Sparkles className="h-3.5 w-3.5 text-emerald-500" /> Fill OmniRoute Preset
         </Button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <Card className="lg:col-span-5 p-5 space-y-3 h-fit">
-          <h2 className="text-sm font-semibold text-[#111827] flex items-center gap-2">
-            <Bot className="h-4 w-4 text-[#4B5563]" /> Add Global Platform Provider
+          <h2 className="text-sm font-semibold text-ink flex items-center gap-2">
+            <Bot className="h-4 w-4 text-ink2" /> Add Global Platform Provider
           </h2>
           <Input
             label="Display Name"
@@ -153,11 +153,11 @@ export function AdminAIPage() {
             onChange={(e) => setForm({ ...form, name: e.target.value })}
           />
           <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">Provider Type</label>
+            <label className="block text-xs font-medium text-ink2 mb-1">Provider Type</label>
             <select
               value={form.type}
               onChange={(e) => setForm({ ...form, type: e.target.value })}
-              className="w-full h-9 rounded-lg border border-[#E5E7EB] px-2.5 text-xs bg-white"
+              className="w-full h-9 rounded-lg border border-line px-2.5 text-xs bg-surface"
             >
               <option value="OPENAI_COMPATIBLE">OpenAI-Compatible (OmniRoute / LiteLLM / vLLM)</option>
               <option value="OPENAI">OpenAI</option>
@@ -191,7 +191,7 @@ export function AdminAIPage() {
               onChange={(e) => setForm({ ...form, fallbackModelKey: e.target.value })}
             />
           </div>
-          <label className="flex items-center gap-2 text-xs text-[#374151]">
+          <label className="flex items-center gap-2 text-xs text-ink2">
             <input
               type="checkbox"
               checked={form.isDefault}
@@ -216,7 +216,7 @@ export function AdminAIPage() {
               <Card key={p.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-semibold text-[#111827]">{p.name}</p>
+                    <p className="text-sm font-semibold text-ink">{p.name}</p>
                     <Badge variant={p.scope === 'platform' ? 'brand' : 'neutral'}>
                       {p.organizationName}
                     </Badge>
@@ -238,10 +238,10 @@ export function AdminAIPage() {
                     )}
                     {!p.isEnabled && <Badge variant="danger">Disabled</Badge>}
                   </div>
-                  <p className="text-xs text-[#6B7280] mt-1 font-mono truncate">
+                  <p className="text-xs text-ink3 mt-1 font-mono truncate">
                     {p.type} · {p.defaultModelKey ?? 'auto'} · {p.baseUrl ?? 'default endpoint'}
                   </p>
-                  {p.lastError && <p className="text-[11px] text-[#DC2626] mt-1">{p.lastError}</p>}
+                  {p.lastError && <p className="text-[11px] text-red-600 mt-1">{p.lastError}</p>}
                 </div>
 
                 <div className="flex items-center gap-1.5">
@@ -270,7 +270,7 @@ export function AdminAIPage() {
                     </Button>
                   )}
                   <Button size="sm" variant="ghost" onClick={() => deleteMutation.mutate(p.id)}>
-                    <Trash2 className="h-3.5 w-3.5 text-[#DC2626]" />
+                    <Trash2 className="h-3.5 w-3.5 text-red-600" />
                   </Button>
                 </div>
               </Card>
@@ -283,17 +283,17 @@ export function AdminAIPage() {
       {usageQuery.data && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <Card className="p-4 space-y-3">
-            <h3 className="text-sm font-semibold text-[#111827]">Usage by Model</h3>
+            <h3 className="text-sm font-semibold text-ink">Usage by Model</h3>
             {usageQuery.data.byModel.length === 0 ? (
-              <p className="text-xs text-[#6B7280]">No AI completions recorded yet.</p>
+              <p className="text-xs text-ink3">No AI completions recorded yet.</p>
             ) : (
-              <div className="divide-y divide-[#E5E7EB] text-xs">
+              <div className="divide-y divide-line text-xs">
                 {usageQuery.data.byModel.map((m, idx) => (
                   <div key={idx} className="py-2 flex items-center justify-between">
-                    <span className="font-mono text-[#111827]">
+                    <span className="font-mono text-ink">
                       {m.providerType} / {m.modelKey}
                     </span>
-                    <span className="text-[#6B7280] tabular-nums">
+                    <span className="text-ink3 tabular-nums">
                       {m.requests} reqs · {m.tokens.toLocaleString()} tok · ${m.estimatedCostUsd.toFixed(4)}
                     </span>
                   </div>
@@ -303,15 +303,15 @@ export function AdminAIPage() {
           </Card>
 
           <Card className="p-4 space-y-3">
-            <h3 className="text-sm font-semibold text-[#111827]">Usage by Tenant</h3>
+            <h3 className="text-sm font-semibold text-ink">Usage by Tenant</h3>
             {usageQuery.data.byTenant.length === 0 ? (
-              <p className="text-xs text-[#6B7280]">No tenant AI usage recorded yet.</p>
+              <p className="text-xs text-ink3">No tenant AI usage recorded yet.</p>
             ) : (
-              <div className="divide-y divide-[#E5E7EB] text-xs">
+              <div className="divide-y divide-line text-xs">
                 {usageQuery.data.byTenant.map((t) => (
                   <div key={t.organizationId} className="py-2 flex items-center justify-between">
-                    <span className="font-medium text-[#111827]">{t.organizationName}</span>
-                    <span className="text-[#6B7280] tabular-nums">
+                    <span className="font-medium text-ink">{t.organizationName}</span>
+                    <span className="text-ink3 tabular-nums">
                       {t.requests} reqs · {t.tokens.toLocaleString()} tok · ${t.estimatedCostUsd.toFixed(4)}
                     </span>
                   </div>

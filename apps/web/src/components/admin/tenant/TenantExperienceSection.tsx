@@ -245,7 +245,7 @@ export function TenantExperienceSection({ org }: { org: TenantDetailDTO }) {
           .map((a) => (
             <div
               key={a.id}
-              className="px-3 py-1.5 bg-[#111827] text-white text-[11px] flex items-center justify-between"
+              className="px-3 py-1.5 bg-strong text-white text-[11px] flex items-center justify-between"
             >
               <span>
                 <strong>{a.title}:</strong> {a.message}
@@ -373,9 +373,9 @@ export function TenantExperienceSection({ org }: { org: TenantDetailDTO }) {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-[#E5E7EB] bg-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div className="rounded-xl border border-line bg-surface px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold text-[#111827]">Active Precedence Resolution:</span>
+          <span className="font-semibold text-ink">Active Precedence Resolution:</span>
           <Badge variant={resolvedBrandSource === 'ORGANIZATION' ? 'brand' : 'neutral'}>
             Brand Tokens: {resolvedBrandSource}
           </Badge>
@@ -396,8 +396,8 @@ export function TenantExperienceSection({ org }: { org: TenantDetailDTO }) {
               onClick={() => setSubTab(t.id)}
               className={`px-2.5 py-1 rounded-md text-xs font-semibold border transition-colors ${
                 subTab === t.id
-                  ? 'bg-[#111827] text-white border-[#111827]'
-                  : 'bg-[#FAFAFA] text-[#4B5563] border-[#E5E7EB] hover:text-[#111827]'
+                  ? 'bg-strong text-white border-strong'
+                  : 'bg-well text-ink2 border-line hover:text-ink'
               }`}
             >
               {t.label}
@@ -409,8 +409,8 @@ export function TenantExperienceSection({ org }: { org: TenantDetailDTO }) {
       {subTab === 'announcements' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <Card className="lg:col-span-5 p-4 space-y-3">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#111827]">
-              <Bell className="h-4 w-4 text-[#059669]" /> Publish Tenant Announcement
+            <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+              <Bell className="h-4 w-4 text-emerald-600" /> Publish Tenant Announcement
             </div>
             <Input
               label="Headline"
@@ -419,13 +419,13 @@ export function TenantExperienceSection({ org }: { org: TenantDetailDTO }) {
               onChange={(e) => setAnnForm({ ...annForm, title: e.target.value })}
             />
             <div>
-              <label className="text-xs font-medium text-[#111827]">Severity Variant</label>
+              <label className="text-xs font-medium text-ink">Severity Variant</label>
               <select
                 value={annForm.variant}
                 onChange={(e) =>
                   setAnnForm({ ...annForm, variant: e.target.value as 'info' | 'warning' | 'maintenance' })
                 }
-                className="w-full h-9 mt-1 px-2.5 rounded-lg border border-[#E5E7EB] text-xs bg-white"
+                className="w-full h-9 mt-1 px-2.5 rounded-lg border border-line text-xs bg-surface"
               >
                 <option value="info">Info</option>
                 <option value="warning">Warning</option>
@@ -437,7 +437,7 @@ export function TenantExperienceSection({ org }: { org: TenantDetailDTO }) {
               value={annForm.message}
               onChange={(e) => setAnnForm({ ...annForm, message: e.target.value })}
               placeholder="Visible only inside this organization's authenticated app..."
-              className="w-full p-2.5 rounded-lg border border-[#E5E7EB] text-xs"
+              className="w-full p-2.5 rounded-lg border border-line text-xs"
             />
             <Button
               size="sm"
@@ -450,18 +450,18 @@ export function TenantExperienceSection({ org }: { org: TenantDetailDTO }) {
           </Card>
 
           <Card className="lg:col-span-7 p-4 space-y-3">
-            <h3 className="text-sm font-semibold text-[#111827]">Organization Announcements</h3>
+            <h3 className="text-sm font-semibold text-ink">Organization Announcements</h3>
             {orgAnnouncements.length === 0 ? (
-              <p className="text-xs text-[#6B7280] py-6 text-center">
+              <p className="text-xs text-ink3 py-6 text-center">
                 No organization-specific announcements active.
               </p>
             ) : (
-              <div className="divide-y divide-[#F0F0F0] text-xs">
+              <div className="divide-y divide-line text-xs">
                 {orgAnnouncements.map((a) => (
                   <div key={a.id} className="py-2.5 flex items-center justify-between gap-2">
                     <div>
-                      <p className="font-semibold text-[#111827]">{a.title}</p>
-                      <p className="text-[#6B7280]">{a.message}</p>
+                      <p className="font-semibold text-ink">{a.title}</p>
+                      <p className="text-ink3">{a.message}</p>
                     </div>
                     <Button size="sm" variant="ghost" onClick={() => deleteAnnouncementMutation.mutate(a.id)}>
                       <Trash2 className="h-3.5 w-3.5 text-rose-600" />
@@ -488,18 +488,18 @@ export function TenantExperienceSection({ org }: { org: TenantDetailDTO }) {
           outlinePane={
             subTab === 'brand' ? (
               <div className="space-y-3 text-xs">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-ink3">
                   Organization Version History
                 </p>
                 {domainHistory.length === 0 ? (
-                  <p className="text-[#6B7280]">Inheriting Plan/Global defaults. Save a draft to create v1.</p>
+                  <p className="text-ink3">Inheriting Plan/Global defaults. Save a draft to create v1.</p>
                 ) : (
                   <div className="space-y-1.5">
                     {domainHistory.slice(0, 6).map((v) => (
-                      <div key={v.id} className="p-2 rounded-lg border border-[#E5E7EB] flex items-center justify-between gap-1">
+                      <div key={v.id} className="p-2 rounded-lg border border-line flex items-center justify-between gap-1">
                         <div className="min-w-0">
                           <p className="font-mono font-semibold">v{v.version} · {v.status}</p>
-                          <p className="text-[10px] text-[#6B7280] truncate">{v.releaseNotes ?? 'Snapshot'}</p>
+                          <p className="text-[10px] text-ink3 truncate">{v.releaseNotes ?? 'Snapshot'}</p>
                         </div>
                         <Button
                           size="sm"
@@ -517,14 +517,14 @@ export function TenantExperienceSection({ org }: { org: TenantDetailDTO }) {
               </div>
             ) : (
               <div className="space-y-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-ink3">
                   Widget Ordering &amp; Visibility
                 </p>
                 <div className="space-y-1.5">
                   {expDraft.dashboard.widgets.map((w, idx) => (
                     <div
                       key={w.key}
-                      className="flex items-center justify-between gap-1 px-2 py-1.5 rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] text-xs"
+                      className="flex items-center justify-between gap-1 px-2 py-1.5 rounded-lg border border-line bg-well text-xs"
                     >
                       <span className={`truncate font-medium ${!w.visible ? 'opacity-40 line-through' : ''}`}>
                         {w.title}
@@ -537,14 +537,14 @@ export function TenantExperienceSection({ org }: { org: TenantDetailDTO }) {
                             copy[idx] = { ...w, visible: !w.visible };
                             setExpDraft({ ...expDraft, dashboard: { ...expDraft.dashboard, widgets: copy } });
                           }}
-                          className="p-1 text-[#6B7280] hover:text-[#111827]"
+                          className="p-1 text-ink3 hover:text-ink"
                         >
                           {w.visible ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
                         </button>
-                        <button type="button" onClick={() => moveWidget(idx, -1)} className="p-1 text-[#6B7280]">
+                        <button type="button" onClick={() => moveWidget(idx, -1)} className="p-1 text-ink3">
                           <ArrowUp className="h-3 w-3" />
                         </button>
-                        <button type="button" onClick={() => moveWidget(idx, 1)} className="p-1 text-[#6B7280]">
+                        <button type="button" onClick={() => moveWidget(idx, 1)} className="p-1 text-ink3">
                           <ArrowDown className="h-3 w-3" />
                         </button>
                       </div>
@@ -552,12 +552,12 @@ export function TenantExperienceSection({ org }: { org: TenantDetailDTO }) {
                   ))}
                 </div>
 
-                <div className="pt-2 border-t border-[#F0F0F0] space-y-1.5">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                <div className="pt-2 border-t border-line space-y-1.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-ink3">
                     Org Override History
                   </p>
                   {domainHistory.slice(0, 4).map((v) => (
-                    <div key={v.id} className="p-2 rounded-lg border border-[#E5E7EB] flex items-center justify-between text-xs">
+                    <div key={v.id} className="p-2 rounded-lg border border-line flex items-center justify-between text-xs">
                       <span className="font-mono">v{v.version} · {v.status}</span>
                       <Button
                         size="sm"
@@ -576,8 +576,8 @@ export function TenantExperienceSection({ org }: { org: TenantDetailDTO }) {
           inspectorPane={
             subTab === 'brand' ? (
               <div className="space-y-3">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#111827]">
-                  <Palette className="h-4 w-4 text-[#059669]" /> Tenant Brand Properties
+                <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+                  <Palette className="h-4 w-4 text-emerald-600" /> Tenant Brand Properties
                 </div>
                 <Input
                   label="Tenant Workspace Brand Name"
@@ -602,7 +602,7 @@ export function TenantExperienceSection({ org }: { org: TenantDetailDTO }) {
                     ] as const
                   ).map(([label, key]) => (
                     <div key={key}>
-                      <label className="text-[11px] font-medium text-[#4B5563]">{label}</label>
+                      <label className="text-[11px] font-medium text-ink2">{label}</label>
                       <div className="flex items-center gap-1.5 mt-1">
                         <input
                           type="color"
@@ -613,7 +613,7 @@ export function TenantExperienceSection({ org }: { org: TenantDetailDTO }) {
                               colors: { ...brandDraft.colors, [key]: e.target.value },
                             })
                           }
-                          className="h-8 w-8 rounded border border-[#E5E7EB] p-0.5 bg-white cursor-pointer"
+                          className="h-8 w-8 rounded border border-line p-0.5 bg-surface cursor-pointer"
                         />
                         <input
                           type="text"
@@ -624,7 +624,7 @@ export function TenantExperienceSection({ org }: { org: TenantDetailDTO }) {
                               colors: { ...brandDraft.colors, [key]: e.target.value },
                             })
                           }
-                          className="flex-1 h-8 px-2 rounded border border-[#E5E7EB] text-[11px] font-mono min-w-0"
+                          className="flex-1 h-8 px-2 rounded border border-line text-[11px] font-mono min-w-0"
                         />
                       </div>
                     </div>
@@ -641,10 +641,10 @@ export function TenantExperienceSection({ org }: { org: TenantDetailDTO }) {
               </div>
             ) : (
               <div className="space-y-3">
-                <p className="text-xs font-semibold text-[#111827]">
+                <p className="text-xs font-semibold text-ink">
                   Tenant Sidebar, Empty States &amp; Onboarding
                 </p>
-                <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1 border-b border-[#F0F0F0] pb-2">
+                <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1 border-b border-line pb-2">
                   {expDraft.navigation.map((item, idx) => (
                     <div key={item.route} className="flex items-center gap-1.5 text-xs">
                       <input
@@ -664,7 +664,7 @@ export function TenantExperienceSection({ org }: { org: TenantDetailDTO }) {
                           copy[idx] = { ...item, label: e.target.value };
                           setExpDraft({ ...expDraft, navigation: copy });
                         }}
-                        className="flex-1 h-7 px-2 rounded border border-[#E5E7EB] text-xs"
+                        className="flex-1 h-7 px-2 rounded border border-line text-xs"
                       />
                     </div>
                   ))}

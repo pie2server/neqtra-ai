@@ -9,19 +9,19 @@ export function NoAdminAccess() {
   const email = useAuthStore((s) => s.user?.email);
   const logout = useLogout();
   return (
-    <main className="min-h-screen bg-[#F8F9FB] flex flex-col items-center justify-center gap-4 px-4 text-center">
-      <Shield className="h-6 w-6 text-[#6B7280]" />
+    <main className="min-h-screen bg-well flex flex-col items-center justify-center gap-4 px-4 text-center">
+      <Shield className="h-6 w-6 text-ink3" />
       <div className="space-y-1">
-        <h1 className="text-lg font-display font-bold text-[#111827]">
+        <h1 className="text-lg font-display font-bold text-ink">
           This account has no admin access
         </h1>
-        <p className="text-sm text-[#6B7280] break-words">You are signed in as {email}.</p>
+        <p className="text-sm text-ink3 break-words">You are signed in as {email}.</p>
       </div>
       <div className="flex gap-2">
         <Button onClick={() => void logout()}>Use another account</Button>
         <Link
           to="/app"
-          className="inline-flex items-center px-4 rounded-lg border border-[#E5E7EB] bg-white text-sm font-medium"
+          className="inline-flex items-center px-4 rounded-lg border border-line bg-surface text-sm font-medium"
         >
           My workspace
         </Link>

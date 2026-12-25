@@ -31,7 +31,7 @@ export function LogoMarquee({
   return (
     <div className={cn('lm-root w-full', className)}>
       {title && (
-        <p className="text-center text-[10px] font-semibold uppercase tracking-[0.16em] text-[#9CA3AF] mb-3">
+        <p className="text-center text-sm text-ink3 mb-6">
           {title}
         </p>
       )}
@@ -53,7 +53,7 @@ export function LogoMarquee({
                 key={`${item.name}-${i}`}
                 aria-hidden={i >= logos.length}
                 className={cn(
-                  'flex items-center gap-2 px-6 sm:px-8 text-sm font-medium text-[#4B5563] transition-all duration-300 hover:text-[#111827]',
+                  'flex items-center gap-2 px-6 sm:px-8 text-base font-medium text-ink2 transition-all duration-300 hover:text-ink',
                   grayscaleOnRest && 'opacity-75 grayscale hover:opacity-100 hover:grayscale-0'
                 )}
               >

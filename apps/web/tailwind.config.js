@@ -1,17 +1,87 @@
+import plugin from 'tailwindcss/plugin';
+import palette from 'tailwindcss/colors';
+
+const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const token = (name) => `rgb(var(--${name}) / <alpha-value>)`;
+
+/** Colours by their job. The first value is the light look, the second the Night look. */
+const TOKENS = {
+  page: ['#F8F9FB', '#060814'],
+  surface: ['#FFFFFF', '#0E1226'],
+  well: ['#F8F9FB', '#0A0E1F'],
+  well2: ['#F3F4F6', '#181E3A'],
+  well3: ['#E5E7EB', '#252D50'],
+  ink: ['#111827', '#F1F3FC'],
+  ink2: ['#4B5563', '#BCC3DE'],
+  ink3: ['#6B7280', '#929BBD'],
+  ink4: ['#9CA3AF', '#7F88AD'],
+  line: ['#E5E7EB', '#1F2747'],
+  line2: ['#D1D5DB', '#333D68'],
+  strong: ['#111827', '#4C5BFF'],
+  strong2: ['#1F2937', '#6270FF'],
+};
+
+/** In Night, tints get dark and coloured text gets light. Solid colours (300 to 500) stay as they are. */
+const HUES = {
+  slate: palette.slate,
+  gray: palette.gray,
+  zinc: palette.zinc,
+  emerald: palette.emerald,
+  amber: palette.amber,
+  orange: palette.orange,
+  red: palette.red,
+  rose: palette.rose,
+  blue: palette.blue,
+  sky: palette.sky,
+  violet: palette.violet,
+  purple: palette.purple,
+  teal: palette.teal,
+  leaf: { 50: '#EFFAF1', 200: '#C8EED0', 400: '#5FDD7D', 300: '#9BEDB0', 500: '#39C95A', 600: '#2EB34D', 700: '#17823E' },
+};
+const TINT = { 50: 0.1, 100: 0.17, 200: 0.3 };
+const TEXT = { 600: 400, 700: 300, 800: 200, 900: 200, 950: 100 };
+const light = {};
+const night = {};
+for (const [name, [day, dark]] of Object.entries(TOKENS)) {
+  light[`--${name}`] = channels(day).join(' ');
+  night[`--${name}`] = channels(dark).join(' ');
+}
+const tints = {};
+const texts = {};
+for (const [hue, shades] of Object.entries(HUES)) {
+  tints[hue] = {};
+  texts[hue] = {};
+  for (const [shade, mix] of Object.entries(TINT)) {
+    if (!shades[shade]) continue;
+    const base = channels('#0E1226');
+    light[`--${hue}-${shade}`] = channels(shades[shade]).join(' ');
+    night[`--${hue}-${shade}`] = channels(shades[500]).map((c, i) => Math.round(base[i] + (c - base[i]) * mix)).join(' ');
+    tints[hue][shade] = token(`${hue}-${shade}`);
+  }
+  for (const [shade, brighter] of Object.entries(TEXT)) {
+    if (!shades[shade]) continue;
+    light[`--${hue}-${shade}`] = channels(shades[shade]).join(' ');
+    night[`--${hue}-${shade}`] = channels(shades[brighter] ?? shades[300]).join(' ');
+    texts[hue][shade] = token(`${hue}-${shade}`);
+  }
+}
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
-        marketing: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif'],
-        display: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif'],
+        sans: ['Geist', 'system-ui', '-apple-system', 'sans-serif'],
+        marketing: ['"Funnel Display"', 'Geist', 'system-ui', 'sans-serif'],
+        display: ['"Funnel Display"', 'Geist', 'system-ui', 'sans-serif'],
         serif: ['Newsreader', 'Georgia', 'serif'],
         editorial: ['Gloock', 'Newsreader', 'Georgia', 'serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       colors: {
+        ...Object.fromEntries(Object.keys(TOKENS).map((name) => [name, token(name)])),
+        leaf: HUES.leaf,
         background: 'hsl(var(--background))',
         foreground: 'hsl(var(--foreground))',
         card: 'hsl(var(--card))',
@@ -36,13 +106,12 @@ export default {
           border: 'hsl(var(--sidebar-border))',
           accent: 'hsl(var(--sidebar-accent))',
         },
-        // Legacy aliases preserved for backward compatibility
-        canvas: '#F8F9FB',
-        surface: '#FFFFFF',
-        subtle: '#F1F3F6',
-        charcoal: '#111827',
-        brand: '#2563EB',
       },
+      backgroundColor: tints,
+      gradientColorStops: tints,
+      borderColor: tints,
+      divideColor: tints,
+      textColor: texts,
       borderRadius: {
         lg: 'var(--radius)',
         md: 'calc(var(--radius) - 2px)',
@@ -80,5 +149,5 @@ export default {
       },
     },
   },
-  plugins: [],
+  plugins: [plugin(({ addBase }) => addBase({ ':root': light, 'html.night': { ...night, colorScheme: 'dark' } }))],
 };

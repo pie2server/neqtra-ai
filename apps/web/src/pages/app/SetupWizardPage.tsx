@@ -248,15 +248,15 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
 
 
   return (
-    <div className="min-h-[calc(100vh-5rem)] bg-white rounded-2xl border border-[#E5E7EB] flex items-center justify-center px-6 py-12">
+    <div className="min-h-[calc(100vh-5rem)] bg-surface rounded-2xl border border-line flex items-center justify-center px-6 py-12">
       <div className="w-full max-w-[640px] space-y-8">
         {/* Progress Header */}
         <div className="space-y-2.5">
           <div className="flex items-center justify-between text-[11px] font-medium">
-            <span className="uppercase tracking-[0.12em] text-[#6B7280]">
+            <span className="uppercase tracking-[0.12em] text-ink3">
               HI {(user?.fullName ?? 'THERE').toUpperCase()}
             </span>
-            <span className="text-[#6B7280]">
+            <span className="text-ink3">
               Step {draft.step} of 9 · {STEP_LABELS[draft.step - 1]}
             </span>
           </div>
@@ -266,13 +266,13 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
               <div
                 key={label}
                 className={`h-1 rounded-full transition-colors ${
-                  idx + 1 <= draft.step ? 'bg-[#111827]' : 'bg-[#E5E7EB]'
+                  idx + 1 <= draft.step ? 'bg-strong' : 'bg-well3'
                 }`}
               />
             ))}
           </div>
 
-          <p className="text-[11px] text-[#9CA3AF]">
+          <p className="text-[11px] text-ink4">
             About 2 minutes. Your answers are saved if you leave.
           </p>
         </div>
@@ -281,10 +281,10 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
         {draft.step === 1 && (
           <div className="space-y-6">
             <div>
-              <h1 className="text-3xl font-display font-bold text-[#111827]">
+              <h1 className="text-3xl font-display font-bold text-ink">
                 Where should this agent work?
               </h1>
-              <p className="text-sm text-[#6B7280] mt-2">
+              <p className="text-sm text-ink3 mt-2">
                 Pick the channel. You&apos;ll connect the actual tool a few steps from now.
               </p>
             </div>
@@ -325,13 +325,13 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
                     onClick={() => update('channel', opt.id as WizardDraft['channel'])}
                     className={`text-left p-5 rounded-xl border transition-all ${
                       active
-                        ? 'border-[#111827] ring-1 ring-[#111827] bg-white'
-                        : 'border-[#E5E7EB] hover:border-[#D1D5DB] bg-white'
+                        ? 'border-strong ring-1 ring-strong bg-surface'
+                        : 'border-line hover:border-line2 bg-surface'
                     }`}
                   >
-                    <Icon className="h-4 w-4 text-[#111827] mb-3" />
-                    <p className="text-sm font-semibold text-[#111827]">{opt.title}</p>
-                    <p className="text-xs text-[#6B7280] mt-1 leading-relaxed">{opt.desc}</p>
+                    <Icon className="h-4 w-4 text-ink mb-3" />
+                    <p className="text-sm font-semibold text-ink">{opt.title}</p>
+                    <p className="text-xs text-ink3 mt-1 leading-relaxed">{opt.desc}</p>
                   </button>
                 );
               })}
@@ -343,10 +343,10 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
         {draft.step === 2 && (
           <div className="space-y-6">
             <div>
-              <h1 className="text-3xl font-display font-bold text-[#111827]">
+              <h1 className="text-3xl font-display font-bold text-ink">
                 What should we call this agent?
               </h1>
-              <p className="text-sm text-[#6B7280] mt-2">
+              <p className="text-sm text-ink3 mt-2">
                 Internal name only. Leads never see this.
               </p>
             </div>
@@ -355,7 +355,7 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
               value={draft.agentName}
               onChange={(e) => update('agentName', e.target.value)}
               placeholder="e.g. Outbound SDR Agent"
-              className="w-full h-12 rounded-xl border border-[#D1D5DB] px-4 text-sm text-[#111827] focus:outline-none focus:border-[#111827] focus:ring-2 focus:ring-[#111827]/10"
+              className="w-full h-12 rounded-xl border border-line2 px-4 text-sm text-ink focus:outline-none focus:border-strong focus:ring-2 focus:ring-strong/10"
             />
           </div>
         )}
@@ -364,10 +364,10 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
         {draft.step === 3 && (
           <div className="space-y-6">
             <div>
-              <h1 className="text-3xl font-display font-bold text-[#111827]">
+              <h1 className="text-3xl font-display font-bold text-ink">
                 What&apos;s the company name?
               </h1>
-              <p className="text-sm text-[#6B7280] mt-2">
+              <p className="text-sm text-ink3 mt-2">
                 The agent uses this when it talks about who you are.
               </p>
             </div>
@@ -376,7 +376,7 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
               value={draft.companyName}
               onChange={(e) => update('companyName', e.target.value)}
               placeholder="Neqtra"
-              className="w-full h-12 rounded-xl border border-[#D1D5DB] px-4 text-sm text-[#111827] focus:outline-none focus:border-[#111827] focus:ring-2 focus:ring-[#111827]/10"
+              className="w-full h-12 rounded-xl border border-line2 px-4 text-sm text-ink focus:outline-none focus:border-strong focus:ring-2 focus:ring-strong/10"
             />
           </div>
         )}
@@ -385,10 +385,10 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
         {draft.step === 4 && (
           <div className="space-y-6">
             <div>
-              <h1 className="text-3xl font-display font-bold text-[#111827]">
+              <h1 className="text-3xl font-display font-bold text-ink">
                 What&apos;s the company website?
               </h1>
-              <p className="text-sm text-[#6B7280] mt-2">
+              <p className="text-sm text-ink3 mt-2">
                 We&apos;ll save this in your Knowledge Base to ground company context and FAQs.
               </p>
             </div>
@@ -398,7 +398,7 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
               value={draft.website}
               onChange={(e) => update('website', e.target.value)}
               placeholder="https://yourcompany.com"
-              className="w-full h-12 rounded-xl border border-[#D1D5DB] px-4 text-sm text-[#111827] focus:outline-none focus:border-[#111827] focus:ring-2 focus:ring-[#111827]/10"
+              className="w-full h-12 rounded-xl border border-line2 px-4 text-sm text-ink focus:outline-none focus:border-strong focus:ring-2 focus:ring-strong/10"
             />
           </div>
         )}
@@ -407,10 +407,10 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
         {draft.step === 5 && (
           <div className="space-y-6">
             <div>
-              <h1 className="text-3xl font-display font-bold text-[#111827]">
+              <h1 className="text-3xl font-display font-bold text-ink">
                 What should this agent try to do?
               </h1>
-              <p className="text-sm text-[#6B7280] mt-2">
+              <p className="text-sm text-ink3 mt-2">
                 This is the main context for every draft.
               </p>
             </div>
@@ -427,12 +427,12 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
                   onClick={() => update('goal', g.id as WizardDraft['goal'])}
                   className={`text-left p-5 rounded-xl border transition-all ${
                     draft.goal === g.id
-                      ? 'border-[#111827] ring-1 ring-[#111827] bg-white'
-                      : 'border-[#E5E7EB] hover:border-[#D1D5DB] bg-white'
+                      ? 'border-strong ring-1 ring-strong bg-surface'
+                      : 'border-line hover:border-line2 bg-surface'
                   }`}
                 >
-                  <p className="text-sm font-semibold text-[#111827]">{g.title}</p>
-                  <p className="text-xs text-[#6B7280] mt-1">{g.desc}</p>
+                  <p className="text-sm font-semibold text-ink">{g.title}</p>
+                  <p className="text-xs text-ink3 mt-1">{g.desc}</p>
                 </button>
               ))}
             </div>
@@ -442,7 +442,7 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
                 value={draft.customGoal}
                 onChange={(e) => update('customGoal', e.target.value)}
                 placeholder="Describe what you want this agent to achieve..."
-                className="w-full rounded-xl border border-[#D1D5DB] p-3.5 text-sm focus:outline-none focus:border-[#111827]"
+                className="w-full rounded-xl border border-line2 p-3.5 text-sm focus:outline-none focus:border-strong"
               />
             )}
           </div>
@@ -452,10 +452,10 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
         {draft.step === 6 && (
           <div className="space-y-6">
             <div>
-              <h1 className="text-3xl font-display font-bold text-[#111827]">
+              <h1 className="text-3xl font-display font-bold text-ink">
                 Should drafts wait for you?
               </h1>
-              <p className="text-sm text-[#6B7280] mt-2">
+              <p className="text-sm text-ink3 mt-2">
                 You can change this later in agent settings.
               </p>
             </div>
@@ -478,12 +478,12 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
                   onClick={() => update('approvalMode', m.id as WizardDraft['approvalMode'])}
                   className={`text-left p-5 rounded-xl border transition-all ${
                     draft.approvalMode === m.id
-                      ? 'border-[#111827] ring-1 ring-[#111827] bg-white'
-                      : 'border-[#E5E7EB] hover:border-[#D1D5DB] bg-white'
+                      ? 'border-strong ring-1 ring-strong bg-surface'
+                      : 'border-line hover:border-line2 bg-surface'
                   }`}
                 >
-                  <p className="text-sm font-semibold text-[#111827]">{m.title}</p>
-                  <p className="text-xs text-[#6B7280] mt-1.5 leading-relaxed">{m.desc}</p>
+                  <p className="text-sm font-semibold text-ink">{m.title}</p>
+                  <p className="text-xs text-ink3 mt-1.5 leading-relaxed">{m.desc}</p>
                 </button>
               ))}
             </div>
@@ -494,10 +494,10 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
         {draft.step === 7 && (
           <div className="space-y-6">
             <div>
-              <h1 className="text-3xl font-display font-bold text-[#111827]">
+              <h1 className="text-3xl font-display font-bold text-ink">
                 Should this be a Workspace Agent?
               </h1>
-              <p className="text-sm text-[#6B7280] mt-2 leading-relaxed">
+              <p className="text-sm text-ink3 mt-2 leading-relaxed">
                 Workspace Agent replies to everyone in the connected integration. You don&apos;t set
                 trigger keywords, clients, or senders.
               </p>
@@ -521,12 +521,12 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
                   onClick={() => update('scope', s.id as WizardDraft['scope'])}
                   className={`text-left p-5 rounded-xl border transition-all ${
                     draft.scope === s.id
-                      ? 'border-[#111827] ring-1 ring-[#111827] bg-white'
-                      : 'border-[#E5E7EB] hover:border-[#D1D5DB] bg-white'
+                      ? 'border-strong ring-1 ring-strong bg-surface'
+                      : 'border-line hover:border-line2 bg-surface'
                   }`}
                 >
-                  <p className="text-sm font-semibold text-[#111827]">{s.title}</p>
-                  <p className="text-xs text-[#6B7280] mt-1.5 leading-relaxed">{s.desc}</p>
+                  <p className="text-sm font-semibold text-ink">{s.title}</p>
+                  <p className="text-xs text-ink3 mt-1.5 leading-relaxed">{s.desc}</p>
                 </button>
               ))}
             </div>
@@ -537,18 +537,18 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
         {draft.step === 8 && (
           <div className="space-y-5">
             <div>
-              <h1 className="text-3xl font-display font-bold text-[#111827]">
+              <h1 className="text-3xl font-display font-bold text-ink">
                 Connect the tool this agent will read
               </h1>
-              <p className="text-sm text-[#6B7280] mt-2">
+              <p className="text-sm text-ink3 mt-2">
                 Link Smartlead, Instantly, Gmail, or Outlook here. Full agent settings come after
                 this.
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[#E5E7EB] p-5 space-y-4 bg-white">
+            <div className="rounded-2xl border border-line p-5 space-y-4 bg-surface">
               <div className="space-y-2">
-                <p className="text-xs font-semibold text-[#374151]">Connect your tool</p>
+                <p className="text-xs font-semibold text-ink2">Connect your tool</p>
                 <div className="flex flex-wrap gap-2">
                   {CONNECT_TOOLS.map((tool) => (
                     <button
@@ -560,8 +560,8 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
                       }}
                       className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
                         draft.selectedTool === tool.id
-                          ? 'bg-[#111827] text-white border-[#111827]'
-                          : 'bg-white text-[#374151] border-[#E5E7EB] hover:border-[#D1D5DB]'
+                          ? 'bg-strong text-white border-strong'
+                          : 'bg-surface text-ink2 border-line hover:border-line2'
                       }`}
                     >
                       {tool.label}
@@ -573,7 +573,7 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
               {activeToolMeta.auth === 'api_key' ? (
                 <div className="space-y-3">
                   <div>
-                    <label className="block text-xs font-semibold text-[#374151] mb-1">
+                    <label className="block text-xs font-semibold text-ink2 mb-1">
                       API key
                     </label>
                     <input
@@ -581,21 +581,21 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
                       value={draft.toolApiKey}
                       onChange={(e) => update('toolApiKey', e.target.value)}
                       placeholder="Paste API key"
-                      className="w-full h-10 rounded-lg border border-[#E5E7EB] px-3 text-xs focus:outline-none focus:border-[#111827]"
+                      className="w-full h-10 rounded-lg border border-line px-3 text-xs focus:outline-none focus:border-strong"
                     />
-                    <p className="text-[11px] text-[#6B7280] mt-1">{activeToolMeta.hint}</p>
+                    <p className="text-[11px] text-ink3 mt-1">{activeToolMeta.hint}</p>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[#374151] mb-1">
+                    <label className="block text-xs font-semibold text-ink2 mb-1">
                       Connection name
                     </label>
                     <input
                       value={draft.toolConnectionName}
                       onChange={(e) => update('toolConnectionName', e.target.value)}
                       placeholder={activeOrg?.name ?? 'My Connection'}
-                      className="w-full h-10 rounded-lg border border-[#E5E7EB] px-3 text-xs focus:outline-none focus:border-[#111827]"
+                      className="w-full h-10 rounded-lg border border-line px-3 text-xs focus:outline-none focus:border-strong"
                     />
-                    <p className="text-[11px] text-[#6B7280] mt-1">
+                    <p className="text-[11px] text-ink3 mt-1">
                       Only shown inside Neqtra AI, so you can tell connections apart.
                     </p>
                   </div>
@@ -612,7 +612,7 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <p className="text-xs text-[#6B7280]">{activeToolMeta.hint}</p>
+                  <p className="text-xs text-ink3">{activeToolMeta.hint}</p>
                   <Button
                     size="sm"
                     variant="secondary"
@@ -629,8 +629,8 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
                 <div
                   className={`p-3 rounded-lg text-xs flex items-center gap-2 ${
                     toolVerifyMsg.ok
-                      ? 'bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0]'
-                      : 'bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A]'
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'bg-amber-50 text-amber-700 border border-amber-200'
                   }`}
                 >
                   {toolVerifyMsg.ok ? (
@@ -649,15 +649,15 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
         {draft.step === 9 && (
           <div className="space-y-6">
             <div>
-              <h1 className="text-3xl font-display font-bold text-[#111827]">
+              <h1 className="text-3xl font-display font-bold text-ink">
                 Ready to create your first AI agent
               </h1>
-              <p className="text-sm text-[#6B7280] mt-2">
+              <p className="text-sm text-ink3 mt-2">
                 Review your setup below. You can fine-tune prompts, models, and workflows anytime.
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[#E5E7EB] divide-y divide-[#E5E7EB] bg-[#F8F9FB]/50">
+            <div className="rounded-2xl border border-line divide-y divide-line bg-well/50">
               {[
                 { label: 'Agent Name', value: draft.agentName },
                 { label: 'Company', value: `${draft.companyName}${draft.website ? ` · ${draft.website}` : ''}` },
@@ -668,8 +668,8 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
                 { label: 'Connected Tool', value: draft.connectedIntegrationId ? `${activeToolMeta.label} (Verified)` : 'Skipped for now (configure anytime)' },
               ].map((row) => (
                 <div key={row.label} className="px-4 py-3 flex items-center justify-between text-xs gap-4">
-                  <span className="text-[#6B7280]">{row.label}</span>
-                  <span className="font-semibold text-[#111827] text-right capitalize">{row.value}</span>
+                  <span className="text-ink3">{row.label}</span>
+                  <span className="font-semibold text-ink text-right capitalize">{row.value}</span>
                 </div>
               ))}
             </div>
@@ -683,7 +683,7 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
               <button
                 type="button"
                 onClick={back}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#111827] hover:text-[#4B5563]"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-ink hover:text-ink2"
               >
                 <ArrowLeft className="h-3.5 w-3.5" /> Back
               </button>
@@ -698,7 +698,7 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
                     navigate('/app');
                   }
                 }}
-                className="text-xs font-medium text-[#6B7280] hover:text-[#111827]"
+                className="text-xs font-medium text-ink3 hover:text-ink"
               >
                 Skip for now
               </button>
@@ -709,7 +709,7 @@ Rules: Never invent pricing, discounts, or unverified meeting confirmations. Esc
             <button
               type="button"
               onClick={next}
-              className="inline-flex items-center gap-2 h-11 px-6 rounded-full bg-[#111827] text-white text-xs font-semibold hover:bg-[#1F2937] transition-colors"
+              className="inline-flex items-center gap-2 h-11 px-6 rounded-full bg-strong text-white text-xs font-semibold hover:bg-strong2 transition-colors"
             >
               Continue <ArrowRight className="h-3.5 w-3.5" />
             </button>

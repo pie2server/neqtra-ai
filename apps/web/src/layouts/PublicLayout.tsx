@@ -50,57 +50,49 @@ const PLATFORM_ITEMS = [
     title: 'Reply Infrastructure',
     desc: 'Everything after the reply, in one layer',
     to: '/features',
-    icon: Layers,
-    color: 'bg-blue-500',
+    icon: Layers
   },
   {
     title: 'Workflows',
     desc: 'No-shows, reminders, referrals, multichannel',
     to: '/features',
-    icon: Workflow,
-    color: 'bg-fuchsia-500',
+    icon: Workflow
   },
   {
     title: 'Meeting Booking',
     desc: 'Interested replies become meetings on your calendar',
     to: '/features',
-    icon: CalendarCheck,
-    color: 'bg-sky-500',
+    icon: CalendarCheck
   },
   {
     title: 'Inbox Agents',
     desc: 'Every reply answered in under 5 minutes',
     to: '/ai-agents',
-    icon: Bot,
-    color: 'bg-violet-500',
+    icon: Bot
   },
   {
     title: 'Unified Inbox',
     desc: 'Every reply from every tool and client',
     to: '/features',
-    icon: Inbox,
-    color: 'bg-emerald-500',
+    icon: Inbox
   },
   {
     title: 'Smart Follow-ups',
     desc: 'Quiet threads chased until they book',
     to: '/features',
-    icon: RefreshCw,
-    color: 'bg-amber-500',
+    icon: RefreshCw
   },
   {
     title: 'Approvals',
     desc: 'Human review from the app or Slack',
     to: '/ai-agents',
-    icon: ShieldCheck,
-    color: 'bg-teal-500',
+    icon: ShieldCheck
   },
   {
     title: 'Agent Modes',
     desc: 'Workspace, keyword or sender level',
     to: '/ai-agents',
-    icon: Sliders,
-    color: 'bg-slate-600',
+    icon: Sliders
   },
 ];
 
@@ -109,22 +101,19 @@ const BUILT_FOR_ITEMS = [
     title: 'Agencies',
     desc: 'Booked meetings for every client',
     to: '/features',
-    icon: Building2,
-    color: 'bg-orange-500',
+    icon: Building2
   },
   {
     title: 'Sales & SDR teams',
     desc: 'Agents book, reps take the calls',
     to: '/features',
-    icon: Headphones,
-    color: 'bg-indigo-500',
+    icon: Headphones
   },
   {
     title: 'Founders',
     desc: 'Wake up to booked meetings',
     to: '/features',
-    icon: Rocket,
-    color: 'bg-pink-500',
+    icon: Rocket
   },
 ];
 
@@ -236,18 +225,18 @@ export function PublicLayout() {
   return (
     <ThemeTokenScope
       tokens={config.brandTokens}
-      className="min-h-screen flex flex-col bg-white text-[#171717]"
+      className="min-h-screen flex flex-col bg-page text-ink"
     >
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-3 focus:py-2 focus:rounded-lg focus:bg-[#111827] focus:text-white focus:text-xs focus:font-semibold"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-3 focus:py-2 focus:rounded-lg focus:bg-strong focus:text-white focus:text-xs focus:font-semibold"
       >
         Skip to main content
       </a>
       {studioNav?.announcementBar.enabled && (
-        <div className="bg-[#171717] text-white text-xs min-h-8 px-4 py-1.5 flex items-center justify-center gap-2 text-center">
+        <div className="bg-strong text-white text-xs min-h-8 px-4 py-1.5 flex items-center justify-center gap-2 text-center">
           {studioNav.announcementBar.badge && (
-            <span className="rounded-full bg-[#39C95A] text-[#171717] px-2 py-0.5 text-[10px] font-bold uppercase shrink-0">
+            <span className="rounded-full bg-leaf-500 text-[#060814] px-2 py-0.5 text-xs font-semibold shrink-0">
               {studioNav.announcementBar.badge}
             </span>
           )}
@@ -262,13 +251,11 @@ export function PublicLayout() {
       {/* Floating Pill Header */}
       <div
         ref={navRef}
-        className={`sticky top-0 z-40 px-4 sm:px-6 pt-3 pb-2 backdrop-blur-md ${
-          pathname === '/' ? 'bg-[#F8F9FB]/85' : 'bg-white/85'
-        }`}
+        className="sticky top-0 z-40 bg-page/80 px-4 py-3 backdrop-blur-xl sm:px-6"
       >
-        <header className="max-w-6xl mx-auto rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_4px_20px_rgba(16,24,40,0.06)] px-4 sm:px-5 h-14 flex items-center justify-between gap-4">
+        <header className="max-w-[84rem] mx-auto h-12 flex items-center justify-between gap-4 lg:px-2">
           {/* Left: Brand + Nav */}
-          <div className="flex items-center gap-6">
+          <div className="contents">
             <Link to="/" className="flex items-center shrink-0">
               <img
                 src="/neqtra-logo.png"
@@ -277,47 +264,47 @@ export function PublicLayout() {
               />
             </Link>
 
-            <nav className="hidden md:flex items-center gap-1">
+            <nav className="hidden md:flex items-center gap-0.5 rounded-full border border-line bg-surface/70 p-1">
               <button
                 type="button"
                 onClick={() => toggleMenu('product')}
-                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                className={`inline-flex items-center gap-1 px-4 py-2 rounded-full text-sm font-medium transition-colors ${
                   openMenu === 'product'
-                    ? 'bg-[#F3F4F6] text-[#171717]'
-                    : 'text-[#4B5563] hover:text-[#171717] hover:bg-[#F9FAFB]'
+                    ? 'bg-well2 text-ink'
+                    : 'text-ink2 hover:text-ink hover:bg-well2'
                 }`}
               >
                 Product
                 {openMenu === 'product' ? (
                   <ChevronUp className="h-3.5 w-3.5" />
                 ) : (
-                  <ChevronDown className="h-3.5 w-3.5 text-[#9CA3AF]" />
+                  <ChevronDown className="h-3.5 w-3.5 text-ink4" />
                 )}
               </button>
 
               <button
                 type="button"
                 onClick={() => toggleMenu('integrations')}
-                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                className={`inline-flex items-center gap-1 px-4 py-2 rounded-full text-sm font-medium transition-colors ${
                   openMenu === 'integrations'
-                    ? 'bg-[#F3F4F6] text-[#171717]'
-                    : 'text-[#4B5563] hover:text-[#171717] hover:bg-[#F9FAFB]'
+                    ? 'bg-well2 text-ink'
+                    : 'text-ink2 hover:text-ink hover:bg-well2'
                 }`}
               >
                 Integrations
                 {openMenu === 'integrations' ? (
                   <ChevronUp className="h-3.5 w-3.5" />
                 ) : (
-                  <ChevronDown className="h-3.5 w-3.5 text-[#9CA3AF]" />
+                  <ChevronDown className="h-3.5 w-3.5 text-ink4" />
                 )}
               </button>
 
               <Link
                 to="/pricing"
-                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${
                   pathname === '/pricing'
-                    ? 'text-[#171717] font-semibold'
-                    : 'text-[#4B5563] hover:text-[#171717] hover:bg-[#F9FAFB]'
+                    ? 'bg-well2 text-ink'
+                    : 'text-ink2 hover:text-ink hover:bg-well2'
                 }`}
               >
                 Pricing
@@ -326,17 +313,17 @@ export function PublicLayout() {
               <button
                 type="button"
                 onClick={() => toggleMenu('resources')}
-                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                className={`inline-flex items-center gap-1 px-4 py-2 rounded-full text-sm font-medium transition-colors ${
                   openMenu === 'resources'
-                    ? 'bg-[#F3F4F6] text-[#171717]'
-                    : 'text-[#4B5563] hover:text-[#171717] hover:bg-[#F9FAFB]'
+                    ? 'bg-well2 text-ink'
+                    : 'text-ink2 hover:text-ink hover:bg-well2'
                 }`}
               >
                 Resources
                 {openMenu === 'resources' ? (
                   <ChevronUp className="h-3.5 w-3.5" />
                 ) : (
-                  <ChevronDown className="h-3.5 w-3.5 text-[#9CA3AF]" />
+                  <ChevronDown className="h-3.5 w-3.5 text-ink4" />
                 )}
               </button>
             </nav>
@@ -347,7 +334,7 @@ export function PublicLayout() {
             {user?.isPlatformAdmin && (
               <Link
                 to="/admin"
-                className="px-3 py-1.5 text-sm font-medium text-[#374151] hover:text-[#171717] transition-colors"
+                className="px-3 py-1.5 text-sm font-medium text-ink2 hover:text-ink transition-colors"
               >
                 Admin
               </Link>
@@ -355,7 +342,7 @@ export function PublicLayout() {
             {user ? (
               <Link
                 to="/app"
-                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-[#171717] hover:bg-[#1F2937] text-white text-xs font-semibold transition-colors"
+                className="btn-go min-h-10 px-5 text-sm"
               >
                 Open Dashboard <ArrowRight className="h-3.5 w-3.5" />
               </Link>
@@ -363,21 +350,21 @@ export function PublicLayout() {
               <>
                 <Link
                   to="/login"
-                  className="px-3 py-1.5 text-sm font-medium text-[#374151] hover:text-[#171717] transition-colors"
+                  className="px-3 py-1.5 text-sm font-medium text-ink2 hover:text-ink transition-colors"
                 >
                   Login
                 </Link>
                 <Link
                   to="/register"
                   title="14-day free trial · No card needed · Nothing sends without your approval"
-                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F9FAFB] hover:border-emerald-300 text-xs font-semibold text-[#171717] transition-colors"
+                  className="btn-line hidden min-h-10 px-5 text-sm lg:inline-flex"
                 >
-                  <Zap className="h-3.5 w-3.5 fill-[#39C95A] text-[#39C95A]" />
+                  <Zap className="h-3.5 w-3.5 fill-leaf-500 text-leaf-500" />
                   Start free
                 </Link>
                 <Link
                   to="/demo"
-                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-[#171717] hover:bg-[#1F2937] text-white text-xs font-semibold transition-colors shadow-sm"
+                  className="btn-go min-h-10 px-5 text-sm"
                 >
                   <Calendar className="h-3.5 w-3.5" />
                   Get a demo
@@ -391,7 +378,7 @@ export function PublicLayout() {
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
             aria-label="Toggle navigation menu"
-            className="md:hidden p-1.5 rounded-lg text-[#4B5563] hover:bg-[#F3F4F6]"
+            className="md:hidden grid h-11 w-11 place-items-center rounded-full border border-line2 text-ink"
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
@@ -399,12 +386,12 @@ export function PublicLayout() {
 
         {/* ==================== MEGA-MENU 1: PRODUCT ==================== */}
         {openMenu === 'product' && (
-          <div className="hidden md:block absolute left-1/2 -translate-x-1/2 top-full mt-1 w-[calc(100%-3rem)] max-w-4xl z-50">
-            <div className="rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_20px_50px_rgba(16,24,40,0.12)] overflow-hidden">
+          <div className="menu-in hidden md:block absolute inset-x-6 top-full mx-auto max-w-5xl z-50">
+            <div className="rounded-3xl border border-line2 bg-surface shadow-[0_40px_90px_-20px_rgba(0,0,0,0.75)] overflow-hidden">
               <div className="p-6 grid grid-cols-12 gap-6">
                 {/* Col 1: PLATFORM */}
                 <div className="col-span-4 space-y-1">
-                  <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-widest text-[#9CA3AF]">
+                  <p className="px-2 pb-2 text-xs font-medium text-ink3">
                     Platform
                   </p>
                   {PLATFORM_ITEMS.map((item) => {
@@ -413,16 +400,16 @@ export function PublicLayout() {
                       <Link
                         key={item.title}
                         to={item.to}
-                        className="flex items-start gap-3 p-2 rounded-xl hover:bg-[#F8F9FB] transition-colors"
+                        className="flex items-start gap-3 p-2 rounded-xl hover:bg-well2 transition-colors"
                       >
                         <span
-                          className={`h-7 w-7 rounded-lg ${item.color} text-white flex items-center justify-center shrink-0 mt-0.5`}
+                          className={`h-7 w-7 rounded-lg border border-line2 bg-well2 text-leaf-500 flex items-center justify-center shrink-0 mt-0.5`}
                         >
                           <Icon className="h-3.5 w-3.5" />
                         </span>
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold text-[#171717]">{item.title}</p>
-                          <p className="text-[11px] text-[#6B7280] leading-snug mt-0.5">
+                          <p className="text-xs font-semibold text-ink">{item.title}</p>
+                          <p className="text-xs text-ink3 leading-snug mt-0.5">
                             {item.desc}
                           </p>
                         </div>
@@ -433,7 +420,7 @@ export function PublicLayout() {
 
                 {/* Col 2: BUILT FOR */}
                 <div className="col-span-2 space-y-1">
-                  <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-widest text-[#9CA3AF]">
+                  <p className="px-2 pb-2 text-xs font-medium text-ink3">
                     Built for
                   </p>
                   {BUILT_FOR_ITEMS.map((item) => {
@@ -442,16 +429,16 @@ export function PublicLayout() {
                       <Link
                         key={item.title}
                         to={item.to}
-                        className="flex items-start gap-2.5 p-2 rounded-xl hover:bg-[#F8F9FB] transition-colors"
+                        className="flex items-start gap-2.5 p-2 rounded-xl hover:bg-well2 transition-colors"
                       >
                         <span
-                          className={`h-7 w-7 rounded-lg ${item.color} text-white flex items-center justify-center shrink-0 mt-0.5`}
+                          className={`h-7 w-7 rounded-lg border border-line2 bg-well2 text-leaf-500 flex items-center justify-center shrink-0 mt-0.5`}
                         >
                           <Icon className="h-3.5 w-3.5" />
                         </span>
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold text-[#171717]">{item.title}</p>
-                          <p className="text-[11px] text-[#6B7280] leading-snug mt-0.5">
+                          <p className="text-xs font-semibold text-ink">{item.title}</p>
+                          <p className="text-xs text-ink3 leading-snug mt-0.5">
                             {item.desc}
                           </p>
                         </div>
@@ -462,7 +449,7 @@ export function PublicLayout() {
 
                 {/* Col 3: COMPARE */}
                 <div className="col-span-3 space-y-1">
-                  <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-widest text-[#9CA3AF]">
+                  <p className="px-2 pb-2 text-xs font-medium text-ink3">
                     Compare
                   </p>
                   {COMPARE_ITEMS.map((item) => {
@@ -471,14 +458,14 @@ export function PublicLayout() {
                       <Link
                         key={item.title}
                         to={item.to}
-                        className="flex items-start gap-2.5 p-2 rounded-xl hover:bg-[#F8F9FB] transition-colors"
+                        className="flex items-start gap-2.5 p-2 rounded-xl hover:bg-well2 transition-colors"
                       >
-                        <span className="h-7 w-7 rounded-lg bg-[#1F2937] text-white flex items-center justify-center shrink-0 mt-0.5">
+                        <span className="h-7 w-7 rounded-lg border border-line2 bg-well2 text-leaf-500 flex items-center justify-center shrink-0 mt-0.5">
                           <Icon className="h-3.5 w-3.5" />
                         </span>
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold text-[#171717]">{item.title}</p>
-                          <p className="text-[11px] text-[#6B7280] leading-snug mt-0.5">
+                          <p className="text-xs font-semibold text-ink">{item.title}</p>
+                          <p className="text-xs text-ink3 leading-snug mt-0.5">
                             {item.desc}
                           </p>
                         </div>
@@ -488,24 +475,24 @@ export function PublicLayout() {
                 </div>
 
                 {/* Col 4: Featured Live Reply Preview Card */}
-                <div className="col-span-3 rounded-2xl border border-[#E5E7EB] bg-gradient-to-b from-emerald-50/70 via-white to-white p-4 flex flex-col justify-between">
+                <div className="col-span-3 rounded-2xl border border-line bg-well p-4 flex flex-col justify-between">
                   <div className="space-y-2.5">
-                    <div className="rounded-xl bg-white border border-[#E5E7EB] p-2.5 shadow-sm text-[11px]">
-                      <p className="font-semibold text-[#6B7280]">Jordan Meyer</p>
-                      <p className="text-[#171717] mt-0.5">Thursday works. What time?</p>
+                    <div className="rounded-xl bg-surface border border-line p-2.5 shadow-sm text-xs">
+                      <p className="font-semibold text-ink3">Jordan Meyer</p>
+                      <p className="text-ink mt-0.5">Thursday works. What time?</p>
                     </div>
-                    <div className="ml-6 rounded-xl bg-white border border-[#E5E7EB] p-2.5 shadow-sm text-[11px] text-[#171717]">
+                    <div className="ml-6 rounded-xl bg-surface border border-line p-2.5 shadow-sm text-xs text-ink">
                       Thursday at 10:30 or 2:00?
                     </div>
-                    <div className="rounded-xl bg-[#171717] text-white p-3 shadow-md flex items-center gap-2.5">
+                    <div className="rounded-xl bg-strong text-white p-3 shadow-md flex items-center gap-2.5">
                       <span className="h-7 w-7 rounded-full bg-emerald-500/20 text-emerald-300 flex items-center justify-center text-xs font-bold shrink-0">
                         JM
                       </span>
                       <div className="min-w-0">
-                        <p className="text-[11px] font-semibold flex items-center gap-1">
+                        <p className="text-xs font-semibold flex items-center gap-1">
                           <CalendarCheck className="h-3 w-3 text-emerald-400" /> Meeting booked
                         </p>
-                        <p className="text-[10px] text-white/75 truncate">
+                        <p className="text-[11px] text-white/75 truncate">
                           Thu 10:30 AM · Google Meet
                         </p>
                       </div>
@@ -513,10 +500,10 @@ export function PublicLayout() {
                   </div>
 
                   <div className="pt-5">
-                    <h4 className="text-sm font-semibold text-[#171717] leading-snug">
+                    <h4 className="text-sm font-semibold text-ink leading-snug">
                       See it book a meeting from a real reply
                     </h4>
-                    <p className="text-[11px] text-[#6B7280] mt-1 leading-relaxed">
+                    <p className="text-xs text-ink3 mt-1 leading-relaxed">
                       A 20-minute walkthrough on your own replies and your own sending tool.
                     </p>
                     <Link
@@ -531,10 +518,10 @@ export function PublicLayout() {
 
               <Link
                 to="/features"
-                className="px-6 py-3 border-t border-[#F1F3F6] bg-[#FAFAFB] hover:bg-[#F3F4F6] flex items-center justify-between text-xs font-medium text-[#374151] transition-colors"
+                className="px-6 py-3 border-t border-line bg-well hover:bg-well2 flex items-center justify-between text-xs font-medium text-ink2 transition-colors"
               >
                 <span>See everything in the platform</span>
-                <ArrowRight className="h-3.5 w-3.5 text-[#6B7280]" />
+                <ArrowRight className="h-3.5 w-3.5 text-ink3" />
               </Link>
             </div>
           </div>
@@ -542,42 +529,42 @@ export function PublicLayout() {
 
         {/* ==================== MEGA-MENU 2: INTEGRATIONS ==================== */}
         {openMenu === 'integrations' && (
-          <div className="hidden md:block absolute left-1/2 -translate-x-1/2 top-full mt-1 w-[calc(100%-3rem)] max-w-4xl z-50">
-            <div className="rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_20px_50px_rgba(16,24,40,0.12)] p-6 grid grid-cols-12 gap-6">
+          <div className="menu-in hidden md:block absolute inset-x-6 top-full mx-auto max-w-5xl z-50">
+            <div className="rounded-3xl border border-line2 bg-surface shadow-[0_40px_90px_-20px_rgba(0,0,0,0.75)] p-6 grid grid-cols-12 gap-6">
               {/* Col 1: COLD EMAIL & MULTICHANNEL */}
               <div className="col-span-3 space-y-1">
-                <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-widest text-[#9CA3AF]">
+                <p className="px-2 pb-2 text-xs font-medium text-ink3">
                   Cold email &amp; multichannel
                 </p>
                 {EMAIL_INTEGRATIONS.map((item) => (
                   <Link
                     key={item.name}
                     to="/integrations"
-                    className="flex items-center gap-2.5 p-2 rounded-xl hover:bg-[#F8F9FB] transition-colors"
+                    className="flex items-center gap-2.5 p-2 rounded-xl hover:bg-well2 transition-colors"
                   >
-                    <span className="h-8 w-8 rounded-lg bg-white border border-[#E5E7EB] shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex items-center justify-center shrink-0">
+                    <span className="h-8 w-8 rounded-lg bg-surface border border-line shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex items-center justify-center shrink-0">
                       <ProviderIcon provider={item.key} size={18} />
                     </span>
-                    <span className="text-xs font-semibold text-[#171717]">{item.name}</span>
+                    <span className="text-xs font-semibold text-ink">{item.name}</span>
                   </Link>
                 ))}
               </div>
 
               {/* Col 2: MESSAGING & AUTOMATION */}
               <div className="col-span-3 space-y-1">
-                <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-widest text-[#9CA3AF]">
+                <p className="px-2 pb-2 text-xs font-medium text-ink3">
                   Messaging &amp; automation
                 </p>
                 {CHANNEL_AUTOMATION_INTEGRATIONS.map((item) => (
                   <Link
                     key={item.name}
                     to="/integrations"
-                    className="flex items-center gap-2.5 p-2 rounded-xl hover:bg-[#F8F9FB] transition-colors"
+                    className="flex items-center gap-2.5 p-2 rounded-xl hover:bg-well2 transition-colors"
                   >
-                    <span className="h-8 w-8 rounded-lg bg-white border border-[#E5E7EB] shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex items-center justify-center shrink-0">
+                    <span className="h-8 w-8 rounded-lg bg-surface border border-line shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex items-center justify-center shrink-0">
                       <ProviderIcon provider={item.key} size={18} />
                     </span>
-                    <span className="text-xs font-semibold text-[#171717]">{item.name}</span>
+                    <span className="text-xs font-semibold text-ink">{item.name}</span>
                   </Link>
                 ))}
                 <Link
@@ -590,31 +577,31 @@ export function PublicLayout() {
 
               {/* Col 3: CALENDAR, CRM & MORE */}
               <div className="col-span-3 space-y-1">
-                <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-widest text-[#9CA3AF]">
+                <p className="px-2 pb-2 text-xs font-medium text-ink3">
                   Calendar, CRM &amp; more
                 </p>
                 {CRM_CALENDAR_INTEGRATIONS.map((item) => (
                   <Link
                     key={item.name}
                     to="/integrations"
-                    className="flex items-center gap-2.5 p-2 rounded-xl hover:bg-[#F8F9FB] transition-colors"
+                    className="flex items-center gap-2.5 p-2 rounded-xl hover:bg-well2 transition-colors"
                   >
-                    <span className="h-8 w-8 rounded-lg bg-white border border-[#E5E7EB] shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex items-center justify-center shrink-0">
+                    <span className="h-8 w-8 rounded-lg bg-surface border border-line shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex items-center justify-center shrink-0">
                       <ProviderIcon provider={item.key} size={18} />
                     </span>
-                    <span className="text-xs font-semibold text-[#171717]">{item.name}</span>
+                    <span className="text-xs font-semibold text-ink">{item.name}</span>
                   </Link>
                 ))}
               </div>
 
               {/* Col 4: Request an integration Card */}
-              <div className="col-span-3 rounded-2xl border border-[#E5E7EB] bg-gradient-to-b from-emerald-100/70 via-emerald-50/30 to-white p-4 flex flex-col justify-between">
+              <div className="col-span-3 rounded-2xl border border-line bg-well p-4 flex flex-col justify-between">
                 <div className="grid grid-cols-3 gap-2">
                   {FEATURED_TOOL_TILES.map((tile) => (
                     <div
                       key={tile.label}
                       title={tile.label}
-                      className="aspect-square rounded-xl bg-white border border-[#E5E7EB]/80 shadow-sm flex items-center justify-center"
+                      className="aspect-square rounded-xl bg-surface border border-line/80 shadow-sm flex items-center justify-center"
                     >
                       <ProviderIcon provider={tile.key} size={20} />
                     </div>
@@ -629,8 +616,8 @@ export function PublicLayout() {
                 </div>
 
                 <div className="pt-5">
-                  <h4 className="text-sm font-semibold text-[#171717]">Don&apos;t see your tool?</h4>
-                  <p className="text-[11px] text-[#6B7280] mt-1 leading-relaxed">
+                  <h4 className="text-sm font-semibold text-ink">Don&apos;t see your tool?</h4>
+                  <p className="text-xs text-ink3 mt-1 leading-relaxed">
                     Tell us what you send with. New integrations usually ship within days.
                   </p>
                   <Link
@@ -647,11 +634,11 @@ export function PublicLayout() {
 
         {/* ==================== MEGA-MENU 3: RESOURCES ==================== */}
         {openMenu === 'resources' && (
-          <div className="hidden md:block absolute left-1/2 -translate-x-1/2 top-full mt-1 w-[calc(100%-3rem)] max-w-4xl z-50">
-            <div className="rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_20px_50px_rgba(16,24,40,0.12)] p-6 grid grid-cols-12 gap-6">
+          <div className="menu-in hidden md:block absolute inset-x-6 top-full mx-auto max-w-5xl z-50">
+            <div className="rounded-3xl border border-line2 bg-surface shadow-[0_40px_90px_-20px_rgba(0,0,0,0.75)] p-6 grid grid-cols-12 gap-6">
               {/* Col 1: LEARN */}
               <div className="col-span-4 space-y-1">
-                <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-widest text-[#9CA3AF]">
+                <p className="px-2 pb-2 text-xs font-medium text-ink3">
                   Learn
                 </p>
                 {[
@@ -659,22 +646,19 @@ export function PublicLayout() {
                     title: 'Setup guide',
                     desc: 'From signup to first reply handled',
                     to: '/register',
-                    icon: BookOpen,
-                    color: 'bg-amber-500',
+                    icon: BookOpen
                   },
                   {
                     title: 'How agents work',
                     desc: 'Classification, drafting and approvals',
                     to: '/ai-agents',
-                    icon: Bot,
-                    color: 'bg-violet-500',
+                    icon: Bot
                   },
                   {
                     title: 'Automate cold email replies',
                     desc: 'The step-by-step workflow',
                     to: '/features',
-                    icon: Mail,
-                    color: 'bg-blue-500',
+                    icon: Mail
                   },
                 ].map((item) => {
                   const Icon = item.icon;
@@ -682,16 +666,16 @@ export function PublicLayout() {
                     <Link
                       key={item.title}
                       to={item.to}
-                      className="flex items-start gap-3 p-2 rounded-xl hover:bg-[#F8F9FB] transition-colors"
+                      className="flex items-start gap-3 p-2 rounded-xl hover:bg-well2 transition-colors"
                     >
                       <span
-                        className={`h-7 w-7 rounded-lg ${item.color} text-white flex items-center justify-center shrink-0 mt-0.5`}
+                        className={`h-7 w-7 rounded-lg border border-line2 bg-well2 text-leaf-500 flex items-center justify-center shrink-0 mt-0.5`}
                       >
                         <Icon className="h-3.5 w-3.5" />
                       </span>
                       <div>
-                        <p className="text-xs font-semibold text-[#171717]">{item.title}</p>
-                        <p className="text-[11px] text-[#6B7280] mt-0.5">{item.desc}</p>
+                        <p className="text-xs font-semibold text-ink">{item.title}</p>
+                        <p className="text-xs text-ink3 mt-0.5">{item.desc}</p>
                       </div>
                     </Link>
                   );
@@ -700,80 +684,80 @@ export function PublicLayout() {
 
               {/* Col 2: DEVELOPERS */}
               <div className="col-span-3 space-y-1">
-                <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-widest text-[#9CA3AF]">
+                <p className="px-2 pb-2 text-xs font-medium text-ink3">
                   Developers
                 </p>
                 <Link
                   to="/integrations"
-                  className="flex items-start gap-3 p-2 rounded-xl hover:bg-[#F8F9FB] transition-colors"
+                  className="flex items-start gap-3 p-2 rounded-xl hover:bg-well2 transition-colors"
                 >
-                  <span className="h-7 w-7 rounded-lg bg-[#1F2937] text-white flex items-center justify-center shrink-0 mt-0.5">
+                  <span className="h-7 w-7 rounded-lg border border-line2 bg-well2 text-leaf-500 flex items-center justify-center shrink-0 mt-0.5">
                     <Terminal className="h-3.5 w-3.5" />
                   </span>
                   <div>
-                    <p className="text-xs font-semibold text-[#171717]">Webhooks &amp; Connectors</p>
-                    <p className="text-[11px] text-[#6B7280] mt-0.5">
+                    <p className="text-xs font-semibold text-ink">Webhooks &amp; Connectors</p>
+                    <p className="text-xs text-ink3 mt-0.5">
                       Connect n8n, CRMs &amp; custom events
                     </p>
                   </div>
                 </Link>
                 <Link
                   to="/mcp"
-                  className="flex items-start gap-3 p-2 rounded-xl hover:bg-[#F8F9FB] transition-colors"
+                  className="flex items-start gap-3 p-2 rounded-xl hover:bg-well2 transition-colors"
                 >
-                  <span className="h-7 w-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                  <span className="h-7 w-7 rounded-lg border border-line2 bg-well2 text-leaf-500 flex items-center justify-center shrink-0 mt-0.5">
                     <Bot className="h-3.5 w-3.5" />
                   </span>
                   <div>
-                    <p className="text-xs font-semibold text-[#171717]">MCP Server</p>
-                    <p className="text-[11px] text-[#6B7280] mt-0.5">Use Neqtra from Claude or Cursor</p>
+                    <p className="text-xs font-semibold text-ink">MCP Server</p>
+                    <p className="text-xs text-ink3 mt-0.5">Use Neqtra from Claude or Cursor</p>
                   </div>
                 </Link>
                 <a
                   href="/api/docs"
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-start gap-3 p-2 rounded-xl hover:bg-[#F8F9FB] transition-colors"
+                  className="flex items-start gap-3 p-2 rounded-xl hover:bg-well2 transition-colors"
                 >
-                  <span className="h-7 w-7 rounded-lg bg-slate-700 text-white flex items-center justify-center shrink-0 mt-0.5">
+                  <span className="h-7 w-7 rounded-lg border border-line2 bg-well2 text-leaf-500 flex items-center justify-center shrink-0 mt-0.5">
                     <FileCode2 className="h-3.5 w-3.5" />
                   </span>
                   <div>
-                    <p className="text-xs font-semibold text-[#171717] inline-flex items-center gap-1">
-                      API Docs <ArrowUpRight className="h-3 w-3 text-[#6B7280]" />
+                    <p className="text-xs font-semibold text-ink inline-flex items-center gap-1">
+                      API Docs <ArrowUpRight className="h-3 w-3 text-ink3" />
                     </p>
-                    <p className="text-[11px] text-[#6B7280] mt-0.5">REST API reference</p>
+                    <p className="text-xs text-ink3 mt-0.5">REST API reference</p>
                   </div>
                 </a>
               </div>
 
               {/* Col 3: COMPANY */}
               <div className="col-span-2 space-y-1">
-                <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-widest text-[#9CA3AF]">
+                <p className="px-2 pb-2 text-xs font-medium text-ink3">
                   Company
                 </p>
                 {[
-                  { title: 'About', desc: 'Why we built Neqtra AI', to: '/about', icon: Info, color: 'bg-teal-500' },
-                  { title: 'Integrations', desc: 'Supported channels', to: '/integrations', icon: Plug, color: 'bg-indigo-500' },
-                  { title: 'Roadmap', desc: 'Shipped and next', to: '/roadmap', icon: Rocket, color: 'bg-violet-500' },
-                  { title: 'Contact', desc: 'Talk to the team', to: '/contact', icon: PhoneCall, color: 'bg-orange-500' },
-                  { title: 'Pricing', desc: 'Transparent plans', to: '/pricing', icon: Map, color: 'bg-emerald-500' },
+                  { title: 'About', desc: 'Why we built Neqtra AI', to: '/about', icon: Info },
+                  { title: 'Integrations', desc: 'Supported channels', to: '/integrations', icon: Plug },
+                  { title: 'Roadmap', desc: 'Shipped and next', to: '/roadmap', icon: Rocket },
+                  { title: 'Contact', desc: 'Talk to the team', to: '/contact', icon: PhoneCall },
+                  { title: 'Pricing', desc: 'Transparent plans', to: '/pricing', icon: Map },
                 ].map((item) => {
                   const Icon = item.icon;
                   return (
                     <Link
                       key={item.title}
                       to={item.to}
-                      className="flex items-start gap-2.5 p-2 rounded-xl hover:bg-[#F8F9FB] transition-colors"
+                      className="flex items-start gap-2.5 p-2 rounded-xl hover:bg-well2 transition-colors"
                     >
                       <span
-                        className={`h-7 w-7 rounded-lg ${item.color} text-white flex items-center justify-center shrink-0 mt-0.5`}
+                        className={`h-7 w-7 rounded-lg border border-line2 bg-well2 text-leaf-500 flex items-center justify-center shrink-0 mt-0.5`}
                       >
                         <Icon className="h-3.5 w-3.5" />
                       </span>
                       <div>
-                        <p className="text-xs font-semibold text-[#171717]">{item.title}</p>
-                        <p className="text-[11px] text-[#6B7280] mt-0.5">{item.desc}</p>
+                        <p className="text-xs font-semibold text-ink">{item.title}</p>
+                        <p className="text-xs text-ink3 mt-0.5">{item.desc}</p>
                       </div>
                     </Link>
                   );
@@ -781,7 +765,7 @@ export function PublicLayout() {
               </div>
 
               {/* Col 4: Quick Start Card */}
-              <div className="col-span-3 rounded-2xl border border-[#E5E7EB] bg-gradient-to-b from-emerald-50/70 via-white to-white p-4 flex flex-col justify-between">
+              <div className="col-span-3 rounded-2xl border border-line bg-well p-4 flex flex-col justify-between">
                 <div className="space-y-2">
                   {[
                     { label: 'Connect sending tool', time: '2 min' },
@@ -790,26 +774,26 @@ export function PublicLayout() {
                   ].map((step) => (
                     <div
                       key={step.label}
-                      className="rounded-xl bg-white border border-[#E5E7EB] px-3 py-2 flex items-center justify-between gap-2 text-[11px]"
+                      className="rounded-xl bg-surface border border-line px-3 py-2 flex items-center justify-between gap-2 text-xs"
                     >
-                      <span className="flex items-center gap-2 font-medium text-[#171717]">
+                      <span className="flex items-center gap-2 font-medium text-ink">
                         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                         {step.label}
                       </span>
-                      <span className="text-[#9CA3AF] shrink-0">{step.time}</span>
+                      <span className="text-ink4 shrink-0">{step.time}</span>
                     </div>
                   ))}
-                  <div className="rounded-xl bg-[#171717] text-white px-3 py-2.5 text-[11px] font-semibold flex items-center justify-center gap-1.5">
+                  <div className="rounded-xl bg-strong text-white px-3 py-2.5 text-xs font-semibold flex items-center justify-center gap-1.5">
                     <CalendarCheck className="h-3.5 w-3.5 text-emerald-400" />
                     Ready to book meetings
                   </div>
                 </div>
 
                 <div className="pt-4">
-                  <h4 className="text-sm font-semibold text-[#171717]">
+                  <h4 className="text-sm font-semibold text-ink">
                     Start your free workspace
                   </h4>
-                  <p className="text-[11px] text-[#6B7280] mt-1 leading-relaxed">
+                  <p className="text-xs text-ink3 mt-1 leading-relaxed">
                     Set up in about five minutes. No credit card required.
                   </p>
                   <SignUpLink
@@ -824,29 +808,29 @@ export function PublicLayout() {
 
         {/* Mobile Dropdown Drawer */}
         {mobileOpen && (
-          <div className="md:hidden max-w-5xl mx-auto mt-2 rounded-2xl border border-[#E5E7EB] bg-white shadow-lg p-4 space-y-3">
+          <div className="menu-in md:hidden mt-3 rounded-2xl border border-line2 bg-surface p-4 space-y-3">
             <div className="flex flex-col space-y-1 text-sm font-medium">
-              <Link to="/features" className="px-3 py-2 rounded-lg hover:bg-[#F8F9FB]">
+              <Link to="/features" className="px-3 py-3 text-base rounded-lg hover:bg-well2">
                 Product &amp; Features
               </Link>
-              <Link to="/ai-agents" className="px-3 py-2 rounded-lg hover:bg-[#F8F9FB]">
+              <Link to="/ai-agents" className="px-3 py-3 text-base rounded-lg hover:bg-well2">
                 AI Agents
               </Link>
-              <Link to="/integrations" className="px-3 py-2 rounded-lg hover:bg-[#F8F9FB]">
+              <Link to="/integrations" className="px-3 py-3 text-base rounded-lg hover:bg-well2">
                 Integrations
               </Link>
-              <Link to="/pricing" className="px-3 py-2 rounded-lg hover:bg-[#F8F9FB]">
+              <Link to="/pricing" className="px-3 py-3 text-base rounded-lg hover:bg-well2">
                 Pricing
               </Link>
-              <Link to="/contact" className="px-3 py-2 rounded-lg hover:bg-[#F8F9FB]">
+              <Link to="/contact" className="px-3 py-3 text-base rounded-lg hover:bg-well2">
                 Contact
               </Link>
             </div>
-            <div className="pt-3 border-t border-[#F1F3F6] flex flex-col gap-2">
+            <div className="pt-3 border-t border-line flex flex-col gap-2">
               {user?.isPlatformAdmin && (
                 <Link
                   to="/admin"
-                  className="h-10 rounded-xl border border-[#E5E7EB] text-xs font-semibold text-[#171717] flex items-center justify-center"
+                  className="btn-line"
                 >
                   Admin
                 </Link>
@@ -854,7 +838,7 @@ export function PublicLayout() {
               {user ? (
                 <Link
                   to="/app"
-                  className="h-10 rounded-xl bg-[#171717] text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                  className="btn-go"
                 >
                   Open Dashboard <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
@@ -862,15 +846,15 @@ export function PublicLayout() {
                 <>
                   <Link
                     to="/login"
-                    className="h-10 rounded-xl border border-[#E5E7EB] text-xs font-semibold text-[#171717] flex items-center justify-center"
+                    className="btn-line"
                   >
                     Login
                   </Link>
                   <Link
                     to="/register"
-                    className="h-10 rounded-xl bg-[#171717] text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                    className="btn-go"
                   >
-                    <Zap className="h-3.5 w-3.5 text-[#39C95A]" /> Start free
+                    <Zap className="h-3.5 w-3.5 text-leaf-500" /> Start free
                   </Link>
                 </>
               )}
@@ -883,17 +867,17 @@ export function PublicLayout() {
         <Outlet />
       </main>
 
-      <footer className="border-t border-[#E5E7EB] bg-[#F8F9FB]">
-        <div className="max-w-6xl mx-auto px-6 py-12 grid grid-cols-1 md:grid-cols-4 gap-8">
-          <div className="space-y-3">
+      <footer className="border-t border-line bg-well">
+        <div className="max-w-6xl mx-auto px-6 py-20 grid grid-cols-2 md:grid-cols-[2fr_1fr_1fr_1fr] gap-x-8 gap-y-12">
+          <div className="col-span-2 max-w-sm space-y-5 md:col-span-1">
             <Link to="/" className="inline-flex items-center">
               <img
                 src="/neqtra-logo.png"
                 alt="Neqtra AI"
-                className="h-6 w-auto object-contain"
+                className="h-8 w-auto object-contain"
               />
             </Link>
-            <p className="text-xs text-[#6B7280] leading-relaxed">
+            <p className="text-sm text-ink3 leading-relaxed">
               {studioNav?.footerTagline ??
                 'Your AI Sales Team. Always On. Autonomous multi-tenant AI sales and lead management built for modern revenue teams and agencies.'}
             </p>
@@ -902,13 +886,13 @@ export function PublicLayout() {
           {studioNav ? (
             studioNav.footerColumns.slice(0, 3).map((col) => (
               <div key={col.id}>
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-[#171717] mb-3">
+                <h4 className="text-sm font-medium text-ink mb-5">
                   {col.heading}
                 </h4>
-                <ul className="space-y-2 text-xs text-[#4B5563]">
+                <ul className="space-y-3 text-sm text-ink2">
                   {col.links.map((l) => (
                     <li key={`${l.to}-${l.label}`}>
-                      <Link to={l.to} className="hover:text-[#171717]">
+                      <Link to={l.to} className="hover:text-ink transition-colors">
                         {l.label}
                       </Link>
                     </li>
@@ -919,53 +903,53 @@ export function PublicLayout() {
           ) : (
             <>
                 <div>
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#171717] mb-3">
+                  <h4 className="text-sm font-medium text-ink mb-5">
                     Product
                   </h4>
-                  <ul className="space-y-2 text-xs text-[#4B5563]">
-                    <li><Link to="/features" className="hover:text-[#171717]">Features</Link></li>
-                    <li><Link to="/ai-agents" className="hover:text-[#171717]">AI Agents</Link></li>
-                    <li><Link to="/integrations" className="hover:text-[#171717]">Integrations</Link></li>
-                    <li><Link to="/pricing" className="hover:text-[#171717]">Pricing</Link></li>
-                    <li><Link to="/mcp" className="hover:text-[#171717]">MCP Server</Link></li>
+                  <ul className="space-y-3 text-sm text-ink2">
+                    <li><Link to="/features" className="hover:text-ink transition-colors">Features</Link></li>
+                    <li><Link to="/ai-agents" className="hover:text-ink transition-colors">AI Agents</Link></li>
+                    <li><Link to="/integrations" className="hover:text-ink transition-colors">Integrations</Link></li>
+                    <li><Link to="/pricing" className="hover:text-ink transition-colors">Pricing</Link></li>
+                    <li><Link to="/mcp" className="hover:text-ink transition-colors">MCP Server</Link></li>
                   </ul>
                 </div>
 
                 <div>
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#171717] mb-3">
+                  <h4 className="text-sm font-medium text-ink mb-5">
                     Company
                   </h4>
-                  <ul className="space-y-2 text-xs text-[#4B5563]">
-                    <li><Link to="/about" className="hover:text-[#171717]">About</Link></li>
-                    <li><Link to="/roadmap" className="hover:text-[#171717]">Roadmap</Link></li>
-                    <li><Link to="/demo" className="hover:text-[#171717]">Book a demo</Link></li>
-                    <li><Link to="/contact" className="hover:text-[#171717]">Contact Sales</Link></li>
+                  <ul className="space-y-3 text-sm text-ink2">
+                    <li><Link to="/about" className="hover:text-ink transition-colors">About</Link></li>
+                    <li><Link to="/roadmap" className="hover:text-ink transition-colors">Roadmap</Link></li>
+                    <li><Link to="/demo" className="hover:text-ink transition-colors">Book a demo</Link></li>
+                    <li><Link to="/contact" className="hover:text-ink transition-colors">Contact Sales</Link></li>
                     {user ? (
-                      <li><Link to="/app" className="hover:text-[#171717]">Open Dashboard</Link></li>
+                      <li><Link to="/app" className="hover:text-ink transition-colors">Open Dashboard</Link></li>
                     ) : (
                       <>
-                        <li><Link to="/login" className="hover:text-[#171717]">Login</Link></li>
-                        <li><Link to="/register" className="hover:text-[#171717]">Sign up</Link></li>
+                        <li><Link to="/login" className="hover:text-ink transition-colors">Login</Link></li>
+                        <li><Link to="/register" className="hover:text-ink transition-colors">Sign up</Link></li>
                       </>
                     )}
                   </ul>
                 </div>
 
                 <div>
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#171717] mb-3">
+                  <h4 className="text-sm font-medium text-ink mb-5">
                     Legal
                   </h4>
-                  <ul className="space-y-2 text-xs text-[#4B5563]">
-                    <li><Link to="/privacy" className="hover:text-[#171717]">Privacy Policy</Link></li>
-                    <li><Link to="/terms" className="hover:text-[#171717]">Terms of Service</Link></li>
-                    <li><Link to="/cookies" className="hover:text-[#171717]">Cookies</Link></li>
+                  <ul className="space-y-3 text-sm text-ink2">
+                    <li><Link to="/privacy" className="hover:text-ink transition-colors">Privacy Policy</Link></li>
+                    <li><Link to="/terms" className="hover:text-ink transition-colors">Terms of Service</Link></li>
+                    <li><Link to="/cookies" className="hover:text-ink transition-colors">Cookies</Link></li>
                   </ul>
                 </div>
             </>
           )}
         </div>
-        <div className="border-t border-[#E5E7EB]">
-          <div className="max-w-6xl mx-auto px-6 py-4 flex flex-col sm:flex-row items-center justify-between text-xs text-[#6B7280]">
+        <div className="border-t border-line">
+          <div className="max-w-6xl mx-auto px-6 py-6 flex flex-col sm:flex-row gap-3 justify-between text-sm text-ink3">
             <span>© {new Date().getFullYear()}{' '}
               {studioNav?.copyrightText ?? 'Neqtra AI. All rights reserved.'}</span>
             <span>Built for strict multi-tenant security &amp; human-in-the-loop control.</span>

@@ -23,7 +23,7 @@ export function ContactAvatar({
   return (
     <div
       className={cn(
-        'rounded-full bg-[#111827] text-white font-semibold flex items-center justify-center shrink-0',
+        'rounded-full bg-strong text-white font-semibold flex items-center justify-center shrink-0',
         sizes[size]
       )}
     >
@@ -63,13 +63,13 @@ export function SearchInput({
 }) {
   return (
     <div className={cn('relative', className)}>
-      <Search className="h-3.5 w-3.5 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+      <Search className="h-3.5 w-3.5 text-ink4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={placeholder.replace(/\.+$/, '')}
-        className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white pl-8 pr-3 text-xs text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#2563EB]"
+        className="h-8 w-full rounded-lg border border-line bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink4 focus:outline-none focus:border-blue-600"
       />
     </div>
   );
@@ -91,7 +91,7 @@ export function FilterDropdown({
       aria-label={label}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs font-medium text-[#374151] focus:outline-none focus:border-[#2563EB]"
+      className="h-8 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-ink2 focus:outline-none focus:border-blue-600"
     >
       <option value="">{label}: All</option>
       {options.map((o) => (
@@ -120,7 +120,7 @@ export function UserAssignmentDropdown({
       value={value ?? ''}
       disabled={disabled}
       onChange={(e) => onChange(e.target.value || null)}
-      className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs font-medium text-[#111827] focus:outline-none focus:border-[#2563EB] disabled:opacity-50"
+      className="h-8 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-ink focus:outline-none focus:border-blue-600 disabled:opacity-50"
     >
       <option value="">Unassigned</option>
       {members.map((m) => (
@@ -154,13 +154,13 @@ export function TagSelector({
         {tags.map((tag) => (
           <span
             key={tag}
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F3F4F6] border border-[#E5E7EB] text-[11px] text-[#374151]"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-well2 border border-line text-[11px] text-ink2"
           >
             {tag}
             <button
               type="button"
               onClick={() => onChange(tags.filter((t) => t !== tag))}
-              className="text-[#9CA3AF] hover:text-[#111827]"
+              className="text-ink4 hover:text-ink"
               aria-label={`Remove tag ${tag}`}
             >
               <X className="h-3 w-3" />
@@ -180,7 +180,7 @@ export function TagSelector({
           }}
           placeholder="Add tag..."
           aria-label="Add tag"
-          className="h-7 flex-1 rounded-md border border-[#E5E7EB] px-2 text-xs focus:outline-none focus:border-[#2563EB]"
+          className="h-7 flex-1 rounded-md border border-line px-2 text-xs focus:outline-none focus:border-blue-600"
         />
         <Button type="button" size="sm" variant="secondary" onClick={addTag} className="h-7 px-2">
           <Plus className="h-3 w-3" />
@@ -201,19 +201,19 @@ export interface ActivityEventDTO {
 
 export function ActivityTimeline({ events }: { events: ActivityEventDTO[] }) {
   if (!events.length) {
-    return <p className="text-xs text-[#6B7280] py-4 text-center">No activity recorded yet.</p>;
+    return <p className="text-xs text-ink3 py-4 text-center">No activity recorded yet.</p>;
   }
 
   return (
-    <ol className="space-y-3 relative before:absolute before:left-2 before:top-2 before:bottom-2 before:w-px before:bg-[#E5E7EB]">
+    <ol className="space-y-3 relative before:absolute before:left-2 before:top-2 before:bottom-2 before:w-px before:bg-well3">
       {events.map((ev) => (
         <li key={ev.id} className="pl-6 relative">
-          <span className="h-4 w-4 rounded-full bg-white border-2 border-[#111827] absolute left-0 top-0.5 flex items-center justify-center" />
-          <p className="text-xs font-medium text-[#111827]">{ev.title}</p>
+          <span className="h-4 w-4 rounded-full bg-surface border-2 border-strong absolute left-0 top-0.5 flex items-center justify-center" />
+          <p className="text-xs font-medium text-ink">{ev.title}</p>
           {ev.description && (
-            <p className="text-[11px] text-[#4B5563] mt-0.5 leading-snug">{ev.description}</p>
+            <p className="text-[11px] text-ink2 mt-0.5 leading-snug">{ev.description}</p>
           )}
-          <p className="text-[10px] text-[#9CA3AF] mt-1 flex items-center gap-1">
+          <p className="text-[10px] text-ink4 mt-1 flex items-center gap-1">
             <Clock className="h-2.5 w-2.5" />
             {ev.actor ? `${ev.actor.fullName} · ` : ''}
             {new Date(ev.createdAt).toLocaleString()}
@@ -245,14 +245,14 @@ export function ConfirmationDialog({
 }) {
   if (!open) return null;
   return (
-    <DialogOverlay onClose={onCancel} className="fixed inset-0 z-50 bg-[#111827]/35 flex items-center justify-center p-4">
+    <DialogOverlay onClose={onCancel} className="fixed inset-0 z-50 bg-[#060814]/35 flex items-center justify-center p-4">
       <div
-        className="w-full max-w-sm bg-white border border-[#E5E7EB] rounded-xl shadow-elevated p-5 space-y-4"
+        className="w-full max-w-sm bg-surface border border-line rounded-xl shadow-elevated p-5 space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div>
-          <h3 className="text-sm font-semibold text-[#111827]">{title}</h3>
-          <p className="text-xs text-[#6B7280] mt-1 leading-relaxed">{description}</p>
+          <h3 className="text-sm font-semibold text-ink">{title}</h3>
+          <p className="text-xs text-ink3 mt-1 leading-relaxed">{description}</p>
         </div>
         <div className="flex justify-end gap-2">
           <Button variant="secondary" size="sm" onClick={onCancel}>
@@ -292,12 +292,12 @@ export function DataTable<T extends { id: string }>({
     <div className="overflow-x-auto">
       <table className="w-full text-left border-collapse">
         <thead>
-          <tr className="border-b border-[#E5E7EB] bg-[#F8F9FB]">
+          <tr className="border-b border-line bg-well">
             {columns.map((col) => (
               <th
                 key={col.key}
                 className={cn(
-                  'py-2.5 px-3.5 text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] whitespace-nowrap',
+                  'py-2.5 px-3.5 text-[11px] font-semibold uppercase tracking-wider text-ink3 whitespace-nowrap',
                   col.className
                 )}
               >
@@ -306,11 +306,11 @@ export function DataTable<T extends { id: string }>({
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-[#E5E7EB] bg-white">
+        <tbody className="divide-y divide-line bg-surface">
           {rows.map((row) => (
-            <tr key={row.id} className="hover:bg-[#F8F9FB] transition-colors">
+            <tr key={row.id} className="hover:bg-well transition-colors">
               {columns.map((col) => (
-                <td key={col.key} className={cn('py-3 px-3.5 text-xs text-[#111827]', col.className)}>
+                <td key={col.key} className={cn('py-3 px-3.5 text-xs text-ink', col.className)}>
                   {col.render(row)}
                 </td>
               ))}

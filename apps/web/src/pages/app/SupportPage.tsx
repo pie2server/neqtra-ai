@@ -25,7 +25,7 @@ const STATUS_LABELS: Record<string, string> = {
   CLOSED: 'Closed',
 };
 const fieldClass =
-  'w-full mt-1 p-2.5 rounded-lg border border-[#E5E7EB] bg-white text-xs font-normal text-[#111827]';
+  'w-full mt-1 p-2.5 rounded-lg border border-line bg-surface text-xs font-normal text-ink';
 
 export function SupportPage() {
   const queryClient = useQueryClient();
@@ -81,8 +81,8 @@ export function SupportPage() {
   return (
     <div className="space-y-6 max-w-3xl">
       <div>
-        <h1 className="text-xl font-display font-bold text-[#111827]">Support</h1>
-        <p className="text-xs text-[#6B7280] mt-0.5">Tell us what is wrong. Our answer appears on this page.</p>
+        <h1 className="text-xl font-display font-bold text-ink">Support</h1>
+        <p className="text-xs text-ink3 mt-0.5">Tell us what is wrong. Our answer appears on this page.</p>
       </div>
 
       <Card className="p-5">
@@ -94,7 +94,7 @@ export function SupportPage() {
           }}
         >
           <Input label="Subject" value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} />
-          <label className="block text-xs font-medium text-[#111827]">
+          <label className="block text-xs font-medium text-ink">
             What happened?
             <textarea
               rows={4}
@@ -104,7 +104,7 @@ export function SupportPage() {
               className={fieldClass}
             />
           </label>
-          <label className="block text-xs font-medium text-[#111827]">
+          <label className="block text-xs font-medium text-ink">
             How urgent is it?
             <select value={severity} onChange={(e) => setSeverity(e.target.value)} className={fieldClass}>
               <option value="LOW">Not urgent</option>
@@ -124,24 +124,24 @@ export function SupportPage() {
       </Card>
 
       <Card className="p-5 space-y-3">
-        <h2 className="text-sm font-semibold text-[#111827]">Your requests</h2>
+        <h2 className="text-sm font-semibold text-ink">Your requests</h2>
         {ticketsQuery.isLoading ? (
           <Skeleton className="h-20 w-full rounded-lg" />
         ) : ticketsQuery.isError ? (
-          <p className="text-xs text-[#B91C1C]">Your requests could not be loaded. Please reload the page.</p>
+          <p className="text-xs text-red-700">Your requests could not be loaded. Please reload the page.</p>
         ) : !tickets?.length ? (
-          <p className="text-xs text-[#6B7280]">You have not asked for help yet.</p>
+          <p className="text-xs text-ink3">You have not asked for help yet.</p>
         ) : (
-          <ul className="divide-y divide-[#E5E7EB]">
+          <ul className="divide-y divide-line">
             {tickets.map((t) => (
               <li key={t.id} className="py-4 space-y-2 text-xs">
                 <div className="flex items-start justify-between gap-3">
-                  <p className="font-semibold text-[#111827] break-words min-w-0">{t.subject}</p>
+                  <p className="font-semibold text-ink break-words min-w-0">{t.subject}</p>
                   <Badge>{STATUS_LABELS[t.status] ?? t.status}</Badge>
                 </div>
-                <p className="text-[#4B5563] whitespace-pre-wrap break-words">{t.description}</p>
+                <p className="text-ink2 whitespace-pre-wrap break-words">{t.description}</p>
                 {t.resolutionNotes && (
-                  <div className="rounded-lg bg-[#F1F5F9] p-3 text-[#111827]">
+                  <div className="rounded-lg bg-well2 p-3 text-ink">
                     <p className="font-semibold">Our answer</p>
                     <p className="mt-1 whitespace-pre-wrap break-words">{t.resolutionNotes}</p>
                   </div>
