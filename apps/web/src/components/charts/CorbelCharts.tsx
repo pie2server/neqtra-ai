@@ -9,9 +9,10 @@ import {
 } from 'framer-motion';
 import { Check } from 'lucide-react';
 
-export type CorbelPalette = 'pastel' | 'sage' | 'ocean' | 'mono';
+export type CorbelPalette = 'night' | 'pastel' | 'sage' | 'ocean' | 'mono';
 
 export const CORBEL_PALETTES: Array<{ id: CorbelPalette; label: string; swatches: [string, string, string, string] }> = [
+  { id: 'night', label: 'Night', swatches: ['#4C5BFF', '#0E1226', '#39C95A', '#FF6B5E'] },
   { id: 'pastel', label: 'Pastel', swatches: ['#a9d2f1', '#a7e1ca', '#f1e08f', '#f6b4a3'] },
   { id: 'sage', label: 'Sage', swatches: ['#234a3a', '#bfe0c4', '#ece2a8', '#e9c9a7'] },
   { id: 'ocean', label: 'Ocean', swatches: ['#173f5f', '#9fcbef', '#9fdce0', '#8fc6d6'] },
@@ -80,7 +81,7 @@ export function CorbelSegmented<T extends string>({
         aria-hidden="true"
       >
         <motion.span
-          className="block h-full rounded-full bg-white shadow-[0_2px_8px_rgba(20,40,56,0.12)]"
+          className="block h-full rounded-full bg-surface shadow-[0_2px_8px_rgba(20,40,56,0.12)]"
           initial={false}
           animate={{ x: `${activeIdx * 100}%` }}
           transition={{ duration: 0.45, ease: EXPO }}
@@ -119,7 +120,7 @@ export function CorbelPaletteSwitcher({
     <div
       role="radiogroup"
       aria-label="Dashboard color palette"
-      className="inline-flex items-center gap-1 rounded-full p-1 border border-[var(--cb-line)] bg-white/80 backdrop-blur"
+      className="inline-flex items-center gap-1 rounded-full p-1 border border-[var(--cb-line)] bg-surface/80 backdrop-blur"
     >
       {CORBEL_PALETTES.map((p) => {
         const on = p.id === value;
@@ -134,7 +135,7 @@ export function CorbelPaletteSwitcher({
             className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-semibold transition-all ${
               on
                 ? 'bg-[var(--cb-pill)] text-[var(--cb-on-pill)] shadow-sm'
-                : 'text-[#4c5a65] hover:bg-black/5'
+                : 'text-ink2 hover:bg-black/5'
             }`}
           >
             <span
@@ -280,7 +281,7 @@ export function CorbelHatchedBarChart({ data }: { data: ActivityDatum[] }) {
 
   if (safeData.length === 0) {
     return (
-      <div className="h-[230px] flex items-center justify-center text-xs text-[#64748b]">
+      <div className="h-[230px] flex items-center justify-center text-xs text-ink3">
         No daily activity recorded in this window yet.
       </div>
     );
@@ -367,7 +368,7 @@ export function CorbelHatchedBarChart({ data }: { data: ActivityDatum[] }) {
                 animate={{ y: `${barHeightPct(active.primary)}%` }}
                 transition={{ duration: 0.5, ease: EXPO }}
               >
-                <span className="absolute left-1/2 top-[6px] -ml-[4px] h-2 w-2 rounded-full bg-white shadow-[0_0_0_3px_rgba(255,255,255,0.3)]" />
+                <span className="absolute left-1/2 top-[6px] -ml-[4px] h-2 w-2 rounded-full bg-surface shadow-[0_0_0_3px_rgba(255,255,255,0.3)]" />
               </motion.span>
             </span>
           </motion.div>

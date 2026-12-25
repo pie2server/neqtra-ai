@@ -1,14 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion, useInView, useReducedMotion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
-  Bot,
   CalendarCheck,
   Check,
-  Database,
   FileSearch,
   Headphones,
-  Inbox,
   MailCheck,
   RefreshCw,
   ShieldCheck,
@@ -16,7 +14,7 @@ import {
   Tag,
   UserCheck,
 } from 'lucide-react';
-import { Card } from '../ui/Primitives';
+import { EASE } from './motion';
 import { cn } from '../../lib/cn';
 import { SignUpLink } from '../SignUpLink';
 import { CenteredFaq } from '../ui/centered-faq';
@@ -80,123 +78,142 @@ const WORKFLOW_STEPS = [
   },
 ];
 
+const STEP_SECONDS = 6;
+
 export function InteractivePipelineSection() {
-  const [activeId, setActiveId] = useState(WORKFLOW_STEPS[0].id);
-  const active = WORKFLOW_STEPS.find((s) => s.id === activeId) ?? WORKFLOW_STEPS[0];
+  const [index, setIndex] = useState(0);
+  const [picked, setPicked] = useState(false);
+  const stage = useRef<HTMLDivElement>(null);
+  const inView = useInView(stage, { amount: 0.4 });
+  const reduce = useReducedMotion();
+  const active = WORKFLOW_STEPS[index];
+  // Walks through the steps by itself, until the visitor picks one
+  const playing = inView && !picked && !reduce;
+
+  useEffect(() => {
+    if (!playing) return;
+    const timer = setTimeout(() => setIndex((i) => (i + 1) % WORKFLOW_STEPS.length), STEP_SECONDS * 1000);
+    return () => clearTimeout(timer);
+  }, [playing, index]);
+
+  const pick = (i: number) => {
+    setIndex(i);
+    setPicked(true);
+  };
 
   return (
-    <section className="max-w-6xl mx-auto px-6 py-20">
-      <div className="max-w-2xl mb-12">
-        <p className="text-xs font-semibold uppercase tracking-wider text-[#2EB34D]">
-          How It Works
-        </p>
-        <h2 className="text-2xl md:text-3xl font-display font-bold text-[#171717] mt-2">
-          From cold reply to booked meeting in under two minutes
-        </h2>
-        <p className="text-sm text-[#4B5563] mt-3 leading-relaxed">
+    <section className="max-w-6xl mx-auto px-6 py-24 lg:py-32">
+      <div className="max-w-3xl">
+        <p className="eyebrow">How It Works</p>
+        <h2 className="site-title mt-4">From cold reply to booked meeting in under two minutes</h2>
+        <p className="site-lead mt-5">
           Click through each stage of the Neqtra AI intelligence pipeline to see how replies are
           triaged, grounded, approved, and converted.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left: Clickable Steps */}
-        <div className="lg:col-span-6 space-y-3">
-          {WORKFLOW_STEPS.map((item) => {
-            const isActive = item.id === active.id;
+      <div ref={stage} className="mt-14 grid grid-cols-1 gap-10 lg:grid-cols-2 lg:gap-16 lg:items-center">
+        <ol className="border-b border-line">
+          {WORKFLOW_STEPS.map((item, i) => {
+            const isActive = i === index;
             return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveId(item.id)}
-                className={cn(
-                  'w-full text-left rounded-2xl border p-5 transition-all',
-                  isActive
-                    ? 'bg-white border-[#39C95A] shadow-[0_12px_30px_-10px_rgba(57,201,90,0.2)]'
-                    : 'bg-[#F8FAFC] border-[#E2E8F0] hover:bg-white hover:border-[#CBD5E1]'
+              <li key={item.id} className="relative border-t border-line">
+                {isActive && (
+                  <span
+                    key={playing ? 'play' : 'still'}
+                    aria-hidden="true"
+                    className={cn('absolute inset-x-0 -top-px h-px bg-leaf-500', playing && 'step-fill')}
+                    style={{ animationDuration: `${STEP_SECONDS}s` }}
+                  />
                 )}
-              >
-                <div className="flex items-start gap-3.5">
+                <button
+                  type="button"
+                  onClick={() => pick(i)}
+                  aria-pressed={isActive}
+                  className="group flex w-full items-start gap-5 py-6 text-left"
+                >
                   <span
                     className={cn(
-                      'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-bold transition-colors',
-                      isActive
-                        ? 'bg-[#2EB34D] text-white'
-                        : 'bg-white border border-[#E2E8F0] text-[#64748B]'
+                      'font-display text-lg tabular-nums transition-colors',
+                      isActive ? 'text-leaf-600' : 'text-ink4'
                     )}
                   >
                     {item.step}
                   </span>
-                  <div>
-                    <h3 className="text-sm font-semibold text-[#171717]">{item.title}</h3>
-                    <p className="text-xs text-[#4B5563] mt-1 leading-relaxed">{item.desc}</p>
-                  </div>
-                </div>
-              </button>
+                  <span>
+                    <h3
+                      className={cn(
+                        'font-display text-xl font-medium transition-colors group-hover:text-ink',
+                        isActive ? 'text-ink' : 'text-ink3'
+                      )}
+                    >
+                      {item.title}
+                    </h3>
+                    <span className={cn('mt-2 block leading-relaxed transition-colors', isActive ? 'text-ink2' : 'text-ink4')}>
+                      {item.desc}
+                    </span>
+                  </span>
+                </button>
+              </li>
             );
           })}
-        </div>
+        </ol>
 
-        {/* Right: Live Interactive Preview Stage */}
-        <div className="lg:col-span-6 lg:sticky lg:top-24">
-          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#171717] via-[#1E241F] to-[#171717] p-6 sm:p-8 text-white shadow-[0_24px_60px_-16px_rgba(23,23,23,0.35)]">
-            <div
-              className="pointer-events-none absolute -top-20 -right-20 h-64 w-64 rounded-full opacity-30 blur-3xl"
-              style={{ background: 'radial-gradient(circle, #39C95A 0%, transparent 70%)' }}
-            />
+        <div className="panel panel-live p-6 sm:p-8 lg:min-h-[27rem] flex flex-col">
+          <div className="flex items-center justify-between gap-3 border-b border-line pb-5 text-sm">
+            <span className="flex items-center gap-2.5 font-medium text-leaf-600">
+              <Sparkles className="h-4 w-4" />
+              {active.badge}
+            </span>
+            <span className="text-ink3 tabular-nums">STEP {active.step} / 04</span>
+          </div>
 
-            <div className="relative z-10 flex items-center justify-between gap-2 pb-5 border-b border-white/10">
-              <span className="inline-flex items-center gap-2 rounded-full bg-emerald-500/15 border border-emerald-400/30 px-3 py-1 text-[11px] font-semibold text-emerald-300">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                {active.badge}
-              </span>
-              <span className="text-[11px] font-mono text-white/50">STEP {active.step} / 04</span>
-            </div>
-
-            <div className="relative z-10 mt-6 rounded-2xl bg-white/[0.06] border border-white/10 backdrop-blur-md p-5 space-y-4">
-              <div className="flex items-start justify-between gap-3">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={active.id}
+              initial={reduce ? { opacity: 0 } : { opacity: 0, x: 28 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={reduce ? { opacity: 0 } : { opacity: 0, x: -20 }}
+              transition={{ duration: 0.32, ease: EASE }}
+              className="flex flex-1 flex-col pt-7"
+            >
+              <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h4 className="text-base font-display font-bold text-white">
-                    {active.previewTitle}
-                  </h4>
-                  <p className="text-xs text-emerald-200/70 mt-0.5">{active.previewMeta}</p>
+                  <h4 className="font-display text-2xl font-medium text-ink">{active.previewTitle}</h4>
+                  <p className="mt-1.5 text-sm text-ink3">{active.previewMeta}</p>
                 </div>
-                <div className="h-8 w-8 rounded-xl bg-white flex items-center justify-center p-1.5 shrink-0">
-                  <img src="/neqtra-mark.png" alt="" className="h-5 w-auto object-contain" />
-                </div>
+                <img src="/neqtra-mark.png" alt="" className="h-7 w-auto shrink-0 object-contain" />
               </div>
-
-              <p className="text-sm text-white/85 leading-relaxed bg-black/20 rounded-xl p-4 border border-white/[0.06]">
+              <p className="mt-6 flex-1 rounded-2xl rounded-tl-md bg-well2 p-5 text-[1.0625rem] leading-relaxed text-ink">
                 {active.previewBody}
               </p>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 text-emerald-200/75">
-                  <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
-                  {active.previewFooterLeft}
-                </span>
-                <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
-                  <Check className="h-3.5 w-3.5" />
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-6 text-sm">
+                <span className="text-ink3">{active.previewFooterLeft}</span>
+                <span className="flex items-center gap-2 font-medium text-leaf-600">
+                  <Check className="h-4 w-4" />
                   {active.previewFooterRight}
                 </span>
               </div>
-            </div>
+            </motion.div>
+          </AnimatePresence>
 
-            {/* Step progress bar */}
-            <div className="relative z-10 mt-6 grid grid-cols-4 gap-2">
-              {WORKFLOW_STEPS.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setActiveId(s.id)}
-                  aria-label={`View step ${s.step}: ${s.title}`}
+          <div className="mt-7 grid grid-cols-4 gap-2">
+            {WORKFLOW_STEPS.map((s, i) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => pick(i)}
+                aria-label={`View step ${s.step}: ${s.title}`}
+                className="group py-2"
+              >
+                <span
                   className={cn(
-                    'h-1.5 rounded-full transition-all',
-                    s.id === active.id ? 'bg-emerald-400' : 'bg-white/15 hover:bg-white/30'
+                    'block h-1 rounded-full transition-colors',
+                    i <= index ? 'bg-leaf-500' : 'bg-well3 group-hover:bg-ink4'
                   )}
                 />
-              ))}
-            </div>
+              </button>
+            ))}
           </div>
         </div>
       </div>
@@ -283,105 +300,97 @@ const AI_AGENTS = [
 
 export function AgentsShowcaseSection() {
   const [selectedId, setSelectedId] = useState(AI_AGENTS[0].id);
+  const reduce = useReducedMotion();
   const current = AI_AGENTS.find((a) => a.id === selectedId) ?? AI_AGENTS[0];
   const ActiveIcon = current.icon;
 
   return (
-    <section className="border-t border-[#E5E7EB] bg-[#F8F9FB]">
-      <div className="max-w-6xl mx-auto px-6 py-20">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
-          <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#2EB34D]">
-              7 Specialized AI Sales Agents
-            </p>
-            <h2 className="text-2xl md:text-3xl font-display font-bold text-[#171717] mt-2">
-              A purpose-built AI workforce — not a generic chatbot
-            </h2>
+    <section className="border-t border-line bg-well">
+      <div className="max-w-6xl mx-auto px-6 py-24 lg:py-32">
+        <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
+          <div className="max-w-3xl">
+            <p className="eyebrow">7 Specialized AI Sales Agents</p>
+            <h2 className="site-title mt-4">A purpose-built AI workforce — not a generic chatbot</h2>
           </div>
-          <Link
-            to="/ai-agents"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2EB34D] hover:text-[#269641]"
-          >
-            Explore all 7 agents <ArrowRight className="h-3.5 w-3.5" />
+          <Link to="/ai-agents" className="btn-line shrink-0 self-start md:self-auto">
+            Explore all 7 agents <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
 
-        {/* Agent selector pills */}
-        <div className="flex flex-wrap gap-2 mb-6">
-          {AI_AGENTS.map((agent) => {
-            const Icon = agent.icon;
-            const active = agent.id === current.id;
-            return (
-              <button
-                key={agent.id}
-                type="button"
-                onClick={() => setSelectedId(agent.id)}
-                className={cn(
-                  'inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold border transition-all',
-                  active
-                    ? 'bg-[#171717] text-white border-[#171717] shadow-sm'
-                    : 'bg-white text-[#374151] border-[#E2E8F0] hover:border-[#39C95A] hover:text-[#171717]'
-                )}
-              >
-                <Icon
-                  className={cn('h-3.5 w-3.5', active ? 'text-[#39C95A]' : 'text-[#2EB34D]')}
-                />
-                {agent.shortName}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Selected agent detail card */}
-        <Card className="p-6 sm:p-8 bg-white border-[#E2E8F0] shadow-[0_12px_36px_-12px_rgba(15,23,42,0.08)]">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-7 space-y-4">
-              <div className="inline-flex items-center gap-2.5">
-                <div className="h-10 w-10 rounded-xl bg-[#EFFAF1] border border-[#C8EED0] flex items-center justify-center text-[#2EB34D]">
-                  <ActiveIcon className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-display font-bold text-[#171717]">{current.name}</h3>
-                  <p className="text-xs font-medium text-[#2EB34D]">{current.tagline}</p>
-                </div>
-              </div>
-              <p className="text-sm text-[#4B5563] leading-relaxed">{current.desc}</p>
-              <div className="pt-2">
-                <SignUpLink
-                  icon={<ArrowRight className="h-3.5 w-3.5" />}
-                  className="inline-flex items-center gap-2 h-10 px-5 rounded-full bg-[#2EB34D] hover:bg-[#269641] text-white text-xs font-semibold transition-colors"
+        <div className="mt-14 grid gap-5 lg:grid-cols-[17rem_minmax(0,1fr)]">
+          <div className="-mx-6 flex gap-2 overflow-x-auto px-6 pb-2 lg:mx-0 lg:flex-col lg:overflow-visible lg:p-0">
+            {AI_AGENTS.map((agent) => {
+              const Icon = agent.icon;
+              const active = agent.id === current.id;
+              return (
+                <button
+                  key={agent.id}
+                  type="button"
+                  onClick={() => setSelectedId(agent.id)}
+                  aria-pressed={active}
+                  className={cn(
+                    'relative flex shrink-0 items-center gap-3 rounded-xl px-4 py-3 font-medium transition-colors lg:flex-1',
+                    active ? 'text-white' : 'text-ink3 hover:text-ink'
+                  )}
                 >
-                  Deploy {current.shortName} Agent
-                </SignUpLink>
-              </div>
-            </div>
-
-            <div className="lg:col-span-5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] p-5 space-y-4">
-              <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] mb-2">
-                  Triggers On
-                </p>
-                <ul className="space-y-1.5">
-                  {current.triggers.map((t) => (
-                    <li key={t} className="flex items-center gap-2 text-xs text-[#171717]">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#39C95A]" />
-                      {t}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div className="pt-3 border-t border-[#E2E8F0]">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] mb-1.5">
-                  Verified Output
-                </p>
-                <div className="inline-flex items-center gap-2 rounded-lg bg-[#EFFAF1] border border-[#C8EED0] px-3 py-2 text-xs font-medium text-[#171717] w-full">
-                  <ShieldCheck className="h-4 w-4 text-[#2EB34D] shrink-0" />
-                  <span>{current.output}</span>
-                </div>
-              </div>
-            </div>
+                  {active && (
+                    <motion.span
+                      layoutId="agent-pick"
+                      className="absolute inset-0 rounded-xl bg-strong"
+                      transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 36 }}
+                    />
+                  )}
+                  <Icon className="relative h-[1.125rem] w-[1.125rem]" />
+                  <span className="relative">{agent.shortName}</span>
+                </button>
+              );
+            })}
           </div>
-        </Card>
+
+          <div className="panel panel-live overflow-hidden p-6 sm:p-10">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={current.id}
+                initial={reduce ? { opacity: 0 } : { opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.28, ease: EASE }}
+                className="grid h-full gap-10 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]"
+              >
+                <div className="flex flex-col items-start">
+                  <span className="grid h-14 w-14 place-items-center rounded-2xl border border-line2 bg-well2 text-leaf-500">
+                    <ActiveIcon className="h-6 w-6" />
+                  </span>
+                  <h3 className="mt-6 font-display text-3xl font-medium text-ink">{current.name}</h3>
+                  <p className="mt-2 font-medium text-leaf-600">{current.tagline}</p>
+                  <p className="mb-8 mt-4 leading-relaxed text-ink2">{current.desc}</p>
+                  <SignUpLink icon={<ArrowRight className="h-4 w-4" />} className="btn-go mt-auto">
+                    Deploy {current.shortName} Agent
+                  </SignUpLink>
+                </div>
+
+                <div className="flex flex-col">
+                  <p className="text-sm text-ink3">Triggers On</p>
+                  <ul className="mt-3 space-y-2">
+                    {current.triggers.map((t) => (
+                      <li key={t} className="rounded-xl border border-line bg-well2 px-4 py-3 text-ink">
+                        {t}
+                      </li>
+                    ))}
+                  </ul>
+                  <span aria-hidden="true" className="ml-7 block h-9 w-px border-l border-dashed border-leaf-500" />
+                  <div className="rounded-xl border border-leaf-600 bg-leaf-50 px-4 py-4">
+                    <p className="text-sm text-ink3">Verified Output</p>
+                    <p className="mt-1.5 flex items-start gap-2.5 font-medium text-ink">
+                      <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-leaf-600" />
+                      {current.output}
+                    </p>
+                  </div>
+                </div>
+              </motion.div>
+            </AnimatePresence>
+          </div>
+        </div>
       </div>
     </section>
   );
@@ -449,129 +458,80 @@ const PRICING_PLANS = [
 
 export function LandingPricingSection() {
   const [annual, setAnnual] = useState(true);
+  const reduce = useReducedMotion();
 
   return (
-    <section className="max-w-6xl mx-auto px-6 py-20">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
-        <div className="max-w-2xl">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#2EB34D]">
-            Transparent SaaS Pricing
-          </p>
-          <h2 className="text-2xl md:text-3xl font-display font-bold text-[#171717] mt-2">
-            Scale your AI sales team predictably
-          </h2>
-          <p className="text-sm text-[#4B5563] mt-2">
+    <section className="max-w-6xl mx-auto px-6 py-24 lg:py-32">
+      <div className="flex flex-col justify-between gap-8 md:flex-row md:items-end">
+        <div className="max-w-3xl">
+          <p className="eyebrow">Transparent SaaS Pricing</p>
+          <h2 className="site-title mt-4">Scale your AI sales team predictably</h2>
+          <p className="site-lead mt-5">
             Start with one workspace and scale to dozens of isolated client environments.
           </p>
         </div>
 
-        {/* Billing cycle toggle */}
-        <div className="inline-flex items-center p-1 rounded-full bg-[#F1F5F9] border border-[#E2E8F0] self-start">
-          <button
-            type="button"
-            onClick={() => setAnnual(false)}
-            className={cn(
-              'px-4 py-1.5 rounded-full text-xs font-semibold transition-all',
-              !annual ? 'bg-white text-[#171717] shadow-sm' : 'text-[#64748B]'
-            )}
-          >
-            Monthly
-          </button>
-          <button
-            type="button"
-            onClick={() => setAnnual(true)}
-            className={cn(
-              'px-4 py-1.5 rounded-full text-xs font-semibold transition-all inline-flex items-center gap-1.5',
-              annual ? 'bg-white text-[#171717] shadow-sm' : 'text-[#64748B]'
-            )}
-          >
-            Annual
-            <span className="rounded-full bg-[#EFFAF1] text-[#2EB34D] px-2 py-0.5 text-[10px] font-bold">
-              -20%
-            </span>
-          </button>
+        <div className="inline-flex items-center self-start rounded-full border border-line2 bg-surface p-1 md:self-auto">
+          {[false, true].map((yearly) => (
+            <button
+              key={String(yearly)}
+              type="button"
+              onClick={() => setAnnual(yearly)}
+              aria-pressed={annual === yearly}
+              className={cn(
+                'relative rounded-full px-5 py-2.5 text-sm font-medium transition-colors',
+                annual === yearly ? 'text-white' : 'text-ink3 hover:text-ink'
+              )}
+            >
+              {annual === yearly && (
+                <motion.span
+                  layoutId="billing-pick"
+                  className="absolute inset-0 rounded-full bg-strong"
+                  transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 36 }}
+                />
+              )}
+              <span className="relative">{yearly ? 'Annual -20%' : 'Monthly'}</span>
+            </button>
+          ))}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+      <div className="mt-14 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
         {PRICING_PLANS.map((plan) => {
           const price = annual ? plan.annual : plan.monthly;
-          const planButton = cn(
-            'mt-7 inline-flex items-center justify-center gap-1.5 h-10 rounded-xl text-xs font-semibold transition-colors',
-            plan.popular
-              ? 'bg-[#39C95A] hover:bg-[#2EB34D] text-white'
-              : 'bg-[#F8FAFC] hover:bg-[#171717] hover:text-white text-[#171717] border border-[#E2E8F0]'
-          );
+          const planButton = cn(plan.popular ? 'btn-go' : 'btn-line', 'mt-9 w-full');
           return (
-            <div
-              key={plan.name}
-              className={cn(
-                'rounded-2xl p-6 flex flex-col justify-between border transition-all',
-                plan.popular
-                  ? 'bg-[#171717] text-white border-[#2EB34D] shadow-[0_20px_50px_-14px_rgba(23,23,23,0.35)]'
-                  : 'bg-white text-[#171717] border-[#E2E8F0] hover:border-[#CBD5E1]'
-              )}
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-base font-display font-bold">{plan.name}</h3>
-                  {plan.popular && (
-                    <span className="rounded-full bg-emerald-500/20 border border-emerald-400/30 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-300">
-                      Most Popular
-                    </span>
-                  )}
-                </div>
-
-                <div className="mt-4 flex items-baseline gap-1 tabular-nums">
-                  <span className="text-3xl font-display font-bold">
-                    {price !== null ? `$${price}` : 'Custom'}
-                  </span>
-                  {price !== null && (
-                    <span
-                      className={cn(
-                        'text-xs',
-                        plan.popular ? 'text-emerald-100/65' : 'text-[#64748B]'
-                      )}
-                    >
-                      /mo
-                    </span>
-                  )}
-                </div>
-
-                <p
-                  className={cn(
-                    'text-xs mt-2 leading-relaxed',
-                    plan.popular ? 'text-emerald-100/75' : 'text-[#64748B]'
-                  )}
-                >
-                  {plan.desc}
-                </p>
-
-                <ul className="mt-6 space-y-2.5 text-xs">
-                  {plan.features.map((f) => (
-                    <li key={f} className="flex items-center gap-2">
-                      <Check
-                        className={cn(
-                          'h-3.5 w-3.5 shrink-0',
-                          plan.popular ? 'text-emerald-400' : 'text-[#2EB34D]'
-                        )}
-                      />
-                      <span className={plan.popular ? 'text-white/90' : 'text-[#374151]'}>
-                        {f}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+            <div key={plan.name} className={cn('panel flex flex-col p-7', plan.popular && 'panel-live')}>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-display text-xl font-medium text-ink">{plan.name}</h3>
+                {plan.popular && <span className="text-sm font-medium text-leaf-600">Most Popular</span>}
               </div>
-
+              <p className="mt-6 flex items-baseline gap-1.5 overflow-hidden tabular-nums">
+                <motion.span
+                  key={String(price)}
+                  initial={reduce ? false : { y: '60%', opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  transition={{ duration: 0.4, ease: EASE }}
+                  className="font-display text-[2.75rem] font-medium leading-none tracking-tight text-ink"
+                >
+                  {price !== null ? `$${price}` : 'Custom'}
+                </motion.span>
+                {price !== null && <span className="text-ink3">/mo</span>}
+              </p>
+              <p className="mt-4 text-sm leading-relaxed text-ink3">{plan.desc}</p>
+              <ul className="mt-7 flex-1 space-y-3 text-[0.9375rem] text-ink2">
+                {plan.features.map((f) => (
+                  <li key={f} className="flex items-start gap-2.5">
+                    <Check className="mt-1 h-4 w-4 shrink-0 text-leaf-500" />
+                    {f}
+                  </li>
+                ))}
+              </ul>
               {price !== null ? (
-                <SignUpLink
-                  icon={<ArrowRight className="h-3.5 w-3.5" />}
-                  className={planButton}
-                />
+                <SignUpLink icon={<ArrowRight className="h-4 w-4" />} className={planButton} />
               ) : (
                 <Link to="/contact" className={planButton}>
-                  Contact sales <ArrowRight className="h-3.5 w-3.5" />
+                  Contact sales <ArrowRight className="h-4 w-4" />
                 </Link>
               )}
             </div>
@@ -611,7 +571,7 @@ const FAQS = [
 
 export function LandingFaqSection() {
   return (
-    <section className="border-t border-[#E5E7EB] bg-[#F8F9FB]">
+    <section className="border-t border-line">
       <CenteredFaq
         eyebrow="FAQ"
         title="Common questions from sales teams & agencies"

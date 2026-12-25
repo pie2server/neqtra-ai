@@ -150,7 +150,7 @@ export function SlashSnippetsMenu({
   };
 
   return (
-    <div className="mb-2 rounded-2xl border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/95 backdrop-blur-md shadow-[0_18px_40px_-18px_rgba(20,40,56,0.3)] overflow-hidden">
+    <div className="mb-2 rounded-2xl border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/95 backdrop-blur-md shadow-[0_18px_40px_-18px_rgba(20,40,56,0.3)] overflow-hidden">
       <div className="px-3 py-2 border-b border-[var(--cb-line,rgba(20,32,42,0.08))] flex items-center justify-between gap-2 bg-[var(--cb-well,rgba(20,32,42,0.03))]">
         <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--cb-text,#14202a)]">
           <Sparkles className="h-3 w-3" style={{ color: 'var(--cb-primary-ink, #1d5578)' }} />
@@ -163,7 +163,7 @@ export function SlashSnippetsMenu({
           <button
             type="button"
             onClick={() => setCreating((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold text-[var(--cb-primary-ink,#1d5578)] hover:bg-white transition-colors"
+            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold text-[var(--cb-primary-ink,#1d5578)] hover:bg-surface transition-colors"
           >
             <Plus className="h-3 w-3" /> {creating ? 'Back' : 'New'}
           </button>
@@ -187,14 +187,14 @@ export function SlashSnippetsMenu({
               value={shortcut}
               onChange={(e) => setShortcut(e.target.value)}
               placeholder="Shortcut (e.g. intro)"
-              className="h-8 rounded-xl border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white px-2.5 text-xs"
+              className="h-8 rounded-xl border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface px-2.5 text-xs"
             />
             <input
               type="text"
               value={label}
               onChange={(e) => setLabel(e.target.value)}
               placeholder="Title (e.g. Intro note)"
-              className="h-8 rounded-xl border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white px-2.5 text-xs"
+              className="h-8 rounded-xl border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface px-2.5 text-xs"
             />
           </div>
           <textarea
@@ -203,7 +203,7 @@ export function SlashSnippetsMenu({
             value={body}
             onChange={(e) => setBody(e.target.value)}
             placeholder="Hi {{firstName}}, ..."
-            className="w-full rounded-xl border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white p-2.5 text-xs resize-none"
+            className="w-full rounded-xl border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface p-2.5 text-xs resize-none"
           />
           <div className="flex justify-end gap-1.5">
             <button

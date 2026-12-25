@@ -267,11 +267,11 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
           <Skeleton className="h-32 w-full" />
         </div>
       ) : !call ? (
-        <p className="text-xs text-[#6B7280]">This call could not be loaded.</p>
+        <p className="text-xs text-ink3">This call could not be loaded.</p>
       ) : (
         <div className="space-y-5 text-xs">
           {/* Summary Badges & Metadata */}
-          <div className="rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] p-3.5 space-y-2.5">
+          <div className="rounded-xl border border-line bg-well p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge
                 variant={
@@ -292,26 +292,26 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
             </div>
             <div className="grid grid-cols-3 gap-2 pt-1">
               <div>
-                <span className="text-[10px] uppercase tracking-wider text-[#6B7280] block">Duration</span>
-                <span className="font-semibold text-[#111827] tabular-nums">{minutes(call.durationSec)}</span>
+                <span className="text-[10px] uppercase tracking-wider text-ink3 block">Duration</span>
+                <span className="font-semibold text-ink tabular-nums">{minutes(call.durationSec)}</span>
               </div>
               {call.billableSec > 0 && (
                 <div>
-                  <span className="text-[10px] uppercase tracking-wider text-[#6B7280] block">Charged time</span>
-                  <span className="font-semibold text-[#111827] tabular-nums">{minutes(call.billableSec)}</span>
+                  <span className="text-[10px] uppercase tracking-wider text-ink3 block">Charged time</span>
+                  <span className="font-semibold text-ink tabular-nums">{minutes(call.billableSec)}</span>
                 </div>
               )}
               <div>
-                <span className="text-[10px] uppercase tracking-wider text-[#6B7280] block">Answered</span>
-                <span className="font-medium text-[#111827]">
+                <span className="text-[10px] uppercase tracking-wider text-ink3 block">Answered</span>
+                <span className="font-medium text-ink">
                   {call.answeredAt ? new Date(call.answeredAt).toLocaleTimeString() : '—'}
                 </span>
               </div>
             </div>
             {call.dispositionNotes && (
-              <p className="text-[#4B5563] border-t border-[#E5E7EB] pt-2">{call.dispositionNotes}</p>
+              <p className="text-ink2 border-t border-line pt-2">{call.dispositionNotes}</p>
             )}
-            <div className="flex flex-wrap items-center gap-2 border-t border-[#E5E7EB] pt-2.5">
+            <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2.5">
               <Button
                 size="sm"
                 variant="secondary"
@@ -336,10 +336,10 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
           </div>
 
           {/* Recording Playback Section */}
-          <section className="rounded-xl border border-[#E5E7EB] p-3.5 space-y-3">
+          <section className="rounded-xl border border-line p-3.5 space-y-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 font-semibold text-[#111827]">
-                <Mic className="h-3.5 w-3.5 text-[#0F9D6B]" />
+              <div className="flex items-center gap-1.5 font-semibold text-ink">
+                <Mic className="h-3.5 w-3.5 text-leaf-600" />
                 <span>Call Recording</span>
               </div>
               {activeRecording && (
@@ -351,12 +351,12 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
             </div>
 
             {!activeRecording ? (
-              <p className="text-[#6B7280]">
+              <p className="text-ink3">
                 {call.mode === 'AI_VOICE' ? 'Recordings of AI calls are kept by the voice service and can’t be played here.' : 'This call has no recording. You can turn on recording in the Smart Dialer settings.'}
               </p>
             ) : (
               <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[#6B7280]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-ink3">
                   <span>
                     {minutes(activeRecording.durationSec)}
                     {activeRecording.retentionUntil &&
@@ -391,9 +391,9 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
                 </div>
 
                 {playback && (
-                  <div className="space-y-1.5 rounded-lg bg-[#F8FAFC] border border-[#E5E7EB] p-2.5">
+                  <div className="space-y-1.5 rounded-lg bg-well border border-line p-2.5">
                     <audio controls src={playback.playbackUrl} className="w-full h-9" />
-                    <p className="text-[10.5px] text-[#6B7280] flex items-center gap-1">
+                    <p className="text-[10.5px] text-ink3 flex items-center gap-1">
                       <Clock className="h-3 w-3" />
                       Available until {new Date(playback.expiresAt).toLocaleTimeString()}.
                     </p>
@@ -404,10 +404,10 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
           </section>
 
           {/* Transcript Section */}
-          <section className="rounded-xl border border-[#E5E7EB] p-3.5 space-y-3">
+          <section className="rounded-xl border border-line p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 font-semibold text-[#111827]">
-                <FileText className="h-3.5 w-3.5 text-[#0F9D6B]" />
+              <div className="flex items-center gap-1.5 font-semibold text-ink">
+                <FileText className="h-3.5 w-3.5 text-leaf-600" />
                 <span>Transcript</span>
                 {call.transcript && (
                   <Badge variant="neutral">
@@ -430,7 +430,7 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="h-7 px-2 text-[#4B5563]"
+                  className="h-7 px-2 text-ink2"
                   onClick={() => setShowManualTranscript((v) => !v)}
                 >
                   {showManualTranscript ? 'Cancel' : call.transcript ? 'Replace' : 'Paste text'}
@@ -439,13 +439,13 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
             </div>
 
             {showManualTranscript && (
-              <div className="space-y-2 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] p-2.5">
+              <div className="space-y-2 rounded-lg border border-line bg-well p-2.5">
                 <div className="flex items-center gap-2">
-                  <label className="text-[11px] text-[#4B5563]">Language:</label>
+                  <label className="text-[11px] text-ink2">Language:</label>
                   <input
                     value={manualLanguage}
                     onChange={(e) => setManualLanguage(e.target.value)}
-                    className="h-7 w-20 px-2 rounded-md border border-[#E5E7EB] bg-white text-xs"
+                    className="h-7 w-20 px-2 rounded-md border border-line bg-surface text-xs"
                     placeholder="en"
                   />
                 </div>
@@ -454,7 +454,7 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
                   onChange={(e) => setManualText(e.target.value)}
                   rows={4}
                   placeholder="Paste what was said in the call"
-                  className="w-full p-2 rounded-lg border border-[#E5E7EB] bg-white text-xs text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#0F9D6B]/30"
+                  className="w-full p-2 rounded-lg border border-line bg-surface text-xs text-ink focus:outline-none focus:ring-2 focus:ring-leaf-600/30"
                 />
                 <div className="flex justify-end">
                   <Button
@@ -470,35 +470,35 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
             )}
 
             {!call.transcript ? (
-              <p className="text-[#6B7280]">
+              <p className="text-ink3">
                 There is no written version of this call yet.
               </p>
             ) : call.transcript.segmentsJson && call.transcript.segmentsJson.length > 0 ? (
               <div className="max-h-56 overflow-y-auto space-y-2 pr-1">
                 {call.transcript.segmentsJson.map((seg, idx) => (
-                  <div key={idx} className="rounded-lg bg-[#F8FAFC] border border-[#F1F5F9] p-2">
-                    <div className="flex items-center justify-between text-[10.5px] text-[#6B7280] mb-0.5">
-                      <span className="font-semibold text-[#111827]">{seg.speaker}</span>
+                  <div key={idx} className="rounded-lg bg-well border border-line p-2">
+                    <div className="flex items-center justify-between text-[10.5px] text-ink3 mb-0.5">
+                      <span className="font-semibold text-ink">{seg.speaker}</span>
                       <span className="tabular-nums">
                         {seg.startSec.toFixed(1)}s – {seg.endSec.toFixed(1)}s
                       </span>
                     </div>
-                    <p className="text-[#374151] leading-relaxed">{seg.text}</p>
+                    <p className="text-ink2 leading-relaxed">{seg.text}</p>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="max-h-56 overflow-y-auto rounded-lg bg-[#F8FAFC] border border-[#F1F5F9] p-3 text-[#374151] whitespace-pre-wrap leading-relaxed">
+              <div className="max-h-56 overflow-y-auto rounded-lg bg-well border border-line p-3 text-ink2 whitespace-pre-wrap leading-relaxed">
                 {call.transcript.fullText}
               </div>
             )}
           </section>
 
           {/* AI Analysis Section */}
-          <section className="rounded-xl border border-[#E5E7EB] p-3.5 space-y-3">
+          <section className="rounded-xl border border-line p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 font-semibold text-[#111827]">
-                <Sparkles className="h-3.5 w-3.5 text-[#0F9D6B]" />
+              <div className="flex items-center gap-1.5 font-semibold text-ink">
+                <Sparkles className="h-3.5 w-3.5 text-leaf-600" />
                 <span>AI summary</span>
               </div>
               <Button
@@ -513,7 +513,7 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
             </div>
 
             {!call.summary ? (
-              <p className="text-[#6B7280]">
+              <p className="text-ink3">
                 The AI needs the written conversation first. A summary uses 1 credit.
               </p>
             ) : (
@@ -543,7 +543,7 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
                   {call.summary.callbackRequested && <Badge variant="warning">Wants a call back</Badge>}
                 </div>
 
-                <p className="text-[#111827] leading-relaxed">{call.summary.summaryText}</p>
+                <p className="text-ink leading-relaxed">{call.summary.summaryText}</p>
 
                 {call.summary.qualificationJson && (
                   <div className="grid grid-cols-2 gap-2">
@@ -553,11 +553,11 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
                       { label: 'Decision Maker', value: call.summary.qualificationJson.decisionMaker },
                       { label: 'Requirements', value: call.summary.qualificationJson.requirements },
                     ].map((item) => (
-                      <div key={item.label} className="rounded-lg bg-[#F8FAFC] border border-[#F1F5F9] p-2">
-                        <span className="block text-[10px] uppercase tracking-wider text-[#6B7280]">
+                      <div key={item.label} className="rounded-lg bg-well border border-line p-2">
+                        <span className="block text-[10px] uppercase tracking-wider text-ink3">
                           {item.label}
                         </span>
-                        <span className="text-[#111827]">{item.value || 'Not stated'}</span>
+                        <span className="text-ink">{item.value || 'Not stated'}</span>
                       </div>
                     ))}
                   </div>
@@ -565,10 +565,10 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
 
                 {call.summary.objectionsJson && call.summary.objectionsJson.length > 0 && (
                   <div>
-                    <span className="block text-[10px] uppercase tracking-wider text-[#6B7280] mb-1">
+                    <span className="block text-[10px] uppercase tracking-wider text-ink3 mb-1">
                       Objections
                     </span>
-                    <ul className="list-disc pl-4 space-y-0.5 text-[#374151]">
+                    <ul className="list-disc pl-4 space-y-0.5 text-ink2">
                       {call.summary.objectionsJson.map((obj, idx) => (
                         <li key={idx}>{obj}</li>
                       ))}
@@ -577,7 +577,7 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
                 )}
 
                 {call.summary.recommendedAction && (
-                  <div className="rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] p-2.5 text-[#065F46]">
+                  <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-2.5 text-emerald-800">
                     <span className="block text-[10px] font-semibold uppercase tracking-wider mb-0.5">
                       Recommended Next Action
                     </span>
@@ -589,27 +589,27 @@ export function CallDetailDrawer({ callId, onClose }: CallDetailDrawerProps) {
           </section>
 
           {/* Lifecycle Event Timeline */}
-          <section className="rounded-xl border border-[#E5E7EB] p-3.5 space-y-2.5">
-            <div className="flex items-center gap-1.5 font-semibold text-[#111827]">
-              <Clock className="h-3.5 w-3.5 text-[#6B7280]" />
+          <section className="rounded-xl border border-line p-3.5 space-y-2.5">
+            <div className="flex items-center gap-1.5 font-semibold text-ink">
+              <Clock className="h-3.5 w-3.5 text-ink3" />
               <span>What happened</span>
             </div>
             {call.events.length === 0 ? (
-              <p className="text-[#6B7280]">No steps were recorded for this call.</p>
+              <p className="text-ink3">No steps were recorded for this call.</p>
             ) : (
-              <ol className="space-y-1.5 border-l border-[#E5E7EB] pl-3 ml-1">
+              <ol className="space-y-1.5 border-l border-line pl-3 ml-1">
                 {call.events.map((ev) => (
                   <li key={ev.id} className="flex items-start justify-between gap-2">
                     <div>
-                      <span className="font-medium text-[#111827]">{STEPS[ev.eventType] ?? words(ev.eventType)}</span>
+                      <span className="font-medium text-ink">{STEPS[ev.eventType] ?? words(ev.eventType)}</span>
                       {ev.toStatus && (
-                        <span className="text-[#6B7280]">
+                        <span className="text-ink3">
                           {' '}
                           ({words(ev.toStatus)})
                         </span>
                       )}
                     </div>
-                    <span className="text-[10.5px] text-[#9CA3AF] shrink-0 tabular-nums">
+                    <span className="text-[10.5px] text-ink4 shrink-0 tabular-nums">
                       {new Date(ev.occurredAt).toLocaleTimeString()}
                     </span>
                   </li>

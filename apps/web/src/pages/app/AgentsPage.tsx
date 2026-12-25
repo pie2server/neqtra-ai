@@ -652,7 +652,7 @@ export function AgentsPage() {
             <button
               type="button"
               onClick={() => navigate('/app/agents/new')}
-              className="inline-flex items-center gap-1.5 h-9 sm:h-10 px-4 sm:px-5 shrink-0 rounded-full bg-white hover:bg-white/90 text-[#14202a] text-xs font-semibold transition-colors shadow-sm"
+              className="inline-flex items-center gap-1.5 h-9 sm:h-10 px-4 sm:px-5 shrink-0 rounded-full bg-surface hover:bg-surface/90 text-ink text-xs font-semibold transition-colors shadow-sm"
             >
               <Plus className="h-3.5 w-3.5" />
               <span className="sm:hidden">New</span>
@@ -665,7 +665,7 @@ export function AgentsPage() {
       {/* Sub-navigation + view toggle */}
       <div className="flex items-center justify-between gap-3 min-w-0">
         <div
-          className="grid w-full sm:w-auto sm:inline-flex sm:min-w-0 sm:overflow-x-auto sm:items-center gap-1 rounded-2xl sm:rounded-full bg-white/70 backdrop-blur-md p-1 border border-[var(--cb-line,rgba(20,32,42,0.09))] shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_12px_28px_-22px_rgba(28,60,82,0.2)]"
+          className="grid w-full sm:w-auto sm:inline-flex sm:min-w-0 sm:overflow-x-auto sm:items-center gap-1 rounded-2xl sm:rounded-full bg-surface/70 backdrop-blur-md p-1 border border-[var(--cb-line,rgba(20,32,42,0.09))] shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_12px_28px_-22px_rgba(28,60,82,0.2)]"
           style={{
             gridTemplateColumns: `repeat(${visibleTabs.length}, minmax(0, 1fr))`,
           }}
@@ -681,7 +681,7 @@ export function AgentsPage() {
                 className={`relative flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-2 sm:py-1.5 rounded-xl sm:rounded-full text-[10px] sm:text-xs font-semibold whitespace-nowrap transition-all ${
                   active
                     ? 'bg-[var(--cb-pill,#14202a)] text-[var(--cb-on-pill,#f3f7f8)] shadow-sm'
-                    : 'text-[var(--cb-muted,#4c5a65)] hover:bg-white/75 hover:text-[var(--cb-text,#14202a)]'
+                    : 'text-[var(--cb-muted,#4c5a65)] hover:bg-surface/75 hover:text-[var(--cb-text,#14202a)]'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" />
@@ -698,7 +698,7 @@ export function AgentsPage() {
         </div>
 
         {tab === 'agents' && (
-          <div className="hidden sm:flex items-center gap-1 rounded-full bg-white/70 backdrop-blur-md p-1 border border-[var(--cb-line,rgba(20,32,42,0.09))] shrink-0">
+          <div className="hidden sm:flex items-center gap-1 rounded-full bg-surface/70 backdrop-blur-md p-1 border border-[var(--cb-line,rgba(20,32,42,0.09))] shrink-0">
             <button
               type="button"
               onClick={() => setViewMode('grid')}
@@ -706,7 +706,7 @@ export function AgentsPage() {
               className={`h-7 w-7 rounded-full flex items-center justify-center transition-colors ${
                 viewMode === 'grid'
                   ? 'bg-[var(--cb-pill,#14202a)] text-[var(--cb-on-pill,#f3f7f8)]'
-                  : 'text-[var(--cb-muted,#4c5a65)] hover:text-[var(--cb-text,#14202a)] hover:bg-white/70'
+                  : 'text-[var(--cb-muted,#4c5a65)] hover:text-[var(--cb-text,#14202a)] hover:bg-surface/70'
               }`}
             >
               <LayoutGrid className="h-3.5 w-3.5" />
@@ -718,7 +718,7 @@ export function AgentsPage() {
               className={`h-7 w-7 rounded-full flex items-center justify-center transition-colors ${
                 viewMode === 'list'
                   ? 'bg-[var(--cb-pill,#14202a)] text-[var(--cb-on-pill,#f3f7f8)]'
-                  : 'text-[var(--cb-muted,#4c5a65)] hover:text-[var(--cb-text,#14202a)] hover:bg-white/70'
+                  : 'text-[var(--cb-muted,#4c5a65)] hover:text-[var(--cb-text,#14202a)] hover:bg-surface/70'
               }`}
             >
               <List className="h-3.5 w-3.5" />
@@ -771,13 +771,13 @@ export function AgentsPage() {
               placeholder="Search agents"
               value={agentSearch}
               onChange={(e) => setAgentSearch(e.target.value)}
-              className="w-full h-9 pl-9 pr-3.5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/80 backdrop-blur-md text-xs text-[var(--cb-text,#14202a)] placeholder:text-[var(--cb-faint,#64748b)]"
+              className="w-full h-9 pl-9 pr-3.5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/80 backdrop-blur-md text-xs text-[var(--cb-text,#14202a)] placeholder:text-[var(--cb-faint,#64748b)]"
             />
           </div>
           <button
             type="button"
             onClick={() => setShowArchived((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-full px-3.5 h-9 border border-[var(--cb-line,rgba(20,32,42,0.09))] bg-white/75 backdrop-blur-md text-xs font-semibold text-[var(--cb-muted,#4c5a65)] hover:text-[var(--cb-text,#14202a)] hover:bg-white transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-full px-3.5 h-9 border border-[var(--cb-line,rgba(20,32,42,0.09))] bg-surface/75 backdrop-blur-md text-xs font-semibold text-[var(--cb-muted,#4c5a65)] hover:text-[var(--cb-text,#14202a)] hover:bg-surface transition-colors"
           >
             <Archive className="h-3.5 w-3.5" />
             {showArchived ? 'Back to agents' : 'Archived agents'}
@@ -811,7 +811,7 @@ export function AgentsPage() {
               {wantedName ? 'No agent matches your search.' : 'No archived agents.'}
             </p>
           ) : !shownAgents.length ? (
-            <div className="col-span-full rounded-[22px] border border-dashed border-[var(--cb-line-2,rgba(20,32,42,0.2))] bg-white/65 backdrop-blur-md px-6 py-20 text-center flex flex-col items-center justify-center">
+            <div className="col-span-full rounded-[22px] border border-dashed border-[var(--cb-line-2,rgba(20,32,42,0.2))] bg-surface/65 backdrop-blur-md px-6 py-20 text-center flex flex-col items-center justify-center">
               <div
                 className="h-14 w-14 rounded-2xl flex items-center justify-center mb-5"
                 style={{
@@ -842,7 +842,7 @@ export function AgentsPage() {
             shownAgents.map((agent) => (
               <Card
                 key={agent.id}
-                className="relative overflow-hidden rounded-[22px] p-4 sm:p-5 bg-white/80 backdrop-blur-md border-[var(--cb-line,rgba(20,32,42,0.09))] shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_18px_36px_-26px_rgba(28,60,82,0.22)] hover:shadow-[0_1px_0_rgba(255,255,255,0.85)_inset,0_22px_42px_-24px_rgba(28,60,82,0.28)] transition-all duration-200 flex flex-col justify-between gap-3.5 sm:gap-4"
+                className="relative overflow-hidden rounded-[22px] p-4 sm:p-5 bg-surface/80 backdrop-blur-md border-[var(--cb-line,rgba(20,32,42,0.09))] shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_18px_36px_-26px_rgba(28,60,82,0.22)] hover:shadow-[0_1px_0_rgba(255,255,255,0.85)_inset,0_22px_42px_-24px_rgba(28,60,82,0.28)] transition-all duration-200 flex flex-col justify-between gap-3.5 sm:gap-4"
               >
                 <span
                   className="absolute inset-x-0 top-0 h-[3px] opacity-90"
@@ -909,7 +909,7 @@ export function AgentsPage() {
                             onClick={() => openEditor(agent)}
                             aria-label={`Edit ${agent.name}`}
                             title="Edit agent"
-                            className="h-8 w-8 rounded-full border border-[var(--cb-line,rgba(20,32,42,0.09))] bg-[var(--cb-well,rgba(20,32,42,0.05))] hover:bg-white text-[var(--cb-muted,#4c5a65)] hover:text-[var(--cb-text,#14202a)] flex items-center justify-center transition-colors"
+                            className="h-8 w-8 rounded-full border border-[var(--cb-line,rgba(20,32,42,0.09))] bg-[var(--cb-well,rgba(20,32,42,0.05))] hover:bg-surface text-[var(--cb-muted,#4c5a65)] hover:text-[var(--cb-text,#14202a)] flex items-center justify-center transition-colors"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
@@ -919,7 +919,7 @@ export function AgentsPage() {
                             onClick={() => duplicateMutation.mutate(agent.id)}
                             aria-label={`Copy ${agent.name}`}
                             title="Make a copy"
-                            className="h-8 w-8 rounded-full border border-[var(--cb-line,rgba(20,32,42,0.09))] bg-[var(--cb-well,rgba(20,32,42,0.05))] hover:bg-white text-[var(--cb-muted,#4c5a65)] hover:text-[var(--cb-text,#14202a)] flex items-center justify-center transition-colors"
+                            className="h-8 w-8 rounded-full border border-[var(--cb-line,rgba(20,32,42,0.09))] bg-[var(--cb-well,rgba(20,32,42,0.05))] hover:bg-surface text-[var(--cb-muted,#4c5a65)] hover:text-[var(--cb-text,#14202a)] flex items-center justify-center transition-colors"
                           >
                             <Copy className="h-3.5 w-3.5" />
                           </button>
@@ -929,7 +929,7 @@ export function AgentsPage() {
                             onClick={() => archiveMutation.mutate(agent.id)}
                             aria-label={`${showArchived ? 'Restore' : 'Archive'} ${agent.name}`}
                             title={showArchived ? 'Restore agent' : 'Archive agent'}
-                            className="h-8 w-8 rounded-full border border-[var(--cb-line,rgba(20,32,42,0.09))] bg-[var(--cb-well,rgba(20,32,42,0.05))] hover:bg-white text-[var(--cb-muted,#4c5a65)] hover:text-[var(--cb-text,#14202a)] flex items-center justify-center transition-colors"
+                            className="h-8 w-8 rounded-full border border-[var(--cb-line,rgba(20,32,42,0.09))] bg-[var(--cb-well,rgba(20,32,42,0.05))] hover:bg-surface text-[var(--cb-muted,#4c5a65)] hover:text-[var(--cb-text,#14202a)] flex items-center justify-center transition-colors"
                           >
                             {showArchived ? (
                               <ArchiveRestore className="h-3.5 w-3.5" />
@@ -983,8 +983,8 @@ export function AgentsPage() {
 
       {/* Delete Confirmation Dialog */}
       {agentToDelete && (
-        <DialogOverlay onClose={() => setAgentToDelete(null)} className="fixed inset-0 z-50 !mt-0 bg-[#14202a]/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <Card className="w-full max-w-md rounded-[22px] p-6 space-y-4 bg-white/95 border-[var(--cb-line,rgba(20,32,42,0.1))] shadow-2xl">
+        <DialogOverlay onClose={() => setAgentToDelete(null)} className="fixed inset-0 z-50 !mt-0 bg-[#060814]/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <Card className="w-full max-w-md rounded-[22px] p-6 space-y-4 bg-surface/95 border-[var(--cb-line,rgba(20,32,42,0.1))] shadow-2xl">
             <div className="flex items-start gap-3">
               <div className="h-10 w-10 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
                 <Trash2 className="h-5 w-5" />
@@ -1039,7 +1039,7 @@ export function AgentsPage() {
                   setPlayAgentId(e.target.value);
                   setPlayResult(null);
                 }}
-                className="w-full h-9 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/85 px-3.5 text-xs text-[var(--cb-text,#14202a)]"
+                className="w-full h-9 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/85 px-3.5 text-xs text-[var(--cb-text,#14202a)]"
               >
                 {agentsQuery.data?.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -1097,7 +1097,7 @@ export function AgentsPage() {
                 onChange={(e) => setPlayInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && runTest()}
                 placeholder="e.g. Can we book a demo for our 20-person sales team next week?"
-                className="flex-1 h-9 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/85 px-3.5 text-xs text-[var(--cb-text,#14202a)] placeholder:text-[var(--cb-faint,#64748b)]"
+                className="flex-1 h-9 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/85 px-3.5 text-xs text-[var(--cb-text,#14202a)] placeholder:text-[var(--cb-faint,#64748b)]"
               />
               <Button
                 size="sm"
@@ -1209,7 +1209,7 @@ export function AgentsPage() {
                     rows={4}
                     value={editedText}
                     onChange={(e) => setEditedText(e.target.value)}
-                    className="w-full rounded-2xl border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/90 p-3 text-xs text-[var(--cb-text,#14202a)]"
+                    className="w-full rounded-2xl border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/90 p-3 text-xs text-[var(--cb-text,#14202a)]"
                   />
                 ) : (
                   <div className="p-3.5 rounded-2xl bg-[var(--cb-well,rgba(20,32,42,0.05))] border border-[var(--cb-line,rgba(20,32,42,0.08))] text-xs text-[var(--cb-text,#14202a)] whitespace-pre-wrap">
@@ -1218,7 +1218,7 @@ export function AgentsPage() {
                 )}
 
                 {ap.explainability && (
-                  <div className="rounded-2xl border border-[var(--cb-line,rgba(20,32,42,0.09))] bg-white/70 p-3.5 space-y-2.5 text-xs">
+                  <div className="rounded-2xl border border-[var(--cb-line,rgba(20,32,42,0.09))] bg-surface/70 p-3.5 space-y-2.5 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--cb-text,#14202a)]">
                         <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--cb-primary-ink, #1d5578)' }} />
@@ -1464,7 +1464,7 @@ export function AgentsPage() {
                 onChange={(e) => setProvForm({ ...provForm, name: e.target.value })}
               />
               <div>
-                <label className="block text-xs font-medium text-[#374151] mb-1">Provider</label>
+                <label className="block text-xs font-medium text-ink2 mb-1">Provider</label>
                 <select
                   value={provForm.type}
                   aria-label="Provider"
@@ -1477,7 +1477,7 @@ export function AgentsPage() {
                       defaultModelKey: PROVIDER_PRESETS[e.target.value].model,
                     })
                   }
-                  className="w-full h-9 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] px-3.5 text-xs bg-white/85 text-[var(--cb-text,#14202a)]"
+                  className="w-full h-9 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] px-3.5 text-xs bg-surface/85 text-[var(--cb-text,#14202a)]"
                 >
                   {Object.entries(PROVIDER_PRESETS).map(([type, preset]) => (
                     <option key={type} value={type}>
@@ -1529,7 +1529,7 @@ export function AgentsPage() {
                 Save and test
               </Button>
               {chatgpt?.connected && provForm.type === 'OPENAI' && (
-                <p className="text-xs text-[#92400E]">
+                <p className="text-xs text-amber-800">
                   Saving an OpenAI key disconnects your ChatGPT plan.
                 </p>
               )}
@@ -1559,7 +1559,7 @@ export function AgentsPage() {
                           : 'Not tested'}
                     </Badge>
                   </div>
-                  <p className="text-xs text-[#6B7280] mt-0.5">
+                  <p className="text-xs text-ink3 mt-0.5">
                     Model: {p.defaultModelKey ?? p.models[0]?.modelKey ?? 'automatic'} ·{' '}
                     {p.chatgptPlan
                       ? 'ChatGPT plan'
@@ -1567,7 +1567,7 @@ export function AgentsPage() {
                         ? 'Key saved'
                         : 'Key from server settings'}
                   </p>
-                  {p.lastError && <p className="text-[11px] text-[#DC2626] mt-1">{p.lastError}</p>}
+                  {p.lastError && <p className="text-[11px] text-red-600 mt-1">{p.lastError}</p>}
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Button
@@ -1678,11 +1678,11 @@ export function AgentsPage() {
 
       {/* Shown once, right after signing in */}
       {chatgptResult === 'connected' && (
-        <div className="fixed inset-0 z-50 !mt-0 bg-[#14202a]/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 !mt-0 bg-[#060814]/40 backdrop-blur-sm flex items-center justify-center p-4">
           <div
             role="dialog"
             aria-label="You're using your ChatGPT plan"
-            className="w-full max-w-sm bg-white/95 border border-[var(--cb-line,rgba(20,32,42,0.1))] rounded-[22px] shadow-2xl p-6 space-y-3 text-center"
+            className="w-full max-w-sm bg-surface/95 border border-[var(--cb-line,rgba(20,32,42,0.1))] rounded-[22px] shadow-2xl p-6 space-y-3 text-center"
           >
             <h3 className="text-sm font-semibold text-[var(--cb-text,#14202a)]">
               You&rsquo;re using your ChatGPT plan
@@ -1713,13 +1713,13 @@ export function AgentsPage() {
       {/* Edit agent */}
       {editing && (
         <div
-          className="fixed inset-0 z-50 !mt-0 bg-[#14202a]/40 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 !mt-0 bg-[#060814]/40 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setEditing(null)}
         >
           <form
             role="dialog"
             aria-label="Edit agent"
-            className="w-full max-w-lg bg-white/95 border border-[var(--cb-line,rgba(20,32,42,0.1))] rounded-[22px] shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-lg bg-surface/95 border border-[var(--cb-line,rgba(20,32,42,0.1))] rounded-[22px] shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
             onSubmit={(e) => {
               e.preventDefault();
@@ -1736,7 +1736,7 @@ export function AgentsPage() {
               onChange={(e) => setEditing({ ...editing, name: e.target.value })}
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="block text-xs font-medium text-[#374151]">
+              <label className="block text-xs font-medium text-ink2">
                 What happens to replies
                 <select
                   value={editing.executionMode}
@@ -1746,7 +1746,7 @@ export function AgentsPage() {
                       executionMode: e.target.value as AgentDTO['executionMode'],
                     })
                   }
-                  className="mt-1 w-full h-9 rounded-lg border border-[#E5E7EB] px-2.5 text-xs bg-white"
+                  className="mt-1 w-full h-9 rounded-lg border border-line px-2.5 text-xs bg-surface"
                 >
                   {Object.entries(MODES).map(([mode, label]) => (
                     <option key={mode} value={mode}>
@@ -1755,12 +1755,12 @@ export function AgentsPage() {
                   ))}
                 </select>
               </label>
-              <label className="block text-xs font-medium text-[#374151]">
+              <label className="block text-xs font-medium text-ink2">
                 Writing style
                 <select
                   value={editing.communicationStyle}
                   onChange={(e) => setEditing({ ...editing, communicationStyle: e.target.value })}
-                  className="mt-1 w-full h-9 rounded-lg border border-[#E5E7EB] px-2.5 text-xs bg-white"
+                  className="mt-1 w-full h-9 rounded-lg border border-line px-2.5 text-xs bg-surface"
                 >
                   {STYLES.map((style) => (
                     <option key={style} value={style}>
@@ -1780,12 +1780,12 @@ export function AgentsPage() {
                 onChange={(askFor) => setEditing({ ...editing, askFor })}
               />
             )}
-            <label className="block text-xs font-medium text-[#374151]">
+            <label className="block text-xs font-medium text-ink2">
               AI model
               <select
                 value={editing.modelId}
                 onChange={(e) => setEditing({ ...editing, modelId: e.target.value })}
-                className="mt-1 w-full h-9 rounded-lg border border-[#E5E7EB] px-2.5 text-xs bg-white"
+                className="mt-1 w-full h-9 rounded-lg border border-line px-2.5 text-xs bg-surface"
               >
                 <option value="">Default</option>
                 {(providersQuery.data ?? []).flatMap((p) =>
@@ -1799,7 +1799,7 @@ export function AgentsPage() {
                 )}
               </select>
             </label>
-            <label className="block text-xs font-medium text-[#374151]">
+            <label className="block text-xs font-medium text-ink2">
               Instructions
               <textarea
                 rows={8}
@@ -1808,7 +1808,7 @@ export function AgentsPage() {
                 maxLength={8000}
                 value={editing.systemInstructions}
                 onChange={(e) => setEditing({ ...editing, systemInstructions: e.target.value })}
-                className="mt-1 w-full rounded-lg border border-[#E5E7EB] p-2.5 text-xs font-normal"
+                className="mt-1 w-full rounded-lg border border-line p-2.5 text-xs font-normal"
               />
             </label>
             <div className="grid grid-cols-2 gap-3">

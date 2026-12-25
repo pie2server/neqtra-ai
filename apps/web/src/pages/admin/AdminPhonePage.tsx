@@ -83,8 +83,8 @@ export function AdminPhonePage() {
       header: 'Number',
       render: (n) => (
         <div>
-          <p className="font-mono font-semibold text-[#111827]">{n.e164Number}</p>
-          <p className="text-[11px] text-[#6B7280]">{n.friendlyName}</p>
+          <p className="font-mono font-semibold text-ink">{n.e164Number}</p>
+          <p className="text-[11px] text-ink3">{n.friendlyName}</p>
         </div>
       ),
     },
@@ -124,8 +124,8 @@ export function AdminPhonePage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-display font-bold text-[#111827]">Phone</h1>
-        <p className="text-xs text-[#6B7280] mt-0.5">
+        <h1 className="text-xl font-display font-bold text-ink">Phone</h1>
+        <p className="text-xs text-ink3 mt-0.5">
           Approve a number only when the customer has shown that it is theirs. Until then they can’t call with it, and the AI doesn’t answer it.
         </p>
       </div>
@@ -133,10 +133,10 @@ export function AdminPhonePage() {
       {overview.data && (
         <Card className="p-5 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold text-[#111827]">
+            <p className="text-sm font-semibold text-ink">
               {stopped ? 'All outgoing calls are stopped' : 'Outgoing calls are allowed'}
             </p>
-            <p className="text-xs text-[#6B7280] mt-0.5">
+            <p className="text-xs text-ink3 mt-0.5">
               {overview.data.live.activeCalls} in progress · {overview.data.live.failedCalls24h} failed in the last 24 hours
             </p>
           </div>

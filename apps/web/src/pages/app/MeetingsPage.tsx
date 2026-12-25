@@ -102,8 +102,8 @@ export function MeetingsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-display font-bold text-[#111827]">Bookings</h1>
-          <p className="text-xs text-[#6B7280] mt-0.5">Times are in {timezoneLabel(timezone)}.</p>
+          <h1 className="text-xl font-display font-bold text-ink">Bookings</h1>
+          <p className="text-xs text-ink3 mt-0.5">Times are in {timezoneLabel(timezone)}.</p>
         </div>
         <Button onClick={() => setDialog({})}>
           <Plus className="h-4 w-4" /> Book meeting
@@ -113,7 +113,7 @@ export function MeetingsPage() {
       {settings.data ? (
         <BookingSwitchCard settings={settings.data} />
       ) : settings.isError ? (
-        <p className="text-xs text-[#B91C1C]">{settings.error.message}</p>
+        <p className="text-xs text-red-700">{settings.error.message}</p>
       ) : (
         <Skeleton className="h-20 w-full" />
       )}
@@ -128,7 +128,7 @@ export function MeetingsPage() {
             className={`px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
               tab === id
                 ? 'bg-[var(--cb-pill,#14202a)] text-[var(--cb-on-pill,#f3f7f8)] shadow-sm'
-                : 'bg-white/75 text-[var(--cb-muted,#4c5a65)] border border-[var(--cb-line,rgba(20,32,42,0.09))] hover:bg-white hover:text-[var(--cb-text,#14202a)]'
+                : 'bg-surface/75 text-[var(--cb-muted,#4c5a65)] border border-[var(--cb-line,rgba(20,32,42,0.09))] hover:bg-surface hover:text-[var(--cb-text,#14202a)]'
             }`}
           >
             {label}
@@ -151,7 +151,7 @@ export function MeetingsPage() {
                 onClick={() => setView(v)}
                 className={`h-7 px-3 rounded-full text-xs font-semibold transition-all ${
                   view === v
-                    ? 'bg-white text-[var(--cb-text,#14202a)] shadow-sm'
+                    ? 'bg-surface text-[var(--cb-text,#14202a)] shadow-sm'
                     : 'text-[var(--cb-muted,#4c5a65)] hover:text-[var(--cb-text,#14202a)]'
                 }`}
               >
@@ -160,7 +160,7 @@ export function MeetingsPage() {
             ))}
           </div>
           {meetings.isError ? (
-            <p className="text-xs text-[#B91C1C]">{meetings.error.message}</p>
+            <p className="text-xs text-red-700">{meetings.error.message}</p>
           ) : meetings.isLoading ? (
             <Skeleton className="h-24 w-full" />
           ) : !shown.length ? (
@@ -176,18 +176,18 @@ export function MeetingsPage() {
           ) : (
             [...days.entries()].map(([key, list]) => (
               <section key={key} className="space-y-2">
-                <h2 className="text-xs font-semibold text-[#6B7280]">
+                <h2 className="text-xs font-semibold text-ink3">
                   {formatDay(list[0].startTime, timezone)}
                 </h2>
-                <div className="divide-y divide-[#E5E7EB] border border-[#E5E7EB] rounded-lg">
+                <div className="divide-y divide-line border border-line rounded-lg">
                   {list.map((m) => (
                     <div key={m.id} className="p-3.5 space-y-2">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="text-sm font-semibold text-[#111827] break-words">
+                          <p className="text-sm font-semibold text-ink break-words">
                             {m.title}
                           </p>
-                          <p className="text-xs text-[#6B7280] break-words">
+                          <p className="text-xs text-ink3 break-words">
                             {formatTime(m.startTime, timezone)} – {formatTime(m.endTime, timezone)}
                             {m.guestEmail ? ` · ${m.guestEmail}` : ''}
                             {m.reminders?.some((r) => r.startTime === m.startTime)
@@ -195,7 +195,7 @@ export function MeetingsPage() {
                               : ''}
                           </p>
                           {m.description && (
-                            <p className="text-xs text-[#4B5563] mt-1 break-words">
+                            <p className="text-xs text-ink2 mt-1 break-words">
                               {m.description}
                             </p>
                           )}
@@ -206,7 +206,7 @@ export function MeetingsPage() {
                         <MeetingPeople meeting={m} />
                       ) : (
                         m.host && (
-                          <p className="text-xs text-[#4B5563]">Assigned to {m.host.fullName}</p>
+                          <p className="text-xs text-ink2">Assigned to {m.host.fullName}</p>
                         )
                       )}
                       <div className="flex flex-wrap gap-2">
@@ -215,7 +215,7 @@ export function MeetingsPage() {
                             href={m.meetingUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-[#111827] text-white text-xs font-medium"
+                            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-strong text-white text-xs font-medium"
                           >
                             <Video className="h-3.5 w-3.5" /> Join
                           </a>
@@ -223,7 +223,7 @@ export function MeetingsPage() {
                         {m.conversationId && (
                           <Link
                             to={`/app/inbox?conversation=${m.conversationId}`}
-                            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-[#E5E7EB] text-xs font-medium text-[#111827]"
+                            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-line text-xs font-medium text-ink"
                           >
                             <MessageSquare className="h-3.5 w-3.5" /> Conversation
                           </Link>

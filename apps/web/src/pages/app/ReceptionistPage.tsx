@@ -46,8 +46,8 @@ interface Call {
 }
 
 const fieldClass =
-  'w-full mt-1.5 p-2.5 rounded-lg border border-[#E5E7EB] bg-white text-xs font-normal text-[#111827]';
-const labelClass = 'block text-xs font-semibold text-[#111827]';
+  'w-full mt-1.5 p-2.5 rounded-lg border border-line bg-surface text-xs font-normal text-ink';
+const labelClass = 'block text-xs font-semibold text-ink';
 const messageOf = (err: unknown) => (err instanceof ApiClientError ? err.message : 'Try again in a moment.');
 
 export function ReceptionistPage() {
@@ -117,8 +117,8 @@ export function ReceptionistPage() {
     <div className="space-y-6 max-w-4xl">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-display font-bold text-[#111827]">AI Receptionist</h1>
-          <p className="text-xs text-[#6B7280] mt-0.5">
+          <h1 className="text-xl font-display font-bold text-ink">AI Receptionist</h1>
+          <p className="text-xs text-ink3 mt-0.5">
             It answers your phone day and night, tells callers what they want to know, and takes messages.
           </p>
         </div>
@@ -139,7 +139,7 @@ export function ReceptionistPage() {
       ) : listQuery.isLoading ? (
         <Skeleton className="h-28 w-full rounded-xl" />
       ) : listQuery.isError ? (
-        <p className="text-xs text-[#B91C1C]">Your receptionist could not be loaded. Please reload the page.</p>
+        <p className="text-xs text-red-700">Your receptionist could not be loaded. Please reload the page.</p>
       ) : list.length === 0 ? (
         <Card className="p-6">
           <EmptyState
@@ -160,15 +160,15 @@ export function ReceptionistPage() {
           <Card key={r.id} className="p-5 flex flex-wrap items-center justify-between gap-4">
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="text-sm font-semibold text-[#111827]">{r.name}</p>
+                <p className="text-sm font-semibold text-ink">{r.name}</p>
                 <Badge variant={r.answering ? 'success' : r.enabled ? 'warning' : 'neutral'}>
                   {r.answering ? 'Answering calls' : r.enabled ? 'Not answering yet' : 'Off'}
                 </Badge>
               </div>
-              <p className="text-xs text-[#4B5563]">
+              <p className="text-xs text-ink2">
                 {r.businessName} · {r.number ?? 'No phone number'}
               </p>
-              {r.enabled && r.problem && <p className="text-xs text-[#92400E]">{r.problem}</p>}
+              {r.enabled && r.problem && <p className="text-xs text-amber-800">{r.problem}</p>}
             </div>
             {mayChange && (
               <div className="flex gap-2">
@@ -202,36 +202,36 @@ export function ReceptionistPage() {
       )}
 
       <Card className="overflow-hidden">
-        <h2 className="px-5 pt-5 pb-3 text-sm font-semibold text-[#111827]">Answered calls</h2>
+        <h2 className="px-5 pt-5 pb-3 text-sm font-semibold text-ink">Answered calls</h2>
         {callsQuery.isLoading ? (
           <Skeleton className="mx-5 mb-5 h-20 rounded-lg" />
         ) : callsQuery.isError ? (
-          <p className="px-5 pb-5 text-xs text-[#B91C1C]">Your calls could not be loaded. Please reload the page.</p>
+          <p className="px-5 pb-5 text-xs text-red-700">Your calls could not be loaded. Please reload the page.</p>
         ) : calls.length === 0 ? (
-          <p className="px-5 pb-5 text-xs text-[#6B7280]">
+          <p className="px-5 pb-5 text-xs text-ink3">
             No calls yet. Each call shows up here with a summary and everything that was said.
           </p>
         ) : (
-          <ul className="divide-y divide-[#E5E7EB] border-t border-[#E5E7EB]">
+          <ul className="divide-y divide-line border-t border-line">
             {calls.map((c) => (
               <li key={c.id}>
                 <button
                   type="button"
                   onClick={() => setOpenCall(c.id)}
-                  className="w-full px-5 py-3.5 text-left text-xs hover:bg-[#F8FAFC] focus-visible:outline-2 focus-visible:-outline-offset-2"
+                  className="w-full px-5 py-3.5 text-left text-xs hover:bg-well focus-visible:outline-2 focus-visible:-outline-offset-2"
                 >
                   <span className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-[#111827]">{c.fromNumber}</span>
+                    <span className="font-semibold text-ink">{c.fromNumber}</span>
                     {c.summary?.detectedIntent === 'URGENT' && <Badge variant="danger">Urgent</Badge>}
                     {c.summary?.detectedIntent === 'CALLBACK_REQUEST' && (
                       <Badge variant="warning">Wants a call back</Badge>
                     )}
-                    <span className="ml-auto text-[#6B7280]">
+                    <span className="ml-auto text-ink3">
                       {new Date(c.startedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} ·{' '}
                       {Math.floor(c.durationSec / 60)}:{String(c.durationSec % 60).padStart(2, '0')}
                     </span>
                   </span>
-                  <span className="mt-1 block text-[#4B5563] whitespace-pre-line break-words">
+                  <span className="mt-1 block text-ink2 whitespace-pre-line break-words">
                     {c.summary?.summaryText ?? (c.durationSec ? 'No summary' : 'The caller hung up right away')}
                   </span>
                 </button>
@@ -263,7 +263,7 @@ export function ReceptionistPage() {
           </>
         }
       >
-        <p className="text-xs text-[#4B5563]">
+        <p className="text-xs text-ink2">
           The AI stops answering this number. The calls so far stay in your list.
         </p>
       </Modal>
@@ -336,7 +336,7 @@ function ReceptionistForm({ id, initial, onClose }: { id: string | null; initial
 
         <div>
           <Input label="First words" required minLength={5} maxLength={300} value={form.greeting} onChange={(e) => set({ greeting: e.target.value })} />
-          <p className="mt-2 text-xs text-[#4B5563]">
+          <p className="mt-2 text-xs text-ink2">
             Callers hear: “{form.greeting} I’m {form.name}, an AI assistant, and this call is recorded. How can I help you?”
           </p>
         </div>
@@ -353,7 +353,7 @@ function ReceptionistForm({ id, initial, onClose }: { id: string | null; initial
             onChange={(e) => set({ businessInfo: e.target.value })}
             className={fieldClass}
           />
-          <span className="mt-1 block font-normal text-[#6B7280]">
+          <span className="mt-1 block font-normal text-ink3">
             It answers only from this text. What isn’t here, it takes a message for.
           </span>
         </label>
@@ -368,7 +368,7 @@ function ReceptionistForm({ id, initial, onClose }: { id: string | null; initial
             onChange={(e) => set({ urgentInfo: e.target.value })}
             className={fieldClass}
           />
-          <span className="mt-1 block font-normal text-[#6B7280]">
+          <span className="mt-1 block font-normal text-ink3">
             Say what counts as urgent and what callers should hear. Your team gets an alert marked URGENT when the call ends.
           </span>
         </label>
@@ -385,7 +385,7 @@ function ReceptionistForm({ id, initial, onClose }: { id: string | null; initial
           />
         </label>
 
-        <label className="flex items-start gap-2.5 text-xs text-[#111827]">
+        <label className="flex items-start gap-2.5 text-xs text-ink">
           <input
             type="checkbox"
             className="mt-0.5"
@@ -394,7 +394,7 @@ function ReceptionistForm({ id, initial, onClose }: { id: string | null; initial
           />
           <span>
             <span className="font-semibold">Also look up answers in my Knowledge documents</span>
-            <span className="block text-[#6B7280]">Any caller can hear what is in them, so keep private documents out.</span>
+            <span className="block text-ink3">Any caller can hear what is in them, so keep private documents out.</span>
           </span>
         </label>
 
@@ -419,7 +419,7 @@ function ReceptionistForm({ id, initial, onClose }: { id: string | null; initial
               <button
                 type="button"
                 onClick={() => setRemoving(true)}
-                className="mt-1 min-h-8 text-xs font-medium text-[#B91C1C] hover:underline"
+                className="mt-1 min-h-8 text-xs font-medium text-red-700 hover:underline"
               >
                 Remove {chosen.e164Number}
               </button>
@@ -447,9 +447,9 @@ function ReceptionistForm({ id, initial, onClose }: { id: string | null; initial
           </div>
         </div>
         {addNumberMutation.isError && (
-          <p role="alert" className="text-xs text-[#B91C1C]">{messageOf(addNumberMutation.error)}</p>
+          <p role="alert" className="text-xs text-red-700">{messageOf(addNumberMutation.error)}</p>
         )}
-        <p className="text-xs text-[#6B7280]">
+        <p className="text-xs text-ink3">
           Our team checks and connects each new number. To keep the number your customers already know, ask your phone
           company to forward its calls to this one.
         </p>
@@ -462,14 +462,14 @@ function ReceptionistForm({ id, initial, onClose }: { id: string | null; initial
             value={form.fallbackNumber ?? ''}
             onChange={(e) => set({ fallbackNumber: e.target.value || null })}
           />
-          <p className="mt-1 text-xs text-[#6B7280]">
+          <p className="mt-1 text-xs text-ink3">
             Rings if the AI ever can’t take a call. Use a phone that doesn’t forward its calls to the number above.
           </p>
         </div>
-        <p className="text-xs text-[#6B7280]">Answered calls use 2 AI credits for each started minute.</p>
+        <p className="text-xs text-ink3">Answered calls use 2 AI credits for each started minute.</p>
 
         {saveMutation.isError && (
-          <p role="alert" className="text-xs text-[#B91C1C]">{messageOf(saveMutation.error)}</p>
+          <p role="alert" className="text-xs text-red-700">{messageOf(saveMutation.error)}</p>
         )}
         <div className="flex gap-2">
           <Button type="submit" loading={saveMutation.isPending}>
@@ -499,7 +499,7 @@ function ReceptionistForm({ id, initial, onClose }: { id: string | null; initial
           </>
         }
       >
-        <p className="text-xs text-[#4B5563]">
+        <p className="text-xs text-ink2">
           The AI stops answering this number right away. To use it again, add it and our team checks it again.
         </p>
       </Modal>

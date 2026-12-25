@@ -241,10 +241,10 @@ export function AdminAppStudioPage() {
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-display font-bold text-[#111827]">
+            <h1 className="text-xl font-display font-bold text-ink">
               Customer Announcements &amp; Broadcasts
             </h1>
-            <p className="text-xs text-[#6B7280] mt-0.5">
+            <p className="text-xs text-ink3 mt-0.5">
               Publish global, plan-scoped, or tenant-specific customer banners rendered directly inside the customer workspace.
             </p>
           </div>
@@ -256,14 +256,14 @@ export function AdminAppStudioPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <Card className="lg:col-span-4 p-4 space-y-3">
             <h3 className="text-sm font-semibold flex items-center gap-2">
-              <Bell className="h-4 w-4 text-[#059669]" /> New Announcement
+              <Bell className="h-4 w-4 text-emerald-600" /> New Announcement
             </h3>
             <div>
               <label className="text-xs font-medium">Scope</label>
               <select
                 value={annForm.scopeType}
                 onChange={(e) => setAnnForm({ ...annForm, scopeType: e.target.value as ExperienceScopeType })}
-                className="w-full h-9 mt-1 px-2.5 rounded-lg border border-[#E5E7EB] text-xs bg-white"
+                className="w-full h-9 mt-1 px-2.5 rounded-lg border border-line text-xs bg-surface"
               >
                 <option value="GLOBAL">Global (All Tenants)</option>
                 <option value="PLAN">Plan Cohort</option>
@@ -274,7 +274,7 @@ export function AdminAppStudioPage() {
               <select
                 value={annForm.organizationId}
                 onChange={(e) => setAnnForm({ ...annForm, organizationId: e.target.value })}
-                className="w-full h-9 px-2.5 rounded-lg border border-[#E5E7EB] text-xs bg-white"
+                className="w-full h-9 px-2.5 rounded-lg border border-line text-xs bg-surface"
               >
                 <option value="">Select organization...</option>
                 {(orgsQuery.data ?? []).map((o) => (
@@ -286,7 +286,7 @@ export function AdminAppStudioPage() {
               <select
                 value={annForm.planCode}
                 onChange={(e) => setAnnForm({ ...annForm, planCode: e.target.value })}
-                className="w-full h-9 px-2.5 rounded-lg border border-[#E5E7EB] text-xs bg-white"
+                className="w-full h-9 px-2.5 rounded-lg border border-line text-xs bg-surface"
               >
                 <option value="">Select plan...</option>
                 {(plansQuery.data ?? []).map((p) => (
@@ -307,7 +307,7 @@ export function AdminAppStudioPage() {
                 onChange={(e) =>
                   setAnnForm({ ...annForm, variant: e.target.value as 'info' | 'warning' | 'maintenance' })
                 }
-                className="w-full h-9 mt-1 px-2.5 rounded-lg border border-[#E5E7EB] text-xs bg-white"
+                className="w-full h-9 mt-1 px-2.5 rounded-lg border border-line text-xs bg-surface"
               >
                 <option value="info">Info</option>
                 <option value="warning">Warning</option>
@@ -319,7 +319,7 @@ export function AdminAppStudioPage() {
               value={annForm.message}
               onChange={(e) => setAnnForm({ ...annForm, message: e.target.value })}
               placeholder="Customer-facing banner details..."
-              className="w-full p-2.5 rounded-lg border border-[#E5E7EB] text-xs"
+              className="w-full p-2.5 rounded-lg border border-line text-xs"
             />
             <Button
               size="sm"
@@ -333,21 +333,21 @@ export function AdminAppStudioPage() {
 
           <Card className="lg:col-span-8 p-4">
             <h3 className="text-sm font-semibold mb-3">Active &amp; Historical Announcements</h3>
-            <div className="divide-y divide-[#F0F0F0] text-xs">
+            <div className="divide-y divide-line text-xs">
               {(announcementsQuery.data ?? []).length === 0 ? (
-                <p className="text-[#6B7280] py-6 text-center">No customer announcements configured.</p>
+                <p className="text-ink3 py-6 text-center">No customer announcements configured.</p>
               ) : (
                 (announcementsQuery.data ?? []).map((a) => (
                   <div key={a.id} className="py-3 flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-semibold text-[#111827]">{a.title}</span>
+                        <span className="font-semibold text-ink">{a.title}</span>
                         <Badge variant="brand">{a.scopeType}</Badge>
                         <Badge variant={a.isActive ? 'success' : 'neutral'}>
                           {a.isActive ? 'Active' : 'Paused'}
                         </Badge>
                       </div>
-                      <p className="text-[#6B7280] mt-0.5">{a.message}</p>
+                      <p className="text-ink3 mt-0.5">{a.message}</p>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <Button
@@ -377,14 +377,14 @@ export function AdminAppStudioPage() {
         <button
           type="button"
           onClick={() => setSectionTab('experience')}
-          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#111827] text-white border border-[#111827]"
+          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-strong text-white border border-strong"
         >
           Sidebar, Dashboard &amp; Onboarding
         </button>
         <button
           type="button"
           onClick={() => setSectionTab('announcements')}
-          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-[#4B5563] border border-[#E5E7EB] hover:text-[#111827]"
+          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-surface text-ink2 border border-line hover:text-ink"
         >
           Customer Announcements ({announcementsQuery.data?.length ?? 0})
         </button>
@@ -410,13 +410,13 @@ export function AdminAppStudioPage() {
         outlinePane={
           <div className="space-y-4">
             <div>
-              <label className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-ink3">
                 Target Scope
               </label>
               <select
                 value={scopeType}
                 onChange={(e) => setScopeType(e.target.value as ExperienceScopeType)}
-                className="w-full h-9 mt-1 px-2.5 rounded-lg border border-[#E5E7EB] text-xs bg-white"
+                className="w-full h-9 mt-1 px-2.5 rounded-lg border border-line text-xs bg-surface"
               >
                 <option value="GLOBAL">Global Default</option>
                 <option value="PLAN">Plan Default Override</option>
@@ -428,7 +428,7 @@ export function AdminAppStudioPage() {
               <select
                 value={organizationId}
                 onChange={(e) => setOrganizationId(e.target.value)}
-                className="w-full h-9 px-2.5 rounded-lg border border-[#E5E7EB] text-xs bg-white"
+                className="w-full h-9 px-2.5 rounded-lg border border-line text-xs bg-surface"
               >
                 <option value="">Choose organization...</option>
                 {(orgsQuery.data ?? []).map((o) => (
@@ -441,7 +441,7 @@ export function AdminAppStudioPage() {
               <select
                 value={planId}
                 onChange={(e) => setPlanId(e.target.value)}
-                className="w-full h-9 px-2.5 rounded-lg border border-[#E5E7EB] text-xs bg-white"
+                className="w-full h-9 px-2.5 rounded-lg border border-line text-xs bg-surface"
               >
                 <option value="">Choose plan...</option>
                 {(plansQuery.data ?? []).map((p) => (
@@ -450,21 +450,21 @@ export function AdminAppStudioPage() {
               </select>
             )}
 
-            <div className="border-t border-[#F0F0F0] pt-3 space-y-1.5">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
+            <div className="border-t border-line pt-3 space-y-1.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-ink3">
                 Dashboard Widgets ({expDraft.dashboard.widgets.length})
               </p>
               {expDraft.dashboard.widgets.map((w, idx) => (
                 <div
                   key={w.key}
-                  className="p-2 rounded-lg border border-[#E5E7EB] text-xs flex items-center justify-between gap-1"
+                  className="p-2 rounded-lg border border-line text-xs flex items-center justify-between gap-1"
                 >
                   <span className="truncate font-medium">{w.title}</span>
                   <div className="flex items-center gap-0.5 shrink-0">
-                    <button type="button" onClick={() => moveWidget(idx, -1)} className="p-1 text-[#6B7280]">
+                    <button type="button" onClick={() => moveWidget(idx, -1)} className="p-1 text-ink3">
                       <ArrowUp className="h-3 w-3" />
                     </button>
-                    <button type="button" onClick={() => moveWidget(idx, 1)} className="p-1 text-[#6B7280]">
+                    <button type="button" onClick={() => moveWidget(idx, 1)} className="p-1 text-ink3">
                       <ArrowDown className="h-3 w-3" />
                     </button>
                     <button
@@ -476,7 +476,7 @@ export function AdminAppStudioPage() {
                       }}
                       className="p-1"
                     >
-                      {w.visible ? <Eye className="h-3 w-3 text-[#059669]" /> : <EyeOff className="h-3 w-3 text-[#9CA3AF]" />}
+                      {w.visible ? <Eye className="h-3 w-3 text-emerald-600" /> : <EyeOff className="h-3 w-3 text-ink4" />}
                     </button>
                   </div>
                 </div>
@@ -495,11 +495,11 @@ export function AdminAppStudioPage() {
             onViewportChange={setViewport}
           >
             <div className="grid grid-cols-12 min-h-[420px] text-xs">
-              <div className="col-span-4 bg-[#FAFAFA] border-r border-[#E5E7EB] p-3 space-y-1.5">
+              <div className="col-span-4 bg-well border-r border-line p-3 space-y-1.5">
                 {expDraft.onboarding.checklistVisible && (
-                  <div className="p-2 rounded-lg bg-white border border-[#E5E7EB] mb-2">
+                  <div className="p-2 rounded-lg bg-surface border border-line mb-2">
                     <p className="font-semibold text-[11px]">{expDraft.onboarding.checklistTitle}</p>
-                    <p className="text-[10px] text-[#6B7280]">{expDraft.onboarding.steps.length} steps</p>
+                    <p className="text-[10px] text-ink3">{expDraft.onboarding.steps.length} steps</p>
                   </div>
                 )}
                 {expDraft.navigation
@@ -509,22 +509,22 @@ export function AdminAppStudioPage() {
                     <div
                       key={n.route}
                       className={`px-2.5 py-1.5 rounded-full flex items-center justify-between ${
-                        i === 0 ? 'bg-zinc-200/70 font-semibold' : 'text-[#374151]'
+                        i === 0 ? 'bg-zinc-200/70 font-semibold' : 'text-ink2'
                       }`}
                     >
                       <span className="truncate">{n.label}</span>
                       {n.badge && (
-                        <span className="px-1.5 py-0.5 rounded-full bg-[#111827] text-white text-[9px]">
+                        <span className="px-1.5 py-0.5 rounded-full bg-strong text-white text-[9px]">
                           {n.badge}
                         </span>
                       )}
                     </div>
                   ))}
               </div>
-              <div className="col-span-8 p-4 space-y-3 bg-white">
-                <div className="p-3 rounded-xl border border-[#E5E7EB] bg-[#F8F9FB]">
-                  <p className="font-bold text-sm text-[#111827]">{expDraft.dashboard.setupHeroTitle}</p>
-                  <p className="text-[11px] text-[#6B7280] mt-0.5">{expDraft.dashboard.setupHeroSubtitle}</p>
+              <div className="col-span-8 p-4 space-y-3 bg-surface">
+                <div className="p-3 rounded-xl border border-line bg-well">
+                  <p className="font-bold text-sm text-ink">{expDraft.dashboard.setupHeroTitle}</p>
+                  <p className="text-[11px] text-ink3 mt-0.5">{expDraft.dashboard.setupHeroSubtitle}</p>
                 </div>
                 <div className="space-y-2">
                   {expDraft.dashboard.widgets
@@ -532,9 +532,9 @@ export function AdminAppStudioPage() {
                     .map((w) => (
                       <div
                         key={w.key}
-                        className="p-3 rounded-lg border border-[#E5E7EB] flex items-center justify-between"
+                        className="p-3 rounded-lg border border-line flex items-center justify-between"
                       >
-                        <span className="font-semibold text-[#111827]">{w.title}</span>
+                        <span className="font-semibold text-ink">{w.title}</span>
                         <Badge variant="neutral">{w.key}</Badge>
                       </div>
                     ))}
@@ -545,12 +545,12 @@ export function AdminAppStudioPage() {
         }
         inspectorPane={
           <div className="space-y-4">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#111827]">
-              <LayoutTemplate className="h-4 w-4 text-[#059669]" /> Navigation &amp; Copy Properties
+            <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+              <LayoutTemplate className="h-4 w-4 text-emerald-600" /> Navigation &amp; Copy Properties
             </div>
 
-            <div className="space-y-2 border-b border-[#F0F0F0] pb-3">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
+            <div className="space-y-2 border-b border-line pb-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-ink3">
                 Sidebar Route Visibility &amp; Labels
               </p>
               <div className="max-h-52 overflow-y-auto space-y-1.5 pr-1">
@@ -573,9 +573,9 @@ export function AdminAppStudioPage() {
                         copy[idx] = { ...item, label: e.target.value };
                         setExpDraft({ ...expDraft, navigation: copy });
                       }}
-                      className="flex-1 h-7 px-2 rounded border border-[#E5E7EB] text-xs"
+                      className="flex-1 h-7 px-2 rounded border border-line text-xs"
                     />
-                    <span className="font-mono text-[10px] text-[#9CA3AF] truncate w-20">{item.route}</span>
+                    <span className="font-mono text-[10px] text-ink4 truncate w-20">{item.route}</span>
                   </div>
                 ))}
               </div>

@@ -98,8 +98,8 @@ export function AdminTenantControlPage() {
               header: 'Organization',
               render: (r) => (
                 <div>
-                  <p className="font-semibold text-[#111827]">{r.name}</p>
-                  <p className="text-[11px] font-mono text-[#6B7280]">{r.slug}</p>
+                  <p className="font-semibold text-ink">{r.name}</p>
+                  <p className="text-[11px] font-mono text-ink3">{r.slug}</p>
                 </div>
               ),
             },
@@ -119,7 +119,7 @@ export function AdminTenantControlPage() {
               key: 'counts',
               header: 'Members / Workspaces',
               render: (r) => (
-                <span className="text-xs font-mono text-[#374151]">
+                <span className="text-xs font-mono text-ink2">
                   {r._count.members} users · {r._count.workspaces} ws
                 </span>
               ),
@@ -176,11 +176,11 @@ export function AdminTenantControlPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="text-xl font-display font-bold text-[#111827]">{org.name}</h1>
+            <h1 className="text-xl font-display font-bold text-ink">{org.name}</h1>
             <StatusIndicator status={org.status} />
             <Badge variant="neutral">{org.subscription?.plan.name ?? 'No Plan'}</Badge>
           </div>
-          <p className="text-xs text-[#6B7280] mt-0.5 font-mono">
+          <p className="text-xs text-ink3 mt-0.5 font-mono">
             Tenant ID: {org.id} · Slug: {org.slug}
           </p>
         </div>
@@ -193,7 +193,7 @@ export function AdminTenantControlPage() {
         </div>
       </div>
 
-      <div className="flex items-center gap-1 border-b border-[#E5E7EB] overflow-x-auto">
+      <div className="flex items-center gap-1 border-b border-line overflow-x-auto">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const active = activeSection === tab.key;
@@ -204,8 +204,8 @@ export function AdminTenantControlPage() {
               onClick={() => navigate(`/admin/tenant/${org.id}/${tab.key}`)}
               className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border-b-2 whitespace-nowrap transition-colors ${
                 active
-                  ? 'border-[#111827] text-[#111827] font-semibold'
-                  : 'border-transparent text-[#6B7280] hover:text-[#111827]'
+                  ? 'border-strong text-ink font-semibold'
+                  : 'border-transparent text-ink3 hover:text-ink'
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -216,7 +216,7 @@ export function AdminTenantControlPage() {
       </div>
 
       {org.access && Object.values(org.access).some((v) => !v) && (
-        <p role="status" className="text-xs text-[#6B7280] border border-[#E5E7EB] rounded-lg px-3 py-2 bg-white">
+        <p role="status" className="text-xs text-ink3 border border-line rounded-lg px-3 py-2 bg-surface">
           Your admin role can't view:{' '}
           {Object.entries(org.access)
             .filter(([, allowed]) => !allowed)

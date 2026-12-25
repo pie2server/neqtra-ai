@@ -34,8 +34,8 @@ export function RequireTwoFactorCard({ org }: { org: Org }) {
   return (
     <Card className="p-6 flex items-start justify-between gap-4">
       <div>
-        <h2 className="text-sm font-semibold text-[#141414]">Two-step sign-in for everyone in {org.name}</h2>
-        <p className="text-xs text-[#666666] mt-0.5">
+        <h2 className="text-sm font-semibold text-ink">Two-step sign-in for everyone in {org.name}</h2>
+        <p className="text-xs text-ink3 mt-0.5">
           People without it can’t open {org.name} until they turn it on.
         </p>
       </div>
@@ -74,29 +74,29 @@ export function ActivityCard({ orgId }: { orgId: string }) {
   return (
     <Card className="p-6 space-y-4">
       <div>
-        <h2 className="text-sm font-semibold text-[#141414]">Activity</h2>
-        <p className="text-xs text-[#666666] mt-0.5">Who changed what in your business, newest first.</p>
+        <h2 className="text-sm font-semibold text-ink">Activity</h2>
+        <p className="text-xs text-ink3 mt-0.5">Who changed what in your business, newest first.</p>
       </div>
       {query.isLoading ? (
         <Skeleton className="h-40 w-full" />
       ) : query.isError ? (
         <FormAlert error={query.error} />
       ) : !query.data?.data.length ? (
-        <p className="text-xs text-[#6B7280]">Nothing recorded yet.</p>
+        <p className="text-xs text-ink3">Nothing recorded yet.</p>
       ) : (
         <>
-          <ul className="divide-y divide-[#E5E7EB] border border-[#E5E7EB] rounded-lg">
+          <ul className="divide-y divide-line border border-line rounded-lg">
             {query.data.data.map((a) => (
               <li key={a.id} className="p-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-[#111827]">{readable(a.action)}</p>
-                  <p className="text-xs text-[#6B7280] truncate">
+                  <p className="text-sm font-medium text-ink">{readable(a.action)}</p>
+                  <p className="text-xs text-ink3 truncate">
                     {a.who}
                     {a.email ? ` · ${a.email}` : ''}
                     {a.ipAddress ? ` · ${a.ipAddress}` : ''}
                   </p>
                 </div>
-                <time dateTime={a.createdAt} className="text-xs text-[#6B7280] tabular-nums">
+                <time dateTime={a.createdAt} className="text-xs text-ink3 tabular-nums">
                   {new Date(a.createdAt).toLocaleString()}
                 </time>
               </li>
@@ -150,8 +150,8 @@ export function OwnerCard({ org }: { org: Org }) {
     <Card className="p-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="max-w-md">
-          <h2 className="text-sm font-semibold text-[#141414]">Download your data</h2>
-          <p className="text-xs text-[#666666] mt-0.5">
+          <h2 className="text-sm font-semibold text-ink">Download your data</h2>
+          <p className="text-xs text-ink3 mt-0.5">
             Contacts, leads, conversations, notes, meetings, calls and invoices in one JSON file.
           </p>
         </div>
@@ -159,10 +159,10 @@ export function OwnerCard({ org }: { org: Org }) {
           <Download className="h-3.5 w-3.5" /> Download
         </Button>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-5 border-t border-[#E5E7EB]">
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-5 border-t border-line">
         <div className="max-w-md">
-          <h2 className="text-sm font-semibold text-[#141414]">Close {org.name}</h2>
-          <p className="text-xs text-[#666666] mt-0.5">
+          <h2 className="text-sm font-semibold text-ink">Close {org.name}</h2>
+          <p className="text-xs text-ink3 mt-0.5">
             Ends your plan without a refund, stops all messages and calls, and locks everyone out.
           </p>
         </div>

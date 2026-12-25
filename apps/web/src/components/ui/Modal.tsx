@@ -114,11 +114,11 @@ export function Modal({
     <DialogOverlay
       onClose={onClose}
       labelledBy={title ? titleId : undefined}
-      className="fixed inset-0 z-[60] bg-[#14202a]/40 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
+      className="fixed inset-0 z-[60] bg-[#060814]/40 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
     >
       <div
         className={cn(
-          'w-full bg-white/95 backdrop-blur-md border border-[rgba(20,32,42,0.1)] rounded-[22px] shadow-[0_24px_60px_-18px_rgba(20,40,56,0.34)] overflow-hidden animate-scale-in',
+          'w-full bg-surface/95 backdrop-blur-md border border-[rgba(20,32,42,0.1)] rounded-[22px] shadow-[0_24px_60px_-18px_rgba(20,40,56,0.34)] overflow-hidden animate-scale-in',
           maxWidthClass
         )}
       >
@@ -126,17 +126,17 @@ export function Modal({
           <div className="px-5 py-4 border-b border-[rgba(20,32,42,0.08)] flex items-start justify-between gap-4">
             <div className="min-w-0">
               {title && (
-                <h2 id={titleId} className="text-sm font-semibold text-[#14202a]">
+                <h2 id={titleId} className="text-sm font-semibold text-ink">
                   {title}
                 </h2>
               )}
-              {description && <p className="text-xs text-[#4c5a65] mt-0.5">{description}</p>}
+              {description && <p className="text-xs text-ink2 mt-0.5">{description}</p>}
             </div>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close dialog"
-              className="h-7 w-7 rounded-full text-[#4c5a65] hover:text-[#14202a] hover:bg-black/[0.06] flex items-center justify-center shrink-0 transition-colors"
+              className="h-7 w-7 rounded-full text-ink2 hover:text-ink hover:bg-black/[0.06] flex items-center justify-center shrink-0 transition-colors"
             >
               <X className="h-4 w-4" />
             </button>

@@ -276,8 +276,8 @@ export function ProviderIcon({ provider, size = 18, className = '', ...props }: 
   if (key.includes('gelee')) {
     return (
       <svg {...common}>
-        <path d="M6.5 12C6.5 8.7 9 6 12 6C15 6 17.5 8.7 17.5 12H6.5Z" fill="#111827" />
-        <path d="M9 13.5V18M12 13.5V19M15 13.5V18" stroke="#111827" strokeWidth="2" strokeLinecap="round" />
+        <path d="M6.5 12C6.5 8.7 9 6 12 6C15 6 17.5 8.7 17.5 12H6.5Z" fill="currentColor" />
+        <path d="M9 13.5V18M12 13.5V19M15 13.5V18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
       </svg>
     );
   }
@@ -469,10 +469,10 @@ export function ProviderIcon({ provider, size = 18, className = '', ...props }: 
   // Default webhook / generic connector
   return (
     <svg {...common}>
-      <circle cx="12" cy="6" r="2.5" stroke="#374151" strokeWidth="2" />
-      <circle cx="6.5" cy="17" r="2.5" stroke="#374151" strokeWidth="2" />
-      <circle cx="17.5" cy="17" r="2.5" stroke="#374151" strokeWidth="2" />
-      <path d="M10.8 8.2L7.7 14.8M13.2 8.2L16.3 14.8M9 17H15" stroke="#374151" strokeWidth="1.8" strokeLinecap="round" />
+      <circle cx="12" cy="6" r="2.5" stroke="currentColor" strokeWidth="2" />
+      <circle cx="6.5" cy="17" r="2.5" stroke="currentColor" strokeWidth="2" />
+      <circle cx="17.5" cy="17" r="2.5" stroke="currentColor" strokeWidth="2" />
+      <path d="M10.8 8.2L7.7 14.8M13.2 8.2L16.3 14.8M9 17H15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
     </svg>
   );
 }

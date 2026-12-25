@@ -70,37 +70,37 @@ export function TenantUsersSection({ org }: { org: TenantDetailDTO }) {
 
       <Card className="p-4 space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-ink3">
             Organization Members ({org.members.length})
           </h3>
-          <span className="text-[11px] font-mono text-[#6B7280]">{ownerCount} Owner(s)</span>
+          <span className="text-[11px] font-mono text-ink3">{ownerCount} Owner(s)</span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[#E5E7EB] text-[11px] uppercase tracking-wider text-[#6B7280]">
+              <tr className="border-b border-line text-[11px] uppercase tracking-wider text-ink3">
                 <th className="py-2 pr-3">User</th>
                 <th className="py-2 px-3">Role</th>
                 <th className="py-2 px-3">Last Login</th>
                 <th className="py-2 pl-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#F0F0F0]">
+            <tbody className="divide-y divide-line">
               {org.members.map((m) => {
                 const isLastOwner = m.role === 'ORG_OWNER' && ownerCount <= 1;
                 return (
                   <tr key={m.id}>
                     <td className="py-2.5 pr-3">
-                      <p className="font-semibold text-[#111827]">{m.user.fullName}</p>
-                      <p className="text-[11px] text-[#6B7280]">{m.user.email}</p>
+                      <p className="font-semibold text-ink">{m.user.fullName}</p>
+                      <p className="text-[11px] text-ink3">{m.user.email}</p>
                     </td>
                     <td className="py-2.5 px-3">
                       <select
                         value={m.role}
                         disabled={roleMutation.isPending || isLastOwner}
                         onChange={(e) => roleMutation.mutate({ userId: m.user.id, role: e.target.value })}
-                        className="h-8 px-2 rounded-md border border-[#E5E7EB] bg-white text-xs disabled:opacity-60"
+                        className="h-8 px-2 rounded-md border border-line bg-surface text-xs disabled:opacity-60"
                       >
                         {ASSIGNABLE_DOWNGRADE_ROLES.map((r) => (
                           <option key={r} value={r}>
@@ -109,7 +109,7 @@ export function TenantUsersSection({ org }: { org: TenantDetailDTO }) {
                         ))}
                       </select>
                     </td>
-                    <td className="py-2.5 px-3 text-[11px] text-[#6B7280]">
+                    <td className="py-2.5 px-3 text-[11px] text-ink3">
                       {m.user.lastLoginAt ? new Date(m.user.lastLoginAt).toLocaleString() : 'Never'}
                     </td>
                     <td className="py-2.5 pl-3 text-right whitespace-nowrap space-x-1.5">
@@ -140,18 +140,18 @@ export function TenantUsersSection({ org }: { org: TenantDetailDTO }) {
       </Card>
 
       <Card className="p-4 space-y-3">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-ink3">
           Team Invitations ({org.invitations.length})
         </h3>
         {org.invitations.length === 0 ? (
-          <p className="text-xs text-[#6B7280] py-3">No invitations issued for this organization.</p>
+          <p className="text-xs text-ink3 py-3">No invitations issued for this organization.</p>
         ) : (
-          <div className="divide-y divide-[#F0F0F0] text-xs">
+          <div className="divide-y divide-line text-xs">
             {org.invitations.map((inv) => (
               <div key={inv.id} className="py-2.5 flex items-center justify-between gap-3">
                 <div>
-                  <p className="font-semibold text-[#111827]">{inv.email}</p>
-                  <p className="text-[11px] text-[#6B7280]">
+                  <p className="font-semibold text-ink">{inv.email}</p>
+                  <p className="text-[11px] text-ink3">
                     Role: {inv.role} · Expires {new Date(inv.expiresAt).toLocaleDateString()}
                   </p>
                 </div>

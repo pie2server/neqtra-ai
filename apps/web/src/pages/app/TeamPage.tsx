@@ -121,8 +121,8 @@ export function TeamPage() {
   return (
     <div className="space-y-6 max-w-5xl">
       <div>
-        <h1 className="text-xl font-display font-bold text-[#111827]">Team Management</h1>
-        <p className="text-xs text-[#6B7280] mt-0.5">
+        <h1 className="text-xl font-display font-bold text-ink">Team Management</h1>
+        <p className="text-xs text-ink3 mt-0.5">
           Invite sales representatives, assign RBAC roles, and monitor live workload across leads
           and conversations.
         </p>
@@ -131,8 +131,8 @@ export function TeamPage() {
       {/* Invite Form */}
       <Card className="p-5 space-y-4">
         <div className="flex items-center gap-2">
-          <UserPlus className="h-4 w-4 text-[#4B5563]" />
-          <h2 className="text-sm font-semibold text-[#111827]">Invite Team Member</h2>
+          <UserPlus className="h-4 w-4 text-ink2" />
+          <h2 className="text-sm font-semibold text-ink">Invite Team Member</h2>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
           <Input
@@ -143,12 +143,12 @@ export function TeamPage() {
             onChange={(e) => setInviteEmail(e.target.value)}
           />
           <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1.5">Role</label>
+            <label className="block text-xs font-medium text-ink2 mb-1.5">Role</label>
             <select
               aria-label="Role"
               value={inviteRole}
               onChange={(e) => setInviteRole(e.target.value)}
-              className="w-full h-9 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium"
+              className="w-full h-9 rounded-lg border border-line bg-surface px-3 text-xs font-medium"
             >
               {ROLES.map((r) => (
                 <option key={r} value={r}>
@@ -167,12 +167,12 @@ export function TeamPage() {
         </div>
 
         {lastToken && (
-          <div className="p-3 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] flex items-center justify-between gap-3">
+          <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-[#065F46]">
+              <p className="text-xs font-semibold text-emerald-800">
                 Invitation link (shown once, valid 7 days). Send it to the invitee:
               </p>
-              <p className="text-xs font-mono text-[#047857] truncate mt-0.5">{inviteLink(lastToken)}</p>
+              <p className="text-xs font-mono text-emerald-700 truncate mt-0.5">{inviteLink(lastToken)}</p>
             </div>
             <Button
               size="sm"
@@ -192,8 +192,8 @@ export function TeamPage() {
 
       {/* Members & Workload */}
       <Card className="overflow-hidden">
-        <div className="p-4 border-b border-[#E5E7EB] flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-[#111827]">Organization Members</h2>
+        <div className="p-4 border-b border-line flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-ink">Organization Members</h2>
           <Badge variant="neutral">{teamQuery.data?.members.length ?? 0} members</Badge>
         </div>
 
@@ -203,7 +203,7 @@ export function TeamPage() {
             <Skeleton className="h-12 w-full" />
           </div>
         ) : (
-          <div className="divide-y divide-[#E5E7EB]">
+          <div className="divide-y divide-line">
             {teamQuery.data?.members.map((m) => {
               const owners = teamQuery.data!.members.filter((x) => x.role === 'ORG_OWNER').length;
               // D24: the server refuses removing or demoting the last owner; don't offer it.
@@ -217,18 +217,18 @@ export function TeamPage() {
                 <div className="flex items-center gap-3">
                   <ContactAvatar firstName={m.user.fullName} />
                   <div>
-                    <p className="text-sm font-semibold text-[#111827]">{m.user.fullName}</p>
-                    <p className="text-xs text-[#6B7280]">{m.user.email}</p>
+                    <p className="text-sm font-semibold text-ink">{m.user.fullName}</p>
+                    <p className="text-xs text-ink3">{m.user.email}</p>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-4 flex-wrap">
-                  <div className="text-xs text-[#4B5563] tabular-nums">
-                    <span className="font-semibold text-[#111827]">
+                  <div className="text-xs text-ink2 tabular-nums">
+                    <span className="font-semibold text-ink">
                       {m.workload.assignedLeads}
                     </span>{' '}
                     leads ·{' '}
-                    <span className="font-semibold text-[#111827]">
+                    <span className="font-semibold text-ink">
                       {m.workload.openConversations}
                     </span>{' '}
                     open threads
@@ -240,7 +240,7 @@ export function TeamPage() {
                     disabled={locked}
                     title={lastOwnerSelf ? 'You are the only owner. Make someone else an owner first.' : undefined}
                     onChange={(e) => roleMutation.mutate({ memberId: m.id, role: e.target.value })}
-                    className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2 text-xs font-medium"
+                    className="h-8 rounded-lg border border-line bg-surface px-2 text-xs font-medium"
                   >
                     {ROLES.map((r) => (
                       <option key={r} value={r}>
@@ -252,7 +252,7 @@ export function TeamPage() {
                   {!locked && (
                     <button
                       onClick={() => setRemoveMemberId(m.id)}
-                      className="p-1.5 text-[#6B7280] hover:text-[#DC2626]"
+                      className="p-1.5 text-ink3 hover:text-red-600"
                       aria-label={`Remove ${m.user.fullName}`}
                     >
                       <Trash2 className="h-4 w-4" />
@@ -269,13 +269,13 @@ export function TeamPage() {
       {/* Pending Invitations */}
       {teamQuery.data && teamQuery.data.invitations.length > 0 && (
         <Card className="p-5 space-y-3">
-          <h2 className="text-sm font-semibold text-[#111827]">Pending Invitations</h2>
-          <div className="divide-y divide-[#E5E7EB] border border-[#E5E7EB] rounded-lg">
+          <h2 className="text-sm font-semibold text-ink">Pending Invitations</h2>
+          <div className="divide-y divide-line border border-line rounded-lg">
             {teamQuery.data.invitations.map((inv) => (
               <div key={inv.id} className="p-3 flex items-center justify-between text-xs">
                 <div>
-                  <p className="font-medium text-[#111827]">{inv.email}</p>
-                  <p className="text-[#6B7280]">
+                  <p className="font-medium text-ink">{inv.email}</p>
+                  <p className="text-ink3">
                     Expires {new Date(inv.expiresAt).toLocaleDateString()}
                   </p>
                 </div>

@@ -58,15 +58,15 @@ export function InvitePage() {
   let body: React.ReactNode;
   if (!token || preview.isError) {
     body = (
-      <p className="text-sm text-[#374151]">
+      <p className="text-sm text-ink2">
         This invitation link is invalid, expired or already used. Ask the person who invited you for a new one.
       </p>
     );
   } else if (preview.isLoading || !inv) {
-    body = <p className="text-sm text-[#6B7280]">Checking the invitation…</p>;
+    body = <p className="text-sm text-ink3">Checking the invitation…</p>;
   } else if (signedIn && user!.email.toLowerCase() !== inv.email.toLowerCase()) {
     body = (
-      <p className="text-sm text-[#374151]">
+      <p className="text-sm text-ink2">
         This invitation is for <strong>{inv.email}</strong>, but you're signed in as <strong>{user!.email}</strong>. Sign out and
         sign in with the invited address to accept it.
       </p>
@@ -82,13 +82,13 @@ export function InvitePage() {
       <div className="space-y-2">
         <Link
           to={`/register?invite=${encodeURIComponent(token)}`}
-          className="flex h-10 w-full items-center justify-center rounded-lg bg-[#111827] text-sm font-semibold text-white"
+          className="flex h-10 w-full items-center justify-center rounded-lg bg-strong text-sm font-semibold text-white"
         >
           Create an account
         </Link>
         <Link
           to={`/login?next=${encodeURIComponent(here)}`}
-          className="flex h-10 w-full items-center justify-center rounded-lg border border-[#E5E7EB] text-sm font-semibold text-[#111827]"
+          className="flex h-10 w-full items-center justify-center rounded-lg border border-line text-sm font-semibold text-ink"
         >
           I already have an account
         </Link>
@@ -97,21 +97,21 @@ export function InvitePage() {
   }
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center bg-[#F8F9FB] px-4 py-12">
+    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center bg-well px-4 py-12">
       <div className="w-full max-w-sm">
         <div className="text-center mb-6">
-          <h1 className="text-2xl font-display font-bold text-[#111827]">
+          <h1 className="text-2xl font-display font-bold text-ink">
             {inv ? `Join ${inv.organizationName}` : 'Team invitation'}
           </h1>
           {inv && (
-            <p className="text-xs text-[#6B7280] mt-1">
+            <p className="text-xs text-ink3 mt-1">
               Invited as {roleLabel(inv.role)} · {inv.email}
             </p>
           )}
         </div>
         <Card className="p-6 space-y-4">
           {error && (
-            <div role="alert" className="p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C]">
+            <div role="alert" className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
               {error}
             </div>
           )}

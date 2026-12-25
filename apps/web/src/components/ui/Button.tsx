@@ -14,9 +14,9 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       primary:
         'bg-[var(--cb-pill,#14202a)] text-[var(--cb-on-pill,#f3f7f8)] hover:opacity-90 border border-transparent shadow-sm',
       secondary:
-        'bg-white/85 text-[var(--cb-text,#14202a)] hover:bg-white border border-[var(--cb-line-2,rgba(20,32,42,0.14))] shadow-[0_2px_8px_-4px_rgba(20,32,42,0.12)]',
+        'bg-surface/85 text-[var(--cb-text,#14202a)] hover:bg-surface border border-[var(--cb-line-2,rgba(20,32,42,0.14))] shadow-[0_2px_8px_-4px_rgba(20,32,42,0.12)]',
       outline:
-        'bg-white/75 text-[var(--cb-text,#14202a)] hover:bg-white border border-[var(--cb-line-2,rgba(20,32,42,0.14))]',
+        'bg-surface/75 text-[var(--cb-text,#14202a)] hover:bg-surface border border-[var(--cb-line-2,rgba(20,32,42,0.14))]',
       pill:
         'bg-[var(--cb-pill,#14202a)] text-[var(--cb-on-pill,#f3f7f8)] hover:opacity-90 border border-transparent rounded-full shadow-sm',
       ghost:
@@ -35,7 +35,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         disabled={disabled || loading}
         className={cn(
-          'inline-flex items-center justify-center gap-2 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cb-primary-soft,#d6e8f5)] focus-visible:ring-offset-1 disabled:opacity-50 disabled:pointer-events-none',
+          'inline-flex items-center justify-center gap-2 transition-all active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cb-primary-soft,#d6e8f5)] focus-visible:ring-offset-1 disabled:opacity-50 disabled:pointer-events-none',
           variants[variant],
           sizes[size],
           className

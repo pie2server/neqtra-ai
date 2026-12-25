@@ -72,7 +72,7 @@ function TypeForm({
         automatic="Whoever handles the customer"
         onChange={(hostId) => set({ hostId })}
       />
-      <label className="flex items-center gap-2 text-xs text-[#111827]">
+      <label className="flex items-center gap-2 text-xs text-ink">
         <input
           type="checkbox"
           checked={Boolean(draft.workingHours)}
@@ -119,18 +119,18 @@ export function MeetingTypesPanel({ settings }: { settings: BookingSettings }) {
   const offered = settings.types.find((t) => t.enabled);
 
   return (
-    <Card className="divide-y divide-[#E5E7EB]">
+    <Card className="divide-y divide-line">
       {settings.types.map((type) => (
         <div key={type.id} className="p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-[#111827] break-words">
+              <p className="text-sm font-semibold text-ink break-words">
                 {type.name}{' '}
                 {type === offered && settings.types.length > 1 && (
                   <Badge variant="brand">Offered by your agent</Badge>
                 )}
               </p>
-              <p className="text-xs text-[#6B7280]">
+              <p className="text-xs text-ink3">
                 {type.durationMin} minutes
                 {type.workingHours ? ', own hours' : ''}
                 {type.enabled ? '' : ', switched off'}

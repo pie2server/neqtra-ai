@@ -78,10 +78,10 @@ export function SuperAdminPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-display font-bold text-[#111827] flex items-center gap-2">
+          <h1 className="text-xl font-display font-bold text-ink flex items-center gap-2">
             <Shield className="h-5 w-5" /> Platform Super Admin
           </h1>
-          <p className="text-xs text-[#6B7280] mt-0.5">
+          <p className="text-xs text-ink3 mt-0.5">
             Global tenant governance, SaaS MRR/ARR, AI operating cost, and system health.
           </p>
         </div>
@@ -95,31 +95,31 @@ export function SuperAdminPage() {
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <Card className="p-4">
-          <p className="text-xs text-[#6B7280]">Tenants</p>
+          <p className="text-xs text-ink3">Tenants</p>
           <p className="text-2xl font-display font-bold mt-1 tabular-nums">
             {overviewQuery.data?.totalTenants ?? 0}
           </p>
         </Card>
         <Card className="p-4">
-          <p className="text-xs text-[#6B7280]">Platform MRR</p>
-          <p className="text-2xl font-display font-bold mt-1 tabular-nums text-[#059669]">
+          <p className="text-xs text-ink3">Platform MRR</p>
+          <p className="text-2xl font-display font-bold mt-1 tabular-nums text-emerald-600">
             ${((overviewQuery.data?.mrrCents ?? 0) / 100).toLocaleString()}
           </p>
         </Card>
         <Card className="p-4">
-          <p className="text-xs text-[#6B7280]">Platform ARR</p>
+          <p className="text-xs text-ink3">Platform ARR</p>
           <p className="text-2xl font-display font-bold mt-1 tabular-nums">
             ${((overviewQuery.data?.arrCents ?? 0) / 100).toLocaleString()}
           </p>
         </Card>
         <Card className="p-4">
-          <p className="text-xs text-[#6B7280]">Total Users</p>
+          <p className="text-xs text-ink3">Total Users</p>
           <p className="text-2xl font-display font-bold mt-1 tabular-nums">
             {overviewQuery.data?.totalUsers ?? 0}
           </p>
         </Card>
         <Card className="p-4">
-          <p className="text-xs text-[#6B7280]">Est. AI Cost</p>
+          <p className="text-xs text-ink3">Est. AI Cost</p>
           <p className="text-2xl font-display font-bold mt-1 tabular-nums">
             ${(overviewQuery.data?.estimatedAiCostUsd ?? 0).toFixed(4)}
           </p>
@@ -127,16 +127,16 @@ export function SuperAdminPage() {
       </div>
 
       <Card className="overflow-hidden">
-        <div className="p-4 border-b border-[#E5E7EB] flex items-center gap-2">
-          <Building2 className="h-4 w-4 text-[#4B5563]" />
-          <h2 className="text-sm font-semibold text-[#111827]">Registered Tenants</h2>
+        <div className="p-4 border-b border-line flex items-center gap-2">
+          <Building2 className="h-4 w-4 text-ink2" />
+          <h2 className="text-sm font-semibold text-ink">Registered Tenants</h2>
         </div>
-        <div className="divide-y divide-[#E5E7EB]">
+        <div className="divide-y divide-line">
           {tenantsQuery.data?.map((t) => (
             <div key={t.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-semibold text-[#111827]">{t.name}</p>
-                <p className="text-xs text-[#6B7280] font-mono">
+                <p className="text-sm font-semibold text-ink">{t.name}</p>
+                <p className="text-xs text-ink3 font-mono">
                   {t.slug} · {t._count.members} users · {t._count.workspaces} workspaces
                 </p>
               </div>
@@ -157,7 +157,7 @@ export function SuperAdminPage() {
                     Reactivate
                   </Button>
                 ) : myOrganizations?.some((o) => o.id === t.id) ? (
-                  <span className="text-xs text-[#6B7280]">Your business</span>
+                  <span className="text-xs text-ink3">Your business</span>
                 ) : confirmingId === t.id ? (
                   <>
                     <Button

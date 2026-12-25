@@ -15,20 +15,20 @@ export function PhoneTabBar({ onMenu }: { onMenu: () => void }) {
   return (
     <nav
       aria-label="Main pages"
-      className="lg:hidden sticky bottom-0 z-30 min-h-[3.5rem] shrink-0 flex bg-white border-t border-[#E5E7EB] pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))]"
+      className="lg:hidden sticky bottom-0 z-30 min-h-[3.5rem] shrink-0 flex bg-surface border-t border-line pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))]"
     >
       {TABS.map(({ to, label, icon: Icon, end }) => (
         <NavLink
           key={to}
           to={to}
           end={end}
-          className={({ isActive }) => `${item} ${isActive ? 'text-[#111827]' : 'text-[#6B7280]'}`}
+          className={({ isActive }) => `${item} ${isActive ? 'text-ink' : 'text-ink3'}`}
         >
           <Icon className="h-5 w-5" />
           {label}
         </NavLink>
       ))}
-      <button type="button" onClick={onMenu} className={`${item} text-[#6B7280]`}>
+      <button type="button" onClick={onMenu} className={`${item} text-ink3`}>
         <Menu className="h-5 w-5" />
         More
       </button>

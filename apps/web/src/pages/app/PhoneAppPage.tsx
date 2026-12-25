@@ -36,7 +36,7 @@ export function PhoneAppPage() {
     <div className="space-y-6 max-w-5xl">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
-          <div className="h-12 w-12 rounded-2xl bg-white border border-[#E5E7EB] shadow-sm flex items-center justify-center p-1.5 shrink-0">
+          <div className="h-12 w-12 rounded-2xl bg-surface border border-line shadow-sm flex items-center justify-center p-1.5 shrink-0">
             <img
               src="/icons/icon-green-192.png"
               alt="Neqtra AI App Icon"
@@ -44,8 +44,8 @@ export function PhoneAppPage() {
             />
           </div>
           <div>
-            <h1 className="text-xl font-display font-bold text-[#111827]">Phone &amp; Desktop App</h1>
-            <p className="text-xs text-[#6B7280] mt-0.5">
+            <h1 className="text-xl font-display font-bold text-ink">Phone &amp; Desktop App</h1>
+            <p className="text-xs text-ink3 mt-0.5">
               Install Neqtra AI on your home screen or dock with real-time push notifications.
             </p>
           </div>
@@ -78,7 +78,7 @@ function InstallCard() {
   };
 
   return (
-    <Card className="p-6 flex flex-col gap-6 rounded-2xl border-[#E5E7EB]">
+    <Card className="p-6 flex flex-col gap-6 rounded-2xl border-line">
       {!isInstalled() && (
         <section className="space-y-4">
           <div className="flex items-center justify-between gap-2">
@@ -87,8 +87,8 @@ function InstallCard() {
                 <Smartphone className="h-4 w-4" />
               </div>
               <div>
-                <h2 className="text-sm font-semibold text-[#111827]">On your phone</h2>
-                <p className="text-[11px] text-[#6B7280]">
+                <h2 className="text-sm font-semibold text-ink">On your phone</h2>
+                <p className="text-[11px] text-ink3">
                   {isOnline
                     ? 'Scan with your phone camera to install.'
                     : 'Scan on the same Wi-Fi network to open & install.'}
@@ -102,8 +102,8 @@ function InstallCard() {
             )}
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center gap-4 p-4 rounded-2xl bg-[#F8FAFC] border border-[#E5E7EB]">
-            <div className="p-3 rounded-xl bg-white border border-[#E5E7EB] shadow-2xs shrink-0">
+          <div className="flex flex-col sm:flex-row items-center gap-4 p-4 rounded-2xl bg-well border border-line">
+            <div className="p-3 rounded-xl bg-surface border border-line shadow-2xs shrink-0">
               <QRCodeSVG
                 value={phoneUrl || `${location.origin}/get-app`}
                 size={148}
@@ -113,7 +113,7 @@ function InstallCard() {
               />
             </div>
             <div className="min-w-0 flex-1 space-y-2.5 w-full">
-              <p className="text-xs font-medium text-[#111827]">
+              <p className="text-xs font-medium text-ink">
                 Point your iPhone or Android camera at the QR code
               </p>
               <div className="flex items-center gap-1.5">
@@ -122,14 +122,14 @@ function InstallCard() {
                   value={phoneUrl}
                   onChange={(e) => setPhoneUrl(e.target.value)}
                   aria-label="Phone app URL"
-                  className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-[#E5E7EB] bg-white text-[11px] font-mono text-[#374151] focus:outline-none focus:border-[#10B981]"
+                  className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-line bg-surface text-[11px] font-mono text-ink2 focus:outline-none focus:border-emerald-500"
                 />
                 <Button size="sm" variant="secondary" onClick={handleCopy} className="h-8 px-2.5 shrink-0">
                   {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
                 </Button>
               </div>
               {isLocalhost && (
-                <p className="text-[11px] text-[#6B7280] leading-relaxed">
+                <p className="text-[11px] text-ink3 leading-relaxed">
                   Replace the IP above if your computer&apos;s local Wi-Fi IP changes.
                 </p>
               )}
@@ -138,14 +138,14 @@ function InstallCard() {
         </section>
       )}
 
-      <section className="space-y-3 pt-4 border-t border-[#F1F5F9] first:pt-0 first:border-t-0">
+      <section className="space-y-3 pt-4 border-t border-line first:pt-0 first:border-t-0">
         <div className="flex items-center gap-2">
           <div className="h-8 w-8 rounded-xl bg-slate-100 border border-slate-200/80 text-slate-700 flex items-center justify-center">
             <Laptop className="h-4 w-4" />
           </div>
           <div>
-            <h2 className="text-sm font-semibold text-[#111827]">On this device</h2>
-            <p className="text-[11px] text-[#6B7280]">Add Neqtra AI to your Dock or desktop apps.</p>
+            <h2 className="text-sm font-semibold text-ink">On this device</h2>
+            <p className="text-[11px] text-ink3">Add Neqtra AI to your Dock or desktop apps.</p>
           </div>
         </div>
         <div className="pl-1">
@@ -199,15 +199,15 @@ function NotificationsCard() {
   });
 
   return (
-    <Card className="p-6 space-y-5 rounded-2xl border-[#E5E7EB]">
+    <Card className="p-6 space-y-5 rounded-2xl border-line">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-2.5">
           <div className="h-8 w-8 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5">
             <Bell className="h-4 w-4" />
           </div>
           <div>
-            <h2 className="text-sm font-semibold text-[#111827]">Notifications on this device</h2>
-            <p className="text-xs text-[#6B7280] mt-0.5">
+            <h2 className="text-sm font-semibold text-ink">Notifications on this device</h2>
+            <p className="text-xs text-ink3 mt-0.5">
               {toggle.isPending && !thisDevice
                 ? 'Turning on. The first time can take up to a minute.'
                 : canNotify()
@@ -229,22 +229,22 @@ function NotificationsCard() {
       </div>
 
       {error ? (
-        <p className="text-xs text-[#B91C1C]">{error.message}</p>
+        <p className="text-xs text-red-700">{error.message}</p>
       ) : !data ? (
         <Skeleton className="h-16 w-full rounded-xl" />
       ) : (
         thisDevice && (
           <>
-            <fieldset className="space-y-2.5 pt-2 border-t border-[#F1F5F9]" disabled={setTypes.isPending}>
-              <legend className="text-xs font-semibold text-[#374151] mb-2">Tell me about</legend>
+            <fieldset className="space-y-2.5 pt-2 border-t border-line" disabled={setTypes.isPending}>
+              <legend className="text-xs font-semibold text-ink2 mb-2">Tell me about</legend>
               {TYPES.map(([id, label, hint]) => (
                 <label
                   key={id}
-                  className="flex items-start gap-2.5 p-2 rounded-xl hover:bg-[#F8FAFC] cursor-pointer text-sm text-[#111827] transition-colors"
+                  className="flex items-start gap-2.5 p-2 rounded-xl hover:bg-well cursor-pointer text-sm text-ink transition-colors"
                 >
                   <input
                     type="checkbox"
-                    className="mt-1 accent-[#059669]"
+                    className="mt-1 accent-emerald-600"
                     checked={thisDevice.types.includes(id)}
                     onChange={(e) =>
                       setTypes.mutate(
@@ -256,7 +256,7 @@ function NotificationsCard() {
                   />
                   <span>
                     <span className="font-medium text-xs">{label}</span>
-                    <span className="block text-[11px] text-[#6B7280]">{hint}</span>
+                    <span className="block text-[11px] text-ink3">{hint}</span>
                   </span>
                 </label>
               ))}
@@ -274,15 +274,15 @@ function NotificationsCard() {
       )}
 
       {others.length > 0 && (
-        <section className="space-y-2.5 border-t border-[#F1F5F9] pt-4">
-          <h3 className="text-xs font-semibold text-[#374151]">Your other devices</h3>
+        <section className="space-y-2.5 border-t border-line pt-4">
+          <h3 className="text-xs font-semibold text-ink2">Your other devices</h3>
           <div className="space-y-2">
             {others.map((d) => (
               <div
                 key={d.id}
-                className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] text-xs"
+                className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-well border border-line text-xs"
               >
-                <span className="min-w-0 truncate font-medium text-[#111827]">{d.label}</span>
+                <span className="min-w-0 truncate font-medium text-ink">{d.label}</span>
                 <Button
                   size="sm"
                   variant="ghost"

@@ -68,8 +68,8 @@ export function AdminWorkspacesPage() {
       header: 'Workspace',
       render: (w) => (
         <div>
-          <p className="font-semibold text-[#111827]">{w.name}</p>
-          <p className="text-[11px] font-mono text-[#6B7280]">{w.slug}</p>
+          <p className="font-semibold text-ink">{w.name}</p>
+          <p className="text-[11px] font-mono text-ink3">{w.slug}</p>
         </div>
       ),
     },
@@ -78,8 +78,8 @@ export function AdminWorkspacesPage() {
       header: 'Parent Organization',
       render: (w) => (
         <div>
-          <p className="font-medium text-[#111827]">{w.organization.name}</p>
-          <p className="text-[11px] text-[#6B7280]">
+          <p className="font-medium text-ink">{w.organization.name}</p>
+          <p className="text-[11px] text-ink3">
             {w.organization.members?.[0]?.user.email ?? '—'}
           </p>
         </div>
@@ -94,7 +94,7 @@ export function AdminWorkspacesPage() {
       key: 'crm',
       header: 'CRM / Ops',
       render: (w) => (
-        <span className="text-xs text-[#6B7280] tabular-nums">
+        <span className="text-xs text-ink3 tabular-nums">
           {w._count.leads} leads · {w._count.contacts} contacts · {w._count.agents} agents ·{' '}
           {w._count.workflows} flows · {w._count.integrations} int
         </span>
@@ -120,8 +120,8 @@ export function AdminWorkspacesPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-display font-bold text-[#111827]">Workspace Administration</h1>
-        <p className="text-xs text-[#6B7280] mt-0.5">
+        <h1 className="text-xl font-display font-bold text-ink">Workspace Administration</h1>
+        <p className="text-xs text-ink3 mt-0.5">
           Inspect multi-tenant workspaces, IANA timezones, resource utilization, and parent organization health.
         </p>
       </div>
@@ -164,21 +164,21 @@ export function AdminWorkspacesPage() {
           <div className="space-y-4">
             <Card className="p-4 grid grid-cols-2 gap-3 text-xs">
               <div>
-                <p className="text-[#6B7280]">Members (Org)</p>
+                <p className="text-ink3">Members (Org)</p>
                 <p className="font-bold text-sm mt-0.5">{selected.organization._count.members}</p>
               </div>
               <div>
-                <p className="text-[#6B7280]">Leads / Contacts</p>
+                <p className="text-ink3">Leads / Contacts</p>
                 <p className="font-bold text-sm mt-0.5">
                   {selected._count.leads} / {selected._count.contacts}
                 </p>
               </div>
               <div>
-                <p className="text-[#6B7280]">Active Agents</p>
+                <p className="text-ink3">Active Agents</p>
                 <p className="font-bold text-sm mt-0.5">{selected._count.agents}</p>
               </div>
               <div>
-                <p className="text-[#6B7280]">Workflows / Integrations</p>
+                <p className="text-ink3">Workflows / Integrations</p>
                 <p className="font-bold text-sm mt-0.5">
                   {selected._count.workflows} / {selected._count.integrations}
                 </p>
@@ -186,7 +186,7 @@ export function AdminWorkspacesPage() {
             </Card>
 
             <Card className="p-4 space-y-3">
-              <h4 className="text-xs font-semibold text-[#111827]">Edit Workspace Metadata</h4>
+              <h4 className="text-xs font-semibold text-ink">Edit Workspace Metadata</h4>
               <Input
                 label="Workspace Name"
                 value={editName}

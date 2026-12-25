@@ -187,7 +187,7 @@ export function AdminOverviewPage() {
                   onClick={() => setDays(d)}
                   className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
                     days === d
-                      ? 'bg-white text-[#14202a] shadow-sm'
+                      ? 'bg-surface text-ink shadow-sm'
                       : 'text-white/80 hover:text-white'
                   }`}
                 >
@@ -197,7 +197,7 @@ export function AdminOverviewPage() {
             </div>
             <Link
               to="/admin/tenant"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-[#14202a] text-xs font-semibold hover:bg-white/90 transition-colors shadow-sm"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-surface text-ink text-xs font-semibold hover:bg-surface/90 transition-colors shadow-sm"
             >
               Tenant Control <ArrowRight className="h-3.5 w-3.5" />
             </Link>
@@ -289,7 +289,7 @@ export function AdminOverviewPage() {
 
           {/* AI & Operations Metrics */}
           <section className="space-y-2.5">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-ink3">
               AI Runtime &amp; Platform Infrastructure
             </h2>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -478,7 +478,7 @@ export function AdminOverviewPage() {
               </div>
               <Link
                 to="/admin/system-health"
-                className="inline-flex items-center justify-center gap-1.5 w-full py-2.5 rounded-full bg-white text-[#14202a] text-xs font-semibold hover:bg-white/90 transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 w-full py-2.5 rounded-full bg-surface text-ink text-xs font-semibold hover:bg-surface/90 transition-colors"
               >
                 <Layers className="h-3.5 w-3.5" /> Inspect System Health
               </Link>

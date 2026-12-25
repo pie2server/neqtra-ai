@@ -13,15 +13,15 @@ import { Card } from '../../components/ui/Primitives';
 
 function AuthFrame({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center bg-[#F8F9FB] px-4 py-12">
+    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center bg-well px-4 py-12">
       <div className="w-full max-w-sm">
         <div className="text-center mb-6">
-          <h1 className="text-2xl font-display font-bold text-[#111827]">{title}</h1>
-          <p className="text-xs text-[#6B7280] mt-1">{subtitle}</p>
+          <h1 className="text-2xl font-display font-bold text-ink">{title}</h1>
+          <p className="text-xs text-ink3 mt-1">{subtitle}</p>
         </div>
         <Card className="p-6">{children}</Card>
-        <p className="text-xs text-center text-[#6B7280] mt-5">
-          <Link to="/login" className="text-[#111827] font-semibold hover:underline">
+        <p className="text-xs text-center text-ink3 mt-5">
+          <Link to="/login" className="text-ink font-semibold hover:underline">
             Back to sign in
           </Link>
         </p>
@@ -33,7 +33,7 @@ function AuthFrame({ title, subtitle, children }: { title: string; subtitle: str
 function FormError({ message }: { message: string | null }) {
   if (!message) return null;
   return (
-    <div role="alert" className="p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C]">
+    <div role="alert" className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
       {message}
     </div>
   );
@@ -61,7 +61,7 @@ export function ForgotPasswordPage() {
   return (
     <AuthFrame title="Reset your password" subtitle="We'll email you a link to choose a new one">
       {sent ? (
-        <p role="status" className="text-sm text-[#374151]">
+        <p role="status" className="text-sm text-ink2">
           {sent} The link works for 30 minutes.
         </p>
       ) : (
@@ -110,7 +110,7 @@ export function ResetPasswordPage() {
   if (!token) {
     return (
       <AuthFrame title="Reset your password" subtitle="This link is incomplete">
-        <p className="text-sm text-[#374151]">
+        <p className="text-sm text-ink2">
           Open the link from your email again, or{' '}
           <Link to="/forgot-password" className="font-semibold underline">
             request a new one
@@ -156,9 +156,9 @@ export function VerifyEmailPage() {
   return (
     <AuthFrame title="Confirm your email" subtitle={state === 'done' ? 'All set' : 'One moment'}>
       {state === 'checking' ? (
-        <p role="status" className="text-sm text-[#374151]">Checking your link…</p>
+        <p role="status" className="text-sm text-ink2">Checking your link…</p>
       ) : state === 'done' ? (
-        <p role="status" className="text-sm text-[#374151]">
+        <p role="status" className="text-sm text-ink2">
           Your email address is confirmed.{' '}
           <Link to="/app" className="font-semibold underline">
             Open Neqtra

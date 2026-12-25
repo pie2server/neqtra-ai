@@ -89,7 +89,7 @@ export function MetricCard({
   return (
     <Card
       className={cn(
-        'relative overflow-hidden rounded-[22px] p-4 sm:p-5 bg-white/80 backdrop-blur-md shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_18px_36px_-26px_rgba(28,60,82,0.22)] hover:shadow-[0_1px_0_rgba(255,255,255,0.85)_inset,0_20px_40px_-24px_rgba(28,60,82,0.28)] transition-all duration-200',
+        'relative overflow-hidden rounded-[22px] p-4 sm:p-5 bg-surface/80 backdrop-blur-md shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_18px_36px_-26px_rgba(28,60,82,0.22)] hover:shadow-[0_1px_0_rgba(255,255,255,0.85)_inset,0_20px_40px_-24px_rgba(28,60,82,0.28)] transition-all duration-200',
         toneStyles.card
       )}
     >
@@ -137,7 +137,7 @@ export function ChartPanel({
   return (
     <Card
       className={cn(
-        'rounded-[22px] p-5 bg-white/80 backdrop-blur-md border-[var(--cb-line,rgba(20,32,42,0.09))] shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_18px_36px_-26px_rgba(28,60,82,0.22)]',
+        'rounded-[22px] p-5 bg-surface/80 backdrop-blur-md border-[var(--cb-line,rgba(20,32,42,0.09))] shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_18px_36px_-26px_rgba(28,60,82,0.22)]',
         className
       )}
     >
@@ -191,7 +191,7 @@ export function FilterBar({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2.5 p-3 rounded-[22px] bg-white/80 backdrop-blur-md border border-[var(--cb-line,rgba(20,32,42,0.09))] shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_18px_36px_-26px_rgba(28,60,82,0.18)]">
+    <div className="flex flex-wrap items-center gap-2.5 p-3 rounded-[22px] bg-surface/80 backdrop-blur-md border border-[var(--cb-line,rgba(20,32,42,0.09))] shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_18px_36px_-26px_rgba(28,60,82,0.18)]">
       {onSearchChange !== undefined && (
         <div className="relative flex-1 min-w-[220px] max-w-sm">
           <Search className="h-3.5 w-3.5 text-[var(--cb-faint,#5f6d78)] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -200,7 +200,7 @@ export function FilterBar({
             value={search ?? ''}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={searchPlaceholder}
-            className="w-full h-9 pl-9 pr-3.5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/75 text-xs text-[var(--cb-text,#14202a)] placeholder:text-[var(--cb-faint,#5f6d78)] focus:bg-white focus:outline-none"
+            className="w-full h-9 pl-9 pr-3.5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/75 text-xs text-[var(--cb-text,#14202a)] placeholder:text-[var(--cb-faint,#5f6d78)] focus:bg-surface focus:outline-none"
           />
         </div>
       )}
@@ -236,8 +236,8 @@ export function ErrorState({
             <AlertTriangle className="h-4 w-4" />
           </div>
           <div>
-            <h3 className="text-sm font-semibold text-[#111827]">{title}</h3>
-            <p className="text-xs text-[#6B7280] mt-1">
+            <h3 className="text-sm font-semibold text-ink">{title}</h3>
+            <p className="text-xs text-ink3 mt-1">
               {message || 'Unable to retrieve records from the backend service.'}
             </p>
           </div>
@@ -315,14 +315,14 @@ export function ConfirmationDialog({
     >
       {requireTypedConfirm && (
         <div className="space-y-2">
-          <p className="text-xs text-[#4B5563]">
-            Type <span className="font-mono font-semibold text-[#111827]">{requireTypedConfirm}</span> to confirm:
+          <p className="text-xs text-ink2">
+            Type <span className="font-mono font-semibold text-ink">{requireTypedConfirm}</span> to confirm:
           </p>
           <input
             type="text"
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
-            className="w-full h-9 px-3 rounded-lg border border-[#E5E7EB] text-xs font-mono"
+            className="w-full h-9 px-3 rounded-lg border border-line text-xs font-mono"
             placeholder={requireTypedConfirm}
           />
         </div>

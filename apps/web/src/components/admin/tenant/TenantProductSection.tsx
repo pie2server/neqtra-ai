@@ -128,7 +128,7 @@ export function TenantProductSection({ org }: { org: TenantDetailDTO }) {
     <div className="space-y-4">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card className="p-4 space-y-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-ink3">
             Plan Quotas vs. Current Usage
           </h3>
           <div className="space-y-2.5 text-xs">
@@ -137,14 +137,14 @@ export function TenantProductSection({ org }: { org: TenantDetailDTO }) {
               return (
                 <div key={q.label}>
                   <div className="flex justify-between mb-1">
-                    <span className="font-medium text-[#111827]">{q.label}</span>
-                    <span className="font-mono text-[#4B5563]">
+                    <span className="font-medium text-ink">{q.label}</span>
+                    <span className="font-mono text-ink2">
                       {q.used} / {q.max || '—'}
                     </span>
                   </div>
-                  <div className="h-1.5 w-full rounded-full bg-[#F0F0F0] overflow-hidden">
+                  <div className="h-1.5 w-full rounded-full bg-well2 overflow-hidden">
                     <div
-                      className={`h-full rounded-full ${pct >= 90 ? 'bg-rose-500' : 'bg-[#059669]'}`}
+                      className={`h-full rounded-full ${pct >= 90 ? 'bg-rose-500' : 'bg-emerald-600'}`}
                       style={{ width: `${pct}%` }}
                     />
                   </div>
@@ -153,8 +153,8 @@ export function TenantProductSection({ org }: { org: TenantDetailDTO }) {
             })}
           </div>
 
-          <div className="pt-2 border-t border-[#F0F0F0]">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] mb-1.5">
+          <div className="pt-2 border-t border-line">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-ink3 mb-1.5">
               Plan Module Entitlements ({plan?.name ?? 'None'})
             </p>
             <div className="flex flex-wrap gap-1.5">
@@ -171,17 +171,17 @@ export function TenantProductSection({ org }: { org: TenantDetailDTO }) {
         </Card>
 
         <Card className="p-4 space-y-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-ink3">
             Subscription Plan &amp; Limit Override
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {canManageBilling ? (<>
             <div>
-              <label className="text-[11px] text-[#6B7280]">Plan Tier</label>
+              <label className="text-[11px] text-ink3">Plan Tier</label>
               <select
                 value={subForm.planCode}
                 onChange={(e) => setSubForm({ ...subForm, planCode: e.target.value })}
-                className="w-full h-9 mt-1 px-2.5 rounded-lg border border-[#E5E7EB] text-xs bg-white"
+                className="w-full h-9 mt-1 px-2.5 rounded-lg border border-line text-xs bg-surface"
               >
                 {(plansQuery.data ?? []).map((p) => (
                   <option key={p.id} value={p.code}>
@@ -191,11 +191,11 @@ export function TenantProductSection({ org }: { org: TenantDetailDTO }) {
               </select>
             </div>
             <div>
-              <label className="text-[11px] text-[#6B7280]">Subscription Status</label>
+              <label className="text-[11px] text-ink3">Subscription Status</label>
               <select
                 value={subForm.status}
                 onChange={(e) => setSubForm({ ...subForm, status: e.target.value })}
-                className="w-full h-9 mt-1 px-2.5 rounded-lg border border-[#E5E7EB] text-xs bg-white"
+                className="w-full h-9 mt-1 px-2.5 rounded-lg border border-line text-xs bg-surface"
               >
                 {['TRIALING', 'ACTIVE', 'PAST_DUE', 'GRACE_PERIOD', 'CANCELLED', 'PAUSED'].map((st) => (
                   <option key={st} value={st}>
@@ -206,20 +206,20 @@ export function TenantProductSection({ org }: { org: TenantDetailDTO }) {
             </div>
             </>) : (<>
               <div>
-                <span className="text-[11px] text-[#6B7280]">Plan Tier</span>
+                <span className="text-[11px] text-ink3">Plan Tier</span>
                 <p className="h-9 mt-1 flex items-center text-xs">{org.subscription?.plan.name ?? 'No subscription'}</p>
               </div>
               <div>
-                <span className="text-[11px] text-[#6B7280]">Subscription Status</span>
+                <span className="text-[11px] text-ink3">Subscription Status</span>
                 <p className="h-9 mt-1 flex items-center text-xs">{org.subscription?.status ?? 'NONE'}</p>
               </div>
             </>)}
             <div>
-              <span className="text-[11px] text-[#6B7280]">Credits Remaining</span>
+              <span className="text-[11px] text-ink3">Credits Remaining</span>
               <p className="h-9 mt-1 flex items-center text-xs font-mono tabular-nums">
                 {(org.subscription?.creditsRemaining ?? 0).toLocaleString()}
               </p>
-              <p className="text-[11px] text-[#6B7280]">Change it with Atomic AI Credit Adjustment.</p>
+              <p className="text-[11px] text-ink3">Change it with Atomic AI Credit Adjustment.</p>
             </div>
           </div>
           {canManageBilling ? (
@@ -227,7 +227,7 @@ export function TenantProductSection({ org }: { org: TenantDetailDTO }) {
               Save Plan Override
             </Button>
           ) : (
-            <p role="note" className="text-[11px] text-[#6B7280]">
+            <p role="note" className="text-[11px] text-ink3">
               Changing the plan or status needs the Billing manage permission.
             </p>
           )}
@@ -236,7 +236,7 @@ export function TenantProductSection({ org }: { org: TenantDetailDTO }) {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card className="p-4 space-y-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-ink3">
             Atomic AI Credit Adjustment
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -269,7 +269,7 @@ export function TenantProductSection({ org }: { org: TenantDetailDTO }) {
             Apply Credit Delta
           </Button>
 
-          <div className="divide-y divide-[#F0F0F0] text-xs pt-2">
+          <div className="divide-y divide-line text-xs pt-2">
             {org.aiUsage.creditAdjustments.map((adj) => (
               <div key={adj.id} className="py-1.5 flex items-center justify-between">
                 <span>
@@ -278,7 +278,7 @@ export function TenantProductSection({ org }: { org: TenantDetailDTO }) {
                   </span>{' '}
                   · {adj.reason}
                 </span>
-                <span className="text-[11px] font-mono text-[#6B7280]">
+                <span className="text-[11px] font-mono text-ink3">
                   {adj.balanceBefore} → {adj.balanceAfter}
                 </span>
               </div>
@@ -287,7 +287,7 @@ export function TenantProductSection({ org }: { org: TenantDetailDTO }) {
         </Card>
 
         <Card className="p-4 space-y-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-ink3">
             Organization Feature Overrides ({org.featureFlags.length})
           </h3>
           <div className="flex gap-2">
@@ -296,7 +296,7 @@ export function TenantProductSection({ org }: { org: TenantDetailDTO }) {
               value={flagKey}
               onChange={(e) => setFlagKey(e.target.value)}
               placeholder="Flag key (e.g. customer.mcp.beta)"
-              className="flex-1 h-9 px-3 rounded-lg border border-[#E5E7EB] text-xs font-mono"
+              className="flex-1 h-9 px-3 rounded-lg border border-line text-xs font-mono"
             />
             <Button
               size="sm"
@@ -307,15 +307,15 @@ export function TenantProductSection({ org }: { org: TenantDetailDTO }) {
               Enable Override
             </Button>
           </div>
-          <div className="divide-y divide-[#F0F0F0] text-xs">
+          <div className="divide-y divide-line text-xs">
             {org.featureFlags.length === 0 ? (
-              <p className="text-[#6B7280] py-3">Inheriting global rollout and plan flags only.</p>
+              <p className="text-ink3 py-3">Inheriting global rollout and plan flags only.</p>
             ) : (
               org.featureFlags.map((f) => (
                 <div key={f.id} className="py-2 flex items-center justify-between gap-2">
                   <div>
-                    <p className="font-mono font-semibold text-[#111827]">{f.key}</p>
-                    {f.description && <p className="text-[11px] text-[#6B7280]">{f.description}</p>}
+                    <p className="font-mono font-semibold text-ink">{f.key}</p>
+                    {f.description && <p className="text-[11px] text-ink3">{f.description}</p>}
                   </div>
                   <div className="flex items-center gap-1.5">
                     <Button

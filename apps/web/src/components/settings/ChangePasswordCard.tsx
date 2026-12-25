@@ -51,12 +51,12 @@ export function ChangePasswordCard() {
   return (
     <Card className="p-6 space-y-4">
       <div>
-        <h2 className="text-sm font-semibold text-[#141414]">Password</h2>
-        <p className="text-xs text-[#666666] mt-0.5">Changing it signs you out on your other devices.</p>
+        <h2 className="text-sm font-semibold text-ink">Password</h2>
+        <p className="text-xs text-ink3 mt-0.5">Changing it signs you out on your other devices.</p>
       </div>
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 max-w-sm">
         {serverError && (
-          <div role="alert" className="p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C]">
+          <div role="alert" className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
             {serverError}
           </div>
         )}

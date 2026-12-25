@@ -111,8 +111,8 @@ export function AdminAiUsagePage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-display font-bold text-[#111827]">AI Usage, Costs &amp; Credits Ledger</h1>
-          <p className="text-xs text-[#6B7280] mt-0.5">
+          <h1 className="text-xl font-display font-bold text-ink">AI Usage, Costs &amp; Credits Ledger</h1>
+          <p className="text-xs text-ink3 mt-0.5">
             Track token volume, model latency, provider expenditure estimates vs. workspace credits, and atomic credit adjustments.
           </p>
         </div>
@@ -216,22 +216,22 @@ export function AdminAiUsagePage() {
             </ChartPanel>
 
             <Card className="p-5">
-              <h3 className="text-sm font-semibold text-[#111827] mb-3">Usage by Organization</h3>
-              <div className="divide-y divide-[#F0F0F0] text-xs max-h-56 overflow-y-auto">
+              <h3 className="text-sm font-semibold text-ink mb-3">Usage by Organization</h3>
+              <div className="divide-y divide-line text-xs max-h-56 overflow-y-auto">
                 {d.byOrganization.length === 0 ? (
-                  <p className="text-[#6B7280] py-6 text-center">No organization AI usage in window.</p>
+                  <p className="text-ink3 py-6 text-center">No organization AI usage in window.</p>
                 ) : (
                   d.byOrganization.map((o) => (
                     <div key={o.organizationId} className="py-2 flex items-center justify-between gap-2">
                       <div>
-                        <p className="font-semibold text-[#111827]">{o.organizationName}</p>
-                        <p className="text-[11px] text-[#6B7280]">
+                        <p className="font-semibold text-ink">{o.organizationName}</p>
+                        <p className="text-[11px] text-ink3">
                           {o.requests} reqs · {(o.inputTokens + o.outputTokens).toLocaleString()} tokens
                         </p>
                       </div>
                       <div className="text-right font-mono">
                         <p>${o.estimatedCostUsd.toFixed(4)}</p>
-                        <p className="text-[11px] text-[#059669]">
+                        <p className="text-[11px] text-emerald-600">
                           {o.creditsRemaining?.toLocaleString() ?? '0'} cr left
                         </p>
                       </div>
@@ -243,7 +243,7 @@ export function AdminAiUsagePage() {
           </div>
 
           <div className="space-y-2">
-            <h3 className="text-sm font-semibold text-[#111827]">Audited Credit Adjustment Ledger</h3>
+            <h3 className="text-sm font-semibold text-ink">Audited Credit Adjustment Ledger</h3>
             <AdminDataTable
               rows={d.adjustments}
               rowKey={(a) => a.id}
@@ -279,7 +279,7 @@ export function AdminAiUsagePage() {
                   header: 'Admin / Time',
                   align: 'right',
                   render: (a) => (
-                    <span className="text-[11px] text-[#6B7280]">
+                    <span className="text-[11px] text-ink3">
                       {a.adminUser?.email} · {new Date(a.createdAt).toLocaleString()}
                     </span>
                   ),
@@ -313,11 +313,11 @@ export function AdminAiUsagePage() {
       >
         <div className="space-y-3">
           <div>
-            <label className="text-xs font-medium text-[#111827]">Organization</label>
+            <label className="text-xs font-medium text-ink">Organization</label>
             <select
               value={form.organizationId}
               onChange={(e) => setForm((f) => ({ ...f, organizationId: e.target.value }))}
-              className="w-full h-9 mt-1 px-3 rounded-lg border border-[#E5E7EB] text-xs bg-white"
+              className="w-full h-9 mt-1 px-3 rounded-lg border border-line text-xs bg-surface"
             >
               <option value="">Select organization...</option>
               {(orgsQuery.data ?? []).map((o) => (

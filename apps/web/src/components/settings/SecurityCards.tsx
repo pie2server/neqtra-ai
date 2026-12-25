@@ -15,7 +15,7 @@ const messageOf = (err: unknown) => (err instanceof ApiClientError ? err.message
 export function FormAlert({ error }: { error: unknown }) {
   if (!error) return null;
   return (
-    <div role="alert" className="p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C]">
+    <div role="alert" className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
       {messageOf(error)}
     </div>
   );
@@ -96,8 +96,8 @@ export function TwoFactorCard({ why }: { why?: string }) {
     <Card className="p-6 space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold text-[#141414]">Two-step sign-in</h2>
-          <p className="text-xs text-[#666666] mt-0.5">
+          <h2 className="text-sm font-semibold text-ink">Two-step sign-in</h2>
+          <p className="text-xs text-ink3 mt-0.5">
             {why ?? 'After your password, you also enter a code from an app on your phone.'}
           </p>
         </div>
@@ -106,11 +106,11 @@ export function TwoFactorCard({ why }: { why?: string }) {
 
       {recoveryCodes ? (
         <div className="space-y-3">
-          <p className="text-xs text-[#374151]">
+          <p className="text-xs text-ink2">
             Keep these recovery codes somewhere safe. Each one signs you in once if you lose your phone. They are not
             shown again.
           </p>
-          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 max-w-md p-4 rounded-lg bg-[#F8F9FB] border border-[#E5E7EB] font-mono text-xs text-[#111827]">
+          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 max-w-md p-4 rounded-lg bg-well border border-line font-mono text-xs text-ink">
             {recoveryCodes.map((c) => (
               <li key={c}>{c}</li>
             ))}
@@ -150,16 +150,16 @@ export function TwoFactorCard({ why }: { why?: string }) {
             enableMutation.mutate();
           }}
         >
-          <p className="text-xs text-[#374151]">
+          <p className="text-xs text-ink2">
             Scan this with an authenticator app, such as Google Authenticator or 1Password. Then enter the code it shows.
           </p>
           <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-            <div className="p-3 w-fit rounded-xl bg-white border border-[#E5E7EB]">
+            <div className="p-3 w-fit rounded-xl bg-surface border border-line">
               <QRCodeSVG value={setup.url} size={148} marginSize={1} title="Scan with your authenticator app" />
             </div>
             <div className="min-w-0">
-              <p className="text-xs text-[#666666]">Can’t scan it? Type this key into the app:</p>
-              <p className="font-mono text-xs text-[#111827] break-all mt-1">{setup.secret.match(/.{4}/g)?.join(' ')}</p>
+              <p className="text-xs text-ink3">Can’t scan it? Type this key into the app:</p>
+              <p className="font-mono text-xs text-ink break-all mt-1">{setup.secret.match(/.{4}/g)?.join(' ')}</p>
             </div>
           </div>
           <div className="space-y-4 max-w-sm">
@@ -259,8 +259,8 @@ export function SessionsCard() {
     <Card className="p-6 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold text-[#141414]">Signed-in devices</h2>
-          <p className="text-xs text-[#666666] mt-0.5">Don’t recognise one? Sign it out and change your password.</p>
+          <h2 className="text-sm font-semibold text-ink">Signed-in devices</h2>
+          <p className="text-xs text-ink3 mt-0.5">Don’t recognise one? Sign it out and change your password.</p>
         </div>
         {sessions.some((s) => !s.current) && (
           <Button size="sm" variant="secondary" loading={endMutation.isPending} onClick={() => endMutation.mutate(null)}>
@@ -273,14 +273,14 @@ export function SessionsCard() {
       ) : query.isError ? (
         <FormAlert error={query.error} />
       ) : (
-        <ul className="divide-y divide-[#E5E7EB] border border-[#E5E7EB] rounded-lg">
+        <ul className="divide-y divide-line border border-line rounded-lg">
           {sessions.map((s) => (
             <li key={s.id} className="p-3.5 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <Laptop className="h-4 w-4 text-[#6B7280] shrink-0" />
+                <Laptop className="h-4 w-4 text-ink3 shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-[#111827]">{s.device}</p>
-                  <p className="text-xs text-[#6B7280] truncate">
+                  <p className="text-sm font-medium text-ink">{s.device}</p>
+                  <p className="text-xs text-ink3 truncate">
                     {new Date(s.lastActiveAt).toLocaleString()}
                     {s.ipAddress ? ` · ${s.ipAddress}` : ''}
                   </p>

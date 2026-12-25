@@ -123,10 +123,10 @@ export function BookMeetingDialog({ onClose, guest, conversationId, moving }: Pr
     >
       <Card className="w-full max-w-md max-h-full overflow-y-auto p-5 space-y-4">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold text-[#111827] truncate">
+          <h2 className="text-sm font-semibold text-ink truncate">
             {moving ? `Move ${moving.title}` : 'Book meeting'}
           </h2>
-          <button type="button" aria-label="Close" onClick={onClose} className="text-[#6B7280]">
+          <button type="button" aria-label="Close" onClick={onClose} className="text-ink3">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -134,7 +134,7 @@ export function BookMeetingDialog({ onClose, guest, conversationId, moving }: Pr
         {!moving && (
           <>
             {(settings?.types.length ?? 0) > 1 && (
-              <label className="block space-y-1.5 text-xs font-medium text-[#374151]">
+              <label className="block space-y-1.5 text-xs font-medium text-ink2">
                 <span>Meeting type</span>
                 <select
                   value={type?.id}
@@ -143,7 +143,7 @@ export function BookMeetingDialog({ onClose, guest, conversationId, moving }: Pr
                     setChosenLength(null);
                     setSlot(null);
                   }}
-                  className="w-full h-9 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm font-normal"
+                  className="w-full h-9 rounded-lg border border-line bg-surface px-3 text-sm font-normal"
                 >
                   {settings?.types.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -186,7 +186,7 @@ export function BookMeetingDialog({ onClose, guest, conversationId, moving }: Pr
           />
           {!moving && (
             <div className="space-y-1.5">
-              <label htmlFor="meeting-length" className="block text-xs font-medium text-[#374151]">
+              <label htmlFor="meeting-length" className="block text-xs font-medium text-ink2">
                 Length
               </label>
               <select
@@ -196,7 +196,7 @@ export function BookMeetingDialog({ onClose, guest, conversationId, moving }: Pr
                   setChosenLength(Number(e.target.value));
                   setSlot(null);
                 }}
-                className="w-full h-9 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm"
+                className="w-full h-9 rounded-lg border border-line bg-surface px-3 text-sm"
               >
                 {[...new Set([...LENGTHS, minutes])].map((m) => (
                   <option key={m} value={m}>
@@ -209,17 +209,17 @@ export function BookMeetingDialog({ onClose, guest, conversationId, moving }: Pr
         </div>
 
         {availability.isError ? (
-          <p className="text-xs text-[#B91C1C]">{availability.error.message}</p>
+          <p className="text-xs text-red-700">{availability.error.message}</p>
         ) : !availability.data ? (
           <Skeleton className="h-24 w-full" />
         ) : free.length ? (
           <TimeGrid slots={free} timezone={timezone} value={slot} onChange={setSlot} />
         ) : (
-          <p className="text-xs text-[#6B7280] py-4 text-center">
+          <p className="text-xs text-ink3 py-4 text-center">
             No free times on this day within your booking hours.
           </p>
         )}
-        <p className="text-[11px] text-[#6B7280]">
+        <p className="text-[11px] text-ink3">
           Times are in {timezoneLabel(timezone)}.
           {settings && !settings.calendar
             ? ' Google Calendar isn’t connected, so no invitation will be sent.'

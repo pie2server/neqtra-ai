@@ -18,65 +18,43 @@
   --radius: 0.5rem;
 }
 
-.uf-nav-pill {
-  border-radius: 22px;
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 0 0 1px hsl(var(--border)), 0 10px 30px -12px rgba(0, 0, 0, 0.14);
-}
-
-.uf-btn-primary {
-  background-color: #141414;
-  color: #ffffff;
-  border-radius: 15px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  box-shadow:
-    inset 0 -2px 8px rgba(255, 255, 255, 0.16),
-    0 0 0 2px rgba(20, 20, 20, 0.14),
-    0 8px 18px -8px rgba(0, 0, 0, 0.35);
-  transition: all 180ms ease;
-}
-
-.uf-btn-primary:hover {
-  background-color: #1f1f1f;
-  box-shadow:
-    0 0 0 3px rgba(38, 217, 104, 0.45),
-    0 12px 24px -8px rgba(0, 0, 0, 0.4);
-}
-
-.uf-btn-secondary {
-  background-color: #ffffff;
-  color: #141414;
-  border-radius: 15px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  box-shadow:
-    inset 0 -1px 4px rgba(0, 0, 0, 0.14),
-    0 0 0 1px hsl(var(--border));
-  transition: all 180ms ease;
-}
-
-.uf-btn-secondary:hover {
-  background-color: #fafafa;
-}
-
-.eyebrow-pill {
-  display: inline-flex;
+.eyebrow-pill,
+.eyebrow {
+  display: flex;
   align-items: center;
-  gap: 0.5rem;
-  border-radius: 9999px;
-  border: 1px solid #e0e0e0;
-  background-color: #ffffff;
-  padding: 0.25rem 0.875rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: #141414;
+  gap: 0.6rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: rgb(var(--ink3));
+}
+
+.eyebrow-pill::before,
+.eyebrow::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: none;
+  transform: rotate(45deg);
+  background: #39c95a;
 }
 
 .kpi-serif {
-  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  font-family: 'Funnel Display', 'Geist', system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
+}
+
+html.night {
+  --background: 230 54% 5%;
+  --foreground: 229 65% 97%;
+  --card: 230 46% 10%;
+  --primary: 235 100% 65%;
+  --secondary: 229 41% 16%;
+  --muted: 229 41% 16%;
+  --muted-foreground: 227 25% 66%;
+  --border: 228 39% 20%;
+  --input: 228 39% 20%;
+  --sidebar-background: 230 46% 8%;
+  --sidebar-accent: 229 41% 16%;
+  --sidebar-border: 228 39% 20%;
 }

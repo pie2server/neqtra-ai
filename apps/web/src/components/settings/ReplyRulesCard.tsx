@@ -96,14 +96,14 @@ export function ReplyRulesCard() {
     >
       <Card className="p-6 space-y-4">
         <div>
-          <h2 className="text-sm font-semibold text-[#111827]">Always ask me first</h2>
-          <p className="text-xs text-[#6B7280] mt-0.5">
+          <h2 className="text-sm font-semibold text-ink">Always ask me first</h2>
+          <p className="text-xs text-ink3 mt-0.5">
             When a customer’s email contains one of these words, the agent’s reply waits for your
             approval, even if it normally sends by itself. Applies to {workspace.name}.
           </p>
         </div>
         <label className="block space-y-1.5">
-          <span className="block text-xs font-medium text-[#374151]">Words, separated by commas</span>
+          <span className="block text-xs font-medium text-ink2">Words, separated by commas</span>
           <textarea
             rows={2}
             disabled={!canEdit}
@@ -113,10 +113,10 @@ export function ReplyRulesCard() {
             onChange={(e) =>
               setRules((r) => ({ ...r, escalationRules: { keywords: e.target.value } }))
             }
-            className="w-full rounded-lg border border-[#E5E7EB] p-3 text-sm text-[#111827]"
+            className="w-full rounded-lg border border-line p-3 text-sm text-ink"
           />
         </label>
-        <p className="text-xs text-[#6B7280]">
+        <p className="text-xs text-ink3">
           Complaints, requests to stop emailing, and messages the AI is unsure about are never
           answered automatically.
         </p>
@@ -124,8 +124,8 @@ export function ReplyRulesCard() {
 
       <Card className="p-6 space-y-5">
         <div>
-          <h2 className="text-sm font-semibold text-[#111827]">After a missed or cancelled meeting</h2>
-          <p className="text-xs text-[#6B7280] mt-0.5">
+          <h2 className="text-sm font-semibold text-ink">After a missed or cancelled meeting</h2>
+          <p className="text-xs text-ink3 mt-0.5">
             The message is put in your approvals. It is sent only when you approve it, and only if
             there is an email conversation with that customer.
           </p>
@@ -134,8 +134,8 @@ export function ReplyRulesCard() {
           <div key={key} className="space-y-2">
             <div className="flex items-center justify-between gap-4">
               <div>
-                <p className="text-xs font-semibold text-[#111827]">{title}</p>
-                <p className="text-xs text-[#6B7280]">{help}</p>
+                <p className="text-xs font-semibold text-ink">{title}</p>
+                <p className="text-xs text-ink3">{help}</p>
               </div>
               <Switch
                 ariaLabel={title}
@@ -153,7 +153,7 @@ export function ReplyRulesCard() {
                 aria-label={`Message: ${title}`}
                 value={rules.meetingFlows[`${key}Template`]}
                 onChange={(e) => setFlows({ [`${key}Template`]: e.target.value })}
-                className="w-full rounded-lg border border-[#E5E7EB] p-3 text-sm text-[#111827]"
+                className="w-full rounded-lg border border-line p-3 text-sm text-ink"
               />
             )}
           </div>

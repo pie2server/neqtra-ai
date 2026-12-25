@@ -35,7 +35,7 @@ export function SlotPicker({
 
   if (!active) {
     return (
-      <p className="text-sm text-[#6B7280] py-8 text-center">
+      <p className="text-sm text-ink3 py-8 text-center">
         There are no free times at the moment.
       </p>
     );
@@ -46,7 +46,7 @@ export function SlotPicker({
     onChange(null);
   };
   const arrow =
-    'h-8 w-8 shrink-0 grid place-items-center rounded-md text-[#4B5563] hover:bg-[#F1F3F6] disabled:opacity-30 disabled:pointer-events-none';
+    'h-8 w-8 shrink-0 grid place-items-center rounded-md text-ink2 hover:bg-well2 disabled:opacity-30 disabled:pointer-events-none';
 
   return (
     <div className="space-y-4">
@@ -80,8 +80,8 @@ export function SlotPicker({
                 className={cn(
                   'rounded-lg border py-2 text-center transition-colors',
                   isActive
-                    ? 'bg-[#111827] text-white border-[#111827]'
-                    : 'bg-white text-[#111827] border-[#E5E7EB] hover:border-[#111827]'
+                    ? 'bg-strong text-white border-strong'
+                    : 'bg-surface text-ink border-line hover:border-strong'
                 )}
               >
                 <span className="block text-[11px] opacity-70">{part({ weekday: 'short' })}</span>
@@ -128,8 +128,8 @@ export function TimeGrid({
           className={cn(
             'h-9 rounded-lg border text-xs font-medium transition-colors',
             slot === value
-              ? 'bg-[#111827] text-white border-[#111827]'
-              : 'bg-white text-[#111827] border-[#E5E7EB] hover:border-[#111827]'
+              ? 'bg-strong text-white border-strong'
+              : 'bg-surface text-ink border-line hover:border-strong'
           )}
         >
           {formatTime(slot, timezone)}

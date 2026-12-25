@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-do
 import { useAuthStore } from './store/auth';
 import { useFreshProfile } from './hooks/useSession';
 import { useNotificationClicks } from './hooks/useNotificationClicks';
+import { useNightLook } from './styles/corbel-shell-theme';
 import { ToastContainer } from './components/ui/ToastContainer';
 import { BrandLoader } from './components/ui/BrandLoader';
 import { PublicLayout } from './layouts/PublicLayout';
@@ -151,6 +152,7 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
 
 export function App() {
   useNotificationClicks();
+  useNightLook(useLocation().pathname);
   const [booting, setBooting] = useState(() => isMobileViewport());
 
   useEffect(() => {

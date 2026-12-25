@@ -24,7 +24,7 @@ const STEPS = {
 export function InstallSteps() {
   const { prompt } = useInstall();
   if (isInstalled()) {
-    return <p className="text-sm text-[#047857]">You’re using the installed app.</p>;
+    return <p className="text-sm text-emerald-700">You’re using the installed app.</p>;
   }
   if (prompt) {
     return (
@@ -41,7 +41,7 @@ export function InstallSteps() {
   }
   const steps = STEPS[isIphone ? 'iphone' : isAndroid ? 'android' : 'computer'];
   return (
-    <ol className="list-decimal pl-5 space-y-2 text-sm text-[#374151]">
+    <ol className="list-decimal pl-5 space-y-2 text-sm text-ink2">
       {steps.map((step) => (
         <li key={step}>{step}</li>
       ))}

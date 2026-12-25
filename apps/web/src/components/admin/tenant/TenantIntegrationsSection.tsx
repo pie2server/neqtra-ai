@@ -39,7 +39,7 @@ export function TenantIntegrationsSection({ org }: { org: TenantDetailDTO }) {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-4 py-2.5 text-xs text-[#374151] flex items-center justify-between gap-3">
+      <div className="rounded-xl border border-line bg-well px-4 py-2.5 text-xs text-ink2 flex items-center justify-between gap-3">
         <span>
           Sanitized view only: encrypted OAuth refresh tokens, API secrets, and raw webhook secrets remain redacted server-side.
         </span>
@@ -49,7 +49,7 @@ export function TenantIntegrationsSection({ org }: { org: TenantDetailDTO }) {
       </div>
 
       <Card className="p-4 space-y-3">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-ink3">
           Connected Tenant Integrations ({org.integrations.length})
         </h3>
 
@@ -63,7 +63,7 @@ export function TenantIntegrationsSection({ org }: { org: TenantDetailDTO }) {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-[#E5E7EB] text-[11px] uppercase tracking-wider text-[#6B7280]">
+                <tr className="border-b border-line text-[11px] uppercase tracking-wider text-ink3">
                   <th className="py-2 pr-3">Provider</th>
                   <th className="py-2 px-3">Account</th>
                   <th className="py-2 px-3">Status</th>
@@ -71,23 +71,23 @@ export function TenantIntegrationsSection({ org }: { org: TenantDetailDTO }) {
                   <th className="py-2 pl-3 text-right">Workflow Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F0F0F0]">
+              <tbody className="divide-y divide-line">
                 {org.integrations.map((intg) => (
                   <tr key={intg.id}>
                     <td className="py-2.5 pr-3">
-                      <p className="font-semibold text-[#111827]">{intg.displayName}</p>
-                      <p className="text-[11px] font-mono text-[#6B7280]">
+                      <p className="font-semibold text-ink">{intg.displayName}</p>
+                      <p className="text-[11px] font-mono text-ink3">
                         {intg.provider} · secret v{intg.webhookSecretVersion}
                       </p>
                     </td>
-                    <td className="py-2.5 px-3 text-[11px] text-[#374151]">
+                    <td className="py-2.5 px-3 text-[11px] text-ink2">
                       {intg.accountEmail ?? 'Token / Key auth'}
                     </td>
                     <td className="py-2.5 px-3">
                       <StatusIndicator status={intg.status} />
                     </td>
                     <td className="py-2.5 px-3 max-w-xs">
-                      <p className="text-[11px] text-[#6B7280]">
+                      <p className="text-[11px] text-ink3">
                         {intg.lastSyncedAt
                           ? `Synced ${new Date(intg.lastSyncedAt).toLocaleString()}`
                           : 'Never synced'}
@@ -124,22 +124,22 @@ export function TenantIntegrationsSection({ org }: { org: TenantDetailDTO }) {
       </Card>
 
       <Card className="p-4 space-y-3">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-ink3">
           Recent Webhook Delivery Failures ({org.webhookFailures.length})
         </h3>
         {org.webhookFailures.length === 0 ? (
-          <p className="text-xs text-[#6B7280] py-3">Zero unverified or failed inbound webhook events recorded.</p>
+          <p className="text-xs text-ink3 py-3">Zero unverified or failed inbound webhook events recorded.</p>
         ) : (
-          <div className="divide-y divide-[#F0F0F0] text-xs">
+          <div className="divide-y divide-line text-xs">
             {org.webhookFailures.map((w) => (
               <div key={w.id} className="py-2 flex items-center justify-between gap-2">
                 <div>
-                  <p className="font-mono font-semibold text-[#111827]">
+                  <p className="font-mono font-semibold text-ink">
                     {w.provider} · {w.eventType ?? 'event'}
                   </p>
                   <p className="text-[11px] text-rose-700">{w.error ?? 'Signature verification failed'}</p>
                 </div>
-                <span className="text-[11px] text-[#6B7280]">
+                <span className="text-[11px] text-ink3">
                   {new Date(w.createdAt).toLocaleString()}
                 </span>
               </div>

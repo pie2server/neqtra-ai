@@ -11,31 +11,31 @@ export function ToastContainer() {
       {toasts.map((t) => {
         const icon =
           t.variant === 'success' ? (
-            <CheckCircle2 className="h-4 w-4 text-[#059669] shrink-0 mt-0.5" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
           ) : t.variant === 'error' ? (
-            <AlertCircle className="h-4 w-4 text-[#DC2626] shrink-0 mt-0.5" />
+            <AlertCircle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
           ) : t.variant === 'warning' ? (
-            <AlertTriangle className="h-4 w-4 text-[#D97706] shrink-0 mt-0.5" />
+            <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
           ) : (
-            <Info className="h-4 w-4 text-[#2563EB] shrink-0 mt-0.5" />
+            <Info className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />
           );
 
         return (
           <div
             key={t.id}
             role={t.variant === 'error' ? 'alert' : undefined}
-            className="bg-white border border-[#E5E7EB] rounded-xl shadow-elevated p-3.5 flex items-start gap-3"
+            className="bg-surface border border-line rounded-xl shadow-elevated p-3.5 flex items-start gap-3"
           >
             {icon}
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-semibold text-[#111827]">{t.title}</p>
+              <p className="text-xs font-semibold text-ink">{t.title}</p>
               {t.description && (
-                <p className="text-xs text-[#6B7280] mt-0.5 leading-snug break-words">{t.description}</p>
+                <p className="text-xs text-ink3 mt-0.5 leading-snug break-words">{t.description}</p>
               )}
             </div>
             <button
               onClick={() => dismiss(t.id)}
-              className="text-[#9CA3AF] hover:text-[#4B5563]"
+              className="text-ink4 hover:text-ink2"
               aria-label="Dismiss notification"
             >
               <X className="h-3.5 w-3.5" />

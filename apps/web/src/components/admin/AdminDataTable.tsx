@@ -52,7 +52,7 @@ export function AdminDataTable<T>({
   }
 
   return (
-    <Card className="overflow-hidden w-full max-w-full min-w-0 rounded-[22px] border-[var(--cb-line,rgba(20,32,42,0.09))] bg-white/80 backdrop-blur-md shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_18px_36px_-26px_rgba(28,60,82,0.22)]">
+    <Card className="overflow-hidden w-full max-w-full min-w-0 rounded-[22px] border-[var(--cb-line,rgba(20,32,42,0.09))] bg-surface/80 backdrop-blur-md shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_18px_36px_-26px_rgba(28,60,82,0.22)]">
       <div className="overflow-x-auto w-full">
         <table className="w-full text-left border-collapse">
           <thead>
@@ -111,7 +111,7 @@ export function AdminDataTable<T>({
                   key={rowKey(row)}
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
                   className={cn(
-                    'text-xs text-[var(--cb-text,#14202a)] transition-colors hover:bg-white/70',
+                    'text-xs text-[var(--cb-text,#14202a)] transition-colors hover:bg-surface/70',
                     onRowClick && 'cursor-pointer'
                   )}
                 >
@@ -161,7 +161,7 @@ export function TablePager({
           aria-label="Previous page"
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
-          className="p-1.5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/90 disabled:opacity-40 hover:bg-white transition-colors"
+          className="p-1.5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/90 disabled:opacity-40 hover:bg-surface transition-colors"
         >
           <ChevronLeft className="h-3.5 w-3.5" />
         </button>
@@ -170,7 +170,7 @@ export function TablePager({
           aria-label="Next page"
           disabled={page >= totalPages}
           onClick={() => onPageChange(page + 1)}
-          className="p-1.5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-white/90 disabled:opacity-40 hover:bg-white transition-colors"
+          className="p-1.5 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/90 disabled:opacity-40 hover:bg-surface transition-colors"
         >
           <ChevronRight className="h-3.5 w-3.5" />
         </button>

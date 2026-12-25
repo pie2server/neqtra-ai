@@ -258,8 +258,8 @@ export function LeadsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-display font-bold text-[#111827]">Leads CRM</h1>
-          <p className="text-xs text-[#6B7280] mt-0.5">
+          <h1 className="text-xl font-display font-bold text-ink">Leads CRM</h1>
+          <p className="text-xs text-ink3 mt-0.5">
             Track, score, assign, and convert qualified prospects across your workspace.
           </p>
         </div>
@@ -274,7 +274,7 @@ export function LeadsPage() {
               </Button>
             }
           >
-            <p className="text-[11px] font-semibold text-[#111827] mb-2">Visible columns</p>
+            <p className="text-[11px] font-semibold text-ink mb-2">Visible columns</p>
             <div className="space-y-1.5 text-xs">
               {(
                 [
@@ -287,9 +287,9 @@ export function LeadsPage() {
               ).map(([key, label]) => (
                 <label
                   key={key}
-                  className="flex items-center justify-between gap-2 px-1.5 py-1 rounded hover:bg-[#F1F3F6] cursor-pointer"
+                  className="flex items-center justify-between gap-2 px-1.5 py-1 rounded hover:bg-well2 cursor-pointer"
                 >
-                  <span className="text-[#374151]">{label}</span>
+                  <span className="text-ink2">{label}</span>
                   <input
                     type="checkbox"
                     checked={visibleCols[key]}
@@ -300,7 +300,7 @@ export function LeadsPage() {
                         persistColsMutation.mutate(next);
                       }
                     }}
-                    className="accent-[#059669]"
+                    className="accent-emerald-600"
                   />
                 </label>
               ))}
@@ -320,8 +320,8 @@ export function LeadsPage() {
 
       {/* Duplicate Detection Banner */}
       {duplicatesQuery.data && duplicatesQuery.data.length > 0 && (
-        <Card className="p-3.5 bg-[#FFFBEB] border-[#FDE68A] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs text-[#92400E]">
+        <Card className="p-3.5 bg-amber-50 border-amber-200 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-amber-800">
             <GitMerge className="h-4 w-4" />
             <span>
               <strong>{duplicatesQuery.data.length}</strong> duplicate email group(s) detected.
@@ -345,7 +345,7 @@ export function LeadsPage() {
       )}
 
       <Card className="overflow-hidden">
-        <div className="p-4 border-b border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3">
+        <div className="p-4 border-b border-line flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <SearchInput
               value={search}
@@ -373,7 +373,7 @@ export function LeadsPage() {
 
           {selectedIds.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-medium text-[#111827]">
+              <span className="text-xs font-medium text-ink">
                 {selectedIds.length} selected
               </span>
               <Button
@@ -463,17 +463,17 @@ export function LeadsPage() {
                         size="sm"
                       />
                       <div className="min-w-0">
-                        <p className="font-semibold text-[#111827] group-hover:text-[#059669] truncate">
+                        <p className="font-semibold text-ink group-hover:text-emerald-600 truncate">
                           {l.contact.firstName} {l.contact.lastName ?? ''}
                         </p>
-                        <p className="text-[11px] text-[#6B7280] truncate">{l.contact.email ?? l.contact.phone ?? '—'}</p>
+                        <p className="text-[11px] text-ink3 truncate">{l.contact.email ?? l.contact.phone ?? '—'}</p>
                       </div>
                     </Link>
                     <button
                       type="button"
                       onClick={() => setSelectedLead(l)}
                       title="Quick preview"
-                      className="h-7 w-7 rounded-md text-[#6B7280] hover:text-[#111827] hover:bg-[#F1F3F6] flex items-center justify-center shrink-0"
+                      className="h-7 w-7 rounded-md text-ink3 hover:text-ink hover:bg-well2 flex items-center justify-center shrink-0"
                     >
                       <Eye className="h-3.5 w-3.5" />
                     </button>
@@ -551,44 +551,44 @@ export function LeadsPage() {
       >
         {selectedLead && (
           <div className="space-y-4 text-xs">
-            <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-[#FAFAFA] border border-[#E5E7EB]">
+            <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-well border border-line">
               <div>
-                <p className="text-[11px] text-[#6B7280]">Stage</p>
-                <p className="font-semibold text-[#111827] mt-0.5">
+                <p className="text-[11px] text-ink3">Stage</p>
+                <p className="font-semibold text-ink mt-0.5">
                   {selectedLead.stage?.name ?? selectedLead.status}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] text-[#6B7280]">Score</p>
-                <p className="font-semibold text-[#111827] mt-0.5">{selectedLead.score}/100</p>
+                <p className="text-[11px] text-ink3">Score</p>
+                <p className="font-semibold text-ink mt-0.5">{selectedLead.score}/100</p>
               </div>
               <div>
-                <p className="text-[11px] text-[#6B7280]">Deal Value</p>
-                <p className="font-semibold text-[#111827] mt-0.5">
+                <p className="text-[11px] text-ink3">Deal Value</p>
+                <p className="font-semibold text-ink mt-0.5">
                   {selectedLead.dealValueCents
                     ? `$${(selectedLead.dealValueCents / 100).toLocaleString()}`
                     : 'Not set'}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] text-[#6B7280]">Company</p>
-                <p className="font-semibold text-[#111827] mt-0.5">
+                <p className="text-[11px] text-ink3">Company</p>
+                <p className="font-semibold text-ink mt-0.5">
                   {selectedLead.contact.company || '—'}
                 </p>
               </div>
             </div>
             <div>
-              <p className="text-[11px] font-semibold text-[#111827] mb-1">Title</p>
-              <p className="text-[#4B5563]">{selectedLead.contact.jobTitle || 'No job title recorded'}</p>
+              <p className="text-[11px] font-semibold text-ink mb-1">Title</p>
+              <p className="text-ink2">{selectedLead.contact.jobTitle || 'No job title recorded'}</p>
             </div>
             <div className="flex items-center justify-between pt-2">
               <div>
-                <p className="text-[11px] font-semibold text-[#111827] mb-1">Lead Source</p>
-                <p className="text-[#4B5563]">{selectedLead.source || 'Manual / CRM'}</p>
+                <p className="text-[11px] font-semibold text-ink mb-1">Lead Source</p>
+                <p className="text-ink2">{selectedLead.source || 'Manual / CRM'}</p>
               </div>
               <Link
                 to={`/app/leads/${selectedLead.id}`}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#059669] hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 hover:underline"
               >
                 Open Full Record →
               </Link>
@@ -695,7 +695,7 @@ export function LeadsPage() {
           rows={6}
           value={csvText}
           onChange={(e) => setCsvText(e.target.value)}
-          className="w-full rounded-lg border border-[#E5E7EB] p-3 font-mono text-xs"
+          className="w-full rounded-lg border border-line p-3 font-mono text-xs"
         />
       </Modal>
     </div>

@@ -14,8 +14,8 @@ export function ModuleStagePage({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-display font-bold text-[#111827]">{title}</h1>
-          <p className="text-xs text-[#6B7280] mt-0.5">{description}</p>
+          <h1 className="text-xl font-display font-bold text-ink">{title}</h1>
+          <p className="text-xs text-ink3 mt-0.5">{description}</p>
         </div>
         <Badge variant="neutral">{stage}</Badge>
       </div>

@@ -543,10 +543,10 @@ export function AutomationPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-display font-bold text-[#111827]">
+          <h1 className="text-xl font-display font-bold text-ink">
             Automation & Workflow Engine
           </h1>
-          <p className="text-xs text-[#6B7280] mt-0.5">
+          <p className="text-xs text-ink3 mt-0.5">
             Visual DAG workflows, immutable versioning, human approval gates, and automated sales
             sequences.
           </p>
@@ -619,7 +619,7 @@ export function AutomationPage() {
               className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
                 tab === t.id
                   ? 'bg-[var(--cb-pill,#14202a)] text-[var(--cb-on-pill,#f3f7f8)] shadow-sm'
-                  : 'bg-white/75 text-[var(--cb-muted,#4c5a65)] border border-[var(--cb-line,rgba(20,32,42,0.09))] hover:bg-white hover:text-[var(--cb-text,#14202a)]'
+                  : 'bg-surface/75 text-[var(--cb-muted,#4c5a65)] border border-[var(--cb-line,rgba(20,32,42,0.09))] hover:bg-surface hover:text-[var(--cb-text,#14202a)]'
               }`}
             >
               <Icon className="h-3.5 w-3.5" /> {t.label}
@@ -646,15 +646,15 @@ export function AutomationPage() {
                   onClick={() => setStatusFilter(f.id)}
                   className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${
                     statusFilter === f.id
-                      ? 'bg-white text-[#111827] shadow-card'
-                      : 'text-[#6B7280] hover:text-[#111827]'
+                      ? 'bg-surface text-ink shadow-card'
+                      : 'text-ink3 hover:text-ink'
                   }`}
                 >
                   {f.label}
                 </button>
               ))}
             </div>
-            <p className="text-[11px] text-[#6B7280]">
+            <p className="text-[11px] text-ink3">
               {(workflowsQuery.data ?? []).filter((w) => statusFilter === 'all' || w.status === statusFilter).length} workflows
             </p>
           </div>
@@ -680,13 +680,13 @@ export function AutomationPage() {
               <Card key={wf.id} className="p-4 flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-semibold text-[#111827]">{wf.name}</h3>
+                    <h3 className="text-sm font-semibold text-ink">{wf.name}</h3>
                     <Badge variant={wf.status === 'ACTIVE' ? 'success' : 'neutral'}>
                       {wf.status}
                     </Badge>
                     <Badge variant="brand">v{wf.version}</Badge>
                   </div>
-                  <p className="text-xs text-[#6B7280] mt-0.5">
+                  <p className="text-xs text-ink3 mt-0.5">
                     Trigger: {wf.triggerType} · {wf.totalExecutions} runs ({wf.successfulExecutions} succeeded)
                   </p>
                 </div>
@@ -723,7 +723,7 @@ export function AutomationPage() {
                   </Button>
                   <button
                     onClick={() => deleteWorkflowMutation.mutate(wf.id)}
-                    className="p-1.5 text-[#6B7280] hover:text-[#DC2626]"
+                    className="p-1.5 text-ink3 hover:text-red-600"
                     aria-label="Delete workflow"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -743,7 +743,7 @@ export function AutomationPage() {
               value={builderName}
               onChange={(e) => setBuilderName(e.target.value)}
               aria-label="Workflow name"
-              className="text-sm font-semibold text-[#111827] border border-[#E5E7EB] rounded-lg px-3 h-8 w-full sm:w-96 min-w-0"
+              className="text-sm font-semibold text-ink border border-line rounded-lg px-3 h-8 w-full sm:w-96 min-w-0"
             />
             <div className="flex items-center gap-2">
               <Button
@@ -778,7 +778,7 @@ export function AutomationPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             {/* Left: Node Library */}
             <Card className="lg:col-span-3 p-3.5 space-y-2 h-fit">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-ink3">
                 Node Library (Click to Add)
               </p>
               <div className="space-y-1.5">
@@ -786,26 +786,26 @@ export function AutomationPage() {
                   <button
                     key={`${item.type}-${item.label}`}
                     onClick={() => addNodeToCanvas(item)}
-                    className="w-full text-left p-2.5 rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-xs transition-colors"
+                    className="w-full text-left p-2.5 rounded-lg border border-line bg-surface hover:bg-well text-xs transition-colors"
                   >
-                    <p className="font-semibold text-[#111827]">{item.label}</p>
-                    <p className="text-[10px] text-[#6B7280]">{item.group}</p>
+                    <p className="font-semibold text-ink">{item.label}</p>
+                    <p className="text-[10px] text-ink3">{item.group}</p>
                   </button>
                 ))}
               </div>
             </Card>
 
             {/* Center: Interactive 2D Drag-and-Drop DAG Canvas */}
-            <Card className="lg:col-span-6 p-4 bg-[#FAFAFA] flex flex-col gap-3">
+            <Card className="lg:col-span-6 p-4 bg-well flex flex-col gap-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-ink3">
                   Drag nodes to reposition · {builderNodes.length} nodes · {builderEdges.length} branches
                 </p>
                 <Button size="sm" variant="secondary" onClick={autoArrangeNodes}>
                   Auto-arrange
                 </Button>
               </div>
-              <div className="relative w-full h-[460px] rounded-xl border border-[#E5E7EB] bg-white overflow-auto select-none">
+              <div className="relative w-full h-[460px] rounded-xl border border-line bg-surface overflow-auto select-none">
                 {(() => {
                   const canvasWidth = Math.max(
                     760,
@@ -920,16 +920,16 @@ export function AutomationPage() {
                               setDraggingKey(node.nodeKey);
                             }}
                             style={{ left: x, top: y, width: 210 }}
-                            className={`absolute p-3 rounded-xl border bg-white shadow-card cursor-grab active:cursor-grabbing transition-shadow ${
+                            className={`absolute p-3 rounded-xl border bg-surface shadow-card cursor-grab active:cursor-grabbing transition-shadow ${
                               active
-                                ? 'border-[#111827] ring-2 ring-[#111827]/20 z-10'
-                                : 'border-[#E5E7EB] hover:border-[#9CA3AF]'
+                                ? 'border-strong ring-2 ring-strong/20 z-10'
+                                : 'border-line hover:border-line2'
                             }`}
                           >
                             <div className="flex items-center justify-between gap-1.5">
                               <span className="inline-flex items-center gap-1 min-w-0">
-                                <GripVertical className="h-3.5 w-3.5 text-[#6B7280] shrink-0" />
-                                <span className="text-xs font-semibold text-[#111827] truncate">
+                                <GripVertical className="h-3.5 w-3.5 text-ink3 shrink-0" />
+                                <span className="text-xs font-semibold text-ink truncate">
                                   {node.label}
                                 </span>
                               </span>
@@ -937,7 +937,7 @@ export function AutomationPage() {
                                 {node.nodeType}
                               </Badge>
                             </div>
-                            <p className="text-[10px] font-mono text-[#6B7280] mt-1 truncate">
+                            <p className="text-[10px] font-mono text-ink3 mt-1 truncate">
                               {node.nodeKey} ({x}, {y})
                             </p>
                           </div>
@@ -951,11 +951,11 @@ export function AutomationPage() {
 
             {/* Right: Node Inspector */}
             <Card className="lg:col-span-3 p-4 space-y-3 h-fit">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-ink3">
                 Node Configuration
               </p>
               {!selectedNode ? (
-                <p className="text-xs text-[#6B7280]">Select a node on the canvas to configure it.</p>
+                <p className="text-xs text-ink3">Select a node on the canvas to configure it.</p>
               ) : (
                 <div className="space-y-3">
                   <Input
@@ -970,7 +970,7 @@ export function AutomationPage() {
                     }
                   />
                   <div>
-                    <label className="block text-xs font-medium text-[#374151] mb-1">
+                    <label className="block text-xs font-medium text-ink2 mb-1">
                       JSON Config
                     </label>
                     <textarea
@@ -989,12 +989,12 @@ export function AutomationPage() {
                           // wait for valid json
                         }
                       }}
-                      className="w-full rounded-lg border border-[#E5E7EB] p-2 font-mono text-[11px]"
+                      className="w-full rounded-lg border border-line p-2 font-mono text-[11px]"
                     />
                   </div>
-                  <div className="space-y-2 pt-1 border-t border-[#E5E7EB]">
+                  <div className="space-y-2 pt-1 border-t border-line">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-semibold text-[#111827] flex items-center gap-1">
+                      <span className="text-[11px] font-semibold text-ink flex items-center gap-1">
                         <GitBranch className="h-3.5 w-3.5" /> Outgoing Branches
                       </span>
                       {builderNodes.length > 1 && (
@@ -1019,7 +1019,7 @@ export function AutomationPage() {
                               },
                             ]);
                           }}
-                          className="text-[11px] font-semibold text-[#059669] hover:underline"
+                          className="text-[11px] font-semibold text-emerald-600 hover:underline"
                         >
                           + Add Branch
                         </button>
@@ -1031,7 +1031,7 @@ export function AutomationPage() {
                       .map(({ edge, idx }) => (
                         <div
                           key={`${edge.sourceNodeKey}-${idx}`}
-                          className="rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] p-2 space-y-1.5"
+                          className="rounded-lg border border-line bg-well p-2 space-y-1.5"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <select
@@ -1045,7 +1045,7 @@ export function AutomationPage() {
                                   )
                                 );
                               }}
-                              className="h-7 rounded border border-[#E5E7EB] bg-white px-2 text-[11px]"
+                              className="h-7 rounded border border-line bg-surface px-2 text-[11px]"
                             >
                               <option value="default">default</option>
                               <option value="true">true</option>
@@ -1058,7 +1058,7 @@ export function AutomationPage() {
                               onClick={() =>
                                 setBuilderEdges((es) => es.filter((_, i) => i !== idx))
                               }
-                              className="text-[11px] text-[#DC2626] hover:underline"
+                              className="text-[11px] text-red-600 hover:underline"
                             >
                               Remove
                             </button>
@@ -1074,7 +1074,7 @@ export function AutomationPage() {
                                 )
                               );
                             }}
-                            className="w-full h-7 rounded border border-[#E5E7EB] bg-white px-2 text-[11px]"
+                            className="w-full h-7 rounded border border-line bg-surface px-2 text-[11px]"
                           >
                             {builderNodes
                               .filter((n) => n.nodeKey !== selectedNode.nodeKey)
@@ -1121,8 +1121,8 @@ export function AutomationPage() {
             <Card key={tpl.key} className="p-5 flex flex-col justify-between gap-4">
               <div>
                 <Badge variant="neutral">{tpl.category}</Badge>
-                <h3 className="text-sm font-semibold text-[#111827] mt-2">{tpl.name}</h3>
-                <p className="text-xs text-[#4B5563] mt-1.5 leading-relaxed">{tpl.description}</p>
+                <h3 className="text-sm font-semibold text-ink mt-2">{tpl.name}</h3>
+                <p className="text-xs text-ink2 mt-1.5 leading-relaxed">{tpl.description}</p>
               </div>
               <Button
                 size="sm"
@@ -1143,13 +1143,13 @@ export function AutomationPage() {
           {/* Rotation Capacity & Run Due Bar */}
           <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2.5 text-xs">
-              <span className="font-semibold text-[#111827]">Omnichannel Outbound Engine</span>
+              <span className="font-semibold text-ink">Omnichannel Outbound Engine</span>
               {rotationPoolQuery.data && (
                 <Badge variant={rotationPoolQuery.data.totalRemainingToday > 0 ? 'success' : 'warning'}>
                   Mailbox Pool: {rotationPoolQuery.data.totalRemainingToday} / {rotationPoolQuery.data.totalDailyCapacity} sends left today ({rotationPoolQuery.data.totalMailboxes} connected)
                 </Badge>
               )}
-              <span className="text-[#6B7280]">
+              <span className="text-ink3">
                 Supports Email (auto-rotated), LinkedIn &amp; WhatsApp with auto-stop on reply/booking.
               </span>
             </div>
@@ -1166,8 +1166,8 @@ export function AutomationPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <Card className="lg:col-span-5 p-5 space-y-3.5 h-fit">
               <div>
-                <h2 className="text-sm font-semibold text-[#111827]">Create Omnichannel Sequence</h2>
-                <p className="text-xs text-[#6B7280] mt-0.5">
+                <h2 className="text-sm font-semibold text-ink">Create Omnichannel Sequence</h2>
+                <p className="text-xs text-ink3 mt-0.5">
                   Use <code className="bg-gray-100 px-1 rounded">{'{{firstName}}'}</code> and{' '}
                   <code className="bg-gray-100 px-1 rounded">{'{{company}}'}</code> merge tags.
                 </p>
@@ -1179,7 +1179,7 @@ export function AutomationPage() {
                 onChange={(e) => setSeqName(e.target.value)}
               />
 
-              <div className="flex flex-wrap gap-3 text-xs text-[#374151]">
+              <div className="flex flex-wrap gap-3 text-xs text-ink2">
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
                   <input
                     type="checkbox"
@@ -1204,10 +1204,10 @@ export function AutomationPage() {
                 {seqSteps.map((step, idx) => (
                   <div
                     key={idx}
-                    className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-3 space-y-2"
+                    className="rounded-xl border border-line bg-well p-3 space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#111827]">Step {idx + 1}</span>
+                      <span className="text-xs font-semibold text-ink">Step {idx + 1}</span>
                       <div className="flex items-center gap-2">
                         <select
                           aria-label={`Step ${idx + 1} channel`}
@@ -1221,13 +1221,13 @@ export function AutomationPage() {
                               )
                             )
                           }
-                          className="h-7 rounded-md border border-[#E5E7EB] bg-white px-2 text-xs"
+                          className="h-7 rounded-md border border-line bg-surface px-2 text-xs"
                         >
                           <option value="email">Email (Rotated)</option>
                           <option value="linkedin">LinkedIn</option>
                           <option value="whatsapp">WhatsApp</option>
                         </select>
-                        <div className="flex items-center gap-1 text-xs text-[#6B7280]">
+                        <div className="flex items-center gap-1 text-xs text-ink3">
                           <span>Day</span>
                           <input
                             type="number"
@@ -1241,14 +1241,14 @@ export function AutomationPage() {
                                 )
                               )
                             }
-                            className="w-14 h-7 rounded-md border border-[#E5E7EB] bg-white px-2 text-xs"
+                            className="w-14 h-7 rounded-md border border-line bg-surface px-2 text-xs"
                           />
                         </div>
                         {seqSteps.length > 1 && (
                           <button
                             type="button"
                             onClick={() => setSeqSteps((prev) => prev.filter((_, i) => i !== idx))}
-                            className="text-[#9CA3AF] hover:text-rose-600"
+                            className="text-ink4 hover:text-rose-600"
                             title="Remove step"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -1266,7 +1266,7 @@ export function AutomationPage() {
                             prev.map((s, i) => (i === idx ? { ...s, subject: e.target.value } : s))
                           )
                         }
-                        className="w-full h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
+                        className="w-full h-8 rounded-lg border border-line bg-surface px-2.5 text-xs"
                       />
                     )}
                     <textarea
@@ -1280,7 +1280,7 @@ export function AutomationPage() {
                           )
                         )
                       }
-                      className="w-full rounded-lg border border-[#E5E7EB] bg-white p-2 text-xs"
+                      className="w-full rounded-lg border border-line bg-surface p-2 text-xs"
                     />
                   </div>
                 ))}
@@ -1327,8 +1327,8 @@ export function AutomationPage() {
                 <Card key={seq.id} className="p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h3 className="text-sm font-semibold text-[#111827]">{seq.name}</h3>
-                      <p className="text-xs text-[#6B7280] mt-0.5">
+                      <h3 className="text-sm font-semibold text-ink">{seq.name}</h3>
+                      <p className="text-xs text-ink3 mt-0.5">
                         {seq.steps.length} step{seq.steps.length === 1 ? '' : 's'} · {seq._count.enrollments} enrolled
                       </p>
                     </div>
@@ -1388,12 +1388,12 @@ export function AutomationPage() {
                               : 'Email';
                       return (
                         <div key={st.id} className="inline-flex items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 rounded-full border border-[#E5E7EB] bg-[#F9FAFB] px-2.5 py-1 text-[11px] font-medium text-[#374151]">
-                            <Icon className="h-3 w-3 text-[#4B5563]" />
+                          <span className="inline-flex items-center gap-1 rounded-full border border-line bg-well px-2.5 py-1 text-[11px] font-medium text-ink2">
+                            <Icon className="h-3 w-3 text-ink2" />
                             Day {st.delayDays} · {label}
                           </span>
                           {idx < seq.steps.length - 1 && (
-                            <span className="text-[11px] text-[#9CA3AF]">→</span>
+                            <span className="text-[11px] text-ink4">→</span>
                           )}
                         </div>
                       );
@@ -1407,24 +1407,24 @@ export function AutomationPage() {
           {/* Bulk Enroll Contacts Modal */}
           {enrollSeqId && (
             <div
-              className="fixed inset-0 z-50 bg-[#111827]/35 flex items-center justify-center p-4"
+              className="fixed inset-0 z-50 bg-[#060814]/35 flex items-center justify-center p-4"
               onClick={() => setEnrollSeqId(null)}
             >
               <div
-                className="w-full max-w-md bg-white border border-[#E5E7EB] rounded-2xl shadow-elevated p-5 space-y-4"
+                className="w-full max-w-md bg-surface border border-line rounded-2xl shadow-elevated p-5 space-y-4"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div>
-                  <h3 className="text-sm font-semibold text-[#111827]">Enroll Contacts in Sequence</h3>
-                  <p className="text-xs text-[#6B7280] mt-0.5">
+                  <h3 className="text-sm font-semibold text-ink">Enroll Contacts in Sequence</h3>
+                  <p className="text-xs text-ink3 mt-0.5">
                     Opted-out and already-enrolled contacts are automatically skipped.
                   </p>
                 </div>
-                <div className="max-h-64 overflow-y-auto divide-y divide-gray-100 border border-[#E5E7EB] rounded-xl">
+                <div className="max-h-64 overflow-y-auto divide-y divide-gray-100 border border-line rounded-xl">
                   {enrollContactsQuery.isLoading ? (
-                    <div className="p-4 text-xs text-[#6B7280]">Loading contacts…</div>
+                    <div className="p-4 text-xs text-ink3">Loading contacts…</div>
                   ) : (enrollContactsQuery.data ?? []).length === 0 ? (
-                    <div className="p-4 text-xs text-[#6B7280]">No contacts found in this workspace.</div>
+                    <div className="p-4 text-xs text-ink3">No contacts found in this workspace.</div>
                   ) : (
                     (enrollContactsQuery.data ?? []).map((c) => {
                       const checked = selectedContactIds.includes(c.id);
@@ -1444,10 +1444,10 @@ export function AutomationPage() {
                             className="rounded border-gray-300"
                           />
                           <div className="min-w-0 flex-1">
-                            <p className="font-medium text-[#111827] truncate">
+                            <p className="font-medium text-ink truncate">
                               {c.firstName} {c.lastName ?? ''}
                             </p>
-                            <p className="text-[11px] text-[#6B7280] truncate">
+                            <p className="text-[11px] text-ink3 truncate">
                               {c.email}
                               {c.company ? ` · ${c.company}` : ''}
                             </p>
@@ -1486,14 +1486,14 @@ export function AutomationPage() {
         <div className="space-y-5">
           {approvalsQuery.data && approvalsQuery.data.length > 0 && (
             <div className="space-y-2">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#D97706] flex items-center gap-1.5">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-amber-600 flex items-center gap-1.5">
                 <ShieldCheck className="h-4 w-4" /> Pending Workflow Approvals ({approvalsQuery.data.length})
               </h2>
               {approvalsQuery.data.map((ap) => (
-                <Card key={ap.id} className="p-4 flex flex-wrap items-center justify-between gap-3 border-[#FDE68A] bg-[#FFFBEB]">
+                <Card key={ap.id} className="p-4 flex flex-wrap items-center justify-between gap-3 border-amber-200 bg-amber-50">
                   <div>
-                    <p className="text-sm font-semibold text-[#111827]">{ap.actionSummary}</p>
-                    <p className="text-xs text-[#78350F]">Workflow: {ap.execution.workflow.name}</p>
+                    <p className="text-sm font-semibold text-ink">{ap.actionSummary}</p>
+                    <p className="text-xs text-amber-900">Workflow: {ap.execution.workflow.name}</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <Button
@@ -1516,15 +1516,15 @@ export function AutomationPage() {
           )}
 
           <div className="space-y-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-ink3">
               Recent Execution Runs
             </h2>
             {executionsQuery.data?.map((ex) => (
               <Card key={ex.id} className="p-4 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <p className="text-sm font-semibold text-[#111827]">{ex.workflow.name}</p>
-                    <p className="text-[11px] text-[#6B7280] font-mono">
+                    <p className="text-sm font-semibold text-ink">{ex.workflow.name}</p>
+                    <p className="text-[11px] text-ink3 font-mono">
                       {new Date(ex.startedAt).toLocaleString()} · {ex.durationMs}ms
                     </p>
                   </div>
@@ -1561,9 +1561,9 @@ export function AutomationPage() {
         subtitle="Runs this workflow against the backend execution engine with your saved nodes."
       >
         <div className="space-y-4 text-xs">
-          <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5 space-y-2">
-            <p className="font-semibold text-[#111827]">Execution Summary</p>
-            <p className="text-[#4B5563]">
+          <div className="rounded-xl border border-line bg-well p-3.5 space-y-2">
+            <p className="font-semibold text-ink">Execution Summary</p>
+            <p className="text-ink2">
               Nodes: <span className="font-mono font-semibold">{builderNodes.length}</span> · Edges:{' '}
               <span className="font-mono font-semibold">{builderEdges.length}</span>
             </p>
@@ -1571,12 +1571,12 @@ export function AutomationPage() {
               {builderNodes.map((n, idx) => (
                 <div
                   key={n.nodeKey}
-                  className="flex items-center justify-between rounded-lg bg-white border border-[#E5E7EB] px-2.5 py-1.5"
+                  className="flex items-center justify-between rounded-lg bg-surface border border-line px-2.5 py-1.5"
                 >
-                  <span className="font-medium text-[#111827]">
+                  <span className="font-medium text-ink">
                     {idx + 1}. {n.label}
                   </span>
-                  <span className="font-mono text-[10px] text-[#6B7280]">{n.nodeType}</span>
+                  <span className="font-mono text-[10px] text-ink3">{n.nodeType}</span>
                 </div>
               ))}
             </div>

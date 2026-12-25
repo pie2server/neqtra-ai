@@ -195,43 +195,43 @@ export function LiquidAuth({ mode, login, register }: LiquidAuthProps) {
                   <path data-part="surface" />
                 </clipPath>
                 <linearGradient id={`${id}-lime`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" stopColor="#d3ff57" />
-                  <stop offset=".28" stopColor="#caff00" />
-                  <stop offset=".7" stopColor="#c8ff00" />
-                  <stop offset="1" stopColor="#a3d600" />
+                  <stop offset="0" stopColor="#7683ff" />
+                  <stop offset=".28" stopColor="#5564ff" />
+                  <stop offset=".7" stopColor="#4c5bff" />
+                  <stop offset="1" stopColor="#2b37c4" />
                 </linearGradient>
                 <radialGradient id={`${id}-ball`} data-light cx=".58" cy=".42" r=".66" fx=".66" fy=".32">
-                  <stop offset="0" stopColor="#dcff62" />
-                  <stop offset=".22" stopColor="#cdf92f" />
-                  <stop offset=".62" stopColor="#bdef0a" />
-                  <stop offset=".88" stopColor="#a9dc00" />
-                  <stop offset="1" stopColor="#9bcc00" />
+                  <stop offset="0" stopColor="#a3acff" />
+                  <stop offset=".22" stopColor="#7f8bff" />
+                  <stop offset=".62" stopColor="#5a68ff" />
+                  <stop offset=".88" stopColor="#4250ea" />
+                  <stop offset="1" stopColor="#3542cf" />
                 </radialGradient>
                 <radialGradient id={`${id}-rim`}>
-                  <stop offset=".86" stopColor="#6f9600" stopOpacity="0" />
-                  <stop offset=".97" stopColor="#6f9600" stopOpacity=".13" />
-                  <stop offset="1" stopColor="#6f9600" stopOpacity=".06" />
+                  <stop offset=".86" stopColor="#131a70" stopOpacity="0" />
+                  <stop offset=".97" stopColor="#131a70" stopOpacity=".13" />
+                  <stop offset="1" stopColor="#131a70" stopOpacity=".06" />
                 </radialGradient>
                 <radialGradient id={`${id}-shine`} data-light cx=".6" cy=".32" r=".24" fx=".66" fy=".32" gradientUnits="objectBoundingBox">
-                  <stop offset="0" stopColor="#ecff96" stopOpacity=".8" />
-                  <stop offset=".4" stopColor="#e2ff78" stopOpacity=".36" />
-                  <stop offset="1" stopColor="#e6ff85" stopOpacity="0" />
+                  <stop offset="0" stopColor="#e3e6ff" stopOpacity=".8" />
+                  <stop offset=".4" stopColor="#c5cbff" stopOpacity=".36" />
+                  <stop offset="1" stopColor="#c5cbff" stopOpacity="0" />
                 </radialGradient>
                 <radialGradient id={`${id}-shade`}>
-                  <stop offset=".7" stopColor="#5f8400" stopOpacity=".17" />
-                  <stop offset="1" stopColor="#5f8400" stopOpacity="0" />
+                  <stop offset=".7" stopColor="#0d1250" stopOpacity=".17" />
+                  <stop offset="1" stopColor="#0d1250" stopOpacity="0" />
                 </radialGradient>
                 <linearGradient id={`${id}-drop`} x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0" stopColor="#d8ff3d" />
-                  <stop offset="1" stopColor="#8fc200" />
+                  <stop offset="0" stopColor="#8b96ff" />
+                  <stop offset="1" stopColor="#3542cf" />
                 </linearGradient>
               </defs>
 
               <g fill="none" strokeLinecap="round">
                 {(['lead', 'trail'] as const).map((edge) => (
                   <g key={edge}>
-                    <path data-part={edge} stroke="#e4ff8f" strokeWidth="9" strokeOpacity=".75" />
-                    <path data-part={edge} stroke="#fff" strokeWidth="6" />
+                    <path data-part={edge} stroke="#39c95a" strokeWidth="9" strokeOpacity=".75" />
+                    <path data-part={edge} stroke="#0e1226" strokeWidth="6" />
                   </g>
                 ))}
               </g>
@@ -242,7 +242,7 @@ export function LiquidAuth({ mode, login, register }: LiquidAuthProps) {
               <g clipPath={`url(#${id}-clip)`}>
                 <g fill="none" strokeWidth="1.3">
                   {FLOW_LINES.map((at, i) => (
-                    <path key={at} data-part="flow" stroke={i % 2 ? '#8fbd00' : '#e4ff86'} strokeOpacity={i % 2 ? 0.38 : 0.6} />
+                    <path key={at} data-part="flow" stroke={i % 2 ? '#2530a8' : '#aab3ff'} strokeOpacity={i % 2 ? 0.38 : 0.6} />
                   ))}
                 </g>
                 {sphere('sphere')}

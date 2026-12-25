@@ -1,3 +1,4 @@
+import { motion, useReducedMotion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { DEFAULT_WEBSITE_HOME_PAGE } from '@neqtra/types';
 import { PublicSectionRenderer } from '../../components/cms/PublicSectionRenderer';
@@ -16,11 +17,11 @@ import {
   Sparkles,
   Workflow,
 } from 'lucide-react';
-import { Card } from '../../components/ui/Primitives';
 import { HoverFeatureGrid } from '../../components/ui/hover-feature-grid';
 import { LogoMarquee } from '../../components/ui/logo-marquee';
 import { OrbitCta } from '../../components/ui/orbit-cta';
 import { ProviderIcon } from '../../components/ui/ProviderIcon';
+import { EASE, lightPanel, PixelDust, Reveal } from '../../components/marketing/motion';
 import { HeroIntelligenceDiagram } from '../../components/marketing/HeroIntelligenceDiagram';
 import {
   AgentsShowcaseSection,
@@ -141,6 +142,7 @@ const INTEGRATION_GROUPS = [
 
 export function HomePage() {
   const { config } = usePublicWebsiteConfig();
+  const reduce = useReducedMotion();
   const signedIn = useAuthStore((s) => Boolean(s.accessToken && s.user));
 
   // A home page published from the admin area's Website Studio replaces this one
@@ -152,101 +154,59 @@ export function HomePage() {
   }
 
   return (
-    <div>
-      {/* 1. Hero Section (Viewport-Locked) */}
-      <section className="border-b border-[#E5E7EB] bg-[#F8F9FB] lg:h-[calc(100vh-4.75rem)] lg:min-h-[600px] lg:max-h-[840px] flex flex-col justify-between overflow-hidden">
-        <div className="flex-1 flex items-center min-h-0">
-          <div className="max-w-6xl w-full mx-auto px-6 py-8 lg:py-4">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-8 items-center">
-              <div className="lg:col-span-6">
-                <div className="inline-flex items-center gap-2 rounded-full border border-[#E5E7EB] bg-white px-3.5 py-1 text-xs font-medium text-[#374151] shadow-[0_1px_2px_rgba(16,24,40,0.04)] mb-4">
-                  <span className="h-2 w-2 rounded-full bg-[#39C95A]" />
-                  Autonomous AI Sales &amp; Lead Management SaaS
-                </div>
-                <h1 className="text-4xl sm:text-5xl xl:text-[60px] font-display font-bold tracking-[-0.03em] text-[#171717] leading-[1.05]">
-                  Your AI Sales Team.
-                  <br />
-                  Always{' '}
-                  <span className="inline-flex items-baseline text-[#39C95A]">
-                    <span className="sr-only">O</span>
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      className="inline-block h-[0.75em] w-[0.75em] translate-y-[0.04em] mr-[0.02em]"
-                    >
-                      <path
-                        d="M12 2.75V11.25"
-                        stroke="currentColor"
-                        strokeWidth="3.2"
-                        strokeLinecap="round"
-                      />
-                      <path
-                        d="M17.3 5.7C19.55 7.25 21 9.85 21 12.8C21 17.75 16.97 21.75 12 21.75C7.03 21.75 3 17.75 3 12.8C3 9.85 4.45 7.25 6.7 5.7"
-                        stroke="currentColor"
-                        strokeWidth="3.2"
-                        strokeLinecap="round"
-                      />
-                    </svg>
-                    n.
-                  </span>
-                </h1>
-                <p className="mt-4 text-[15px] sm:text-base font-sans text-[#4B5563] leading-relaxed max-w-xl">
-                  Neqtra AI connects your communication channels, classifies incoming lead intent,
-                  drafts grounded replies from your company knowledge base, and books qualified
-                  meetings — with human approval or full autonomy.
-                </p>
-                <div className="mt-6 flex flex-wrap items-center gap-3">
-                  <Link
-                    to={signedIn ? '/app' : '/register'}
-                    className="group relative inline-flex h-12 items-center gap-4 overflow-hidden rounded-full border border-[#111111] bg-[#111111] pl-6 pr-[5px] text-[14.5px] font-medium text-white transition-colors duration-500 hover:border-[#2EB34D]"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="hero-cta-sweep pointer-events-none"
-                    />
-                    <span className="relative z-10 whitespace-nowrap text-white transition-colors duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:text-[#111111]">
-                      {signedIn ? 'Open Dashboard' : 'Deploy your first AI agent'}
-                    </span>
-                    <span className="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full">
-                      <ArrowRight className="h-4 w-4 text-[#111111] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5" />
-                    </span>
-                  </Link>
-                  <Link
-                    to="/features"
-                    className="inline-flex h-12 items-center gap-2 rounded-full border border-[#C9C9C9] bg-transparent px-6 text-[14.5px] font-medium text-[#111111] transition-colors duration-200 hover:border-[#111111] hover:bg-white/70"
-                  >
-                    <Sparkles className="h-4 w-4 text-[#39C95A]" />
-                    <span>Explore architecture</span>
-                  </Link>
-                </div>
-                <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-sans text-[#6B7280]">
-                  <span className="flex items-center gap-1.5">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-[#39C95A]" /> Strict tenant isolation
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-[#39C95A]" /> OpenAI, Gemini,
-                    Anthropic &amp; Ollama
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-[#39C95A]" /> Zero hallucinated
-                    pricing
-                  </span>
-                </div>
-              </div>
-
-              <div className="lg:col-span-6 flex items-center justify-center">
-                <HeroIntelligenceDiagram />
-              </div>
+    <div onPointerMove={lightPanel}>
+      {/* 1. Hero */}
+      <section className="relative isolate overflow-hidden">
+        <div aria-hidden="true" className="site-floor absolute inset-0 -z-10" />
+        <PixelDust className="absolute inset-0 -z-10 h-full w-full" />
+        <div className="mx-auto grid max-w-[90rem] items-center gap-10 px-6 pb-10 pt-12 lg:min-h-[min(48rem,calc(100dvh-10rem))] lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-4 lg:px-12 lg:pt-6">
+          <div className="relative z-10">
+            <p className="eyebrow">Autonomous AI Sales &amp; Lead Management SaaS</p>
+            <h1 className="mt-6 font-display text-[clamp(2.75rem,1.6rem+4.4vw,5.25rem)] font-medium leading-[0.98] tracking-[-0.04em] text-ink">
+              Your AI Sales Team.
+              <br />
+              Always{' '}
+              <span className="inline-flex items-baseline text-leaf-500">
+                <span className="sr-only">O</span>
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="inline-block h-[0.75em] w-[0.75em] translate-y-[0.04em] mr-[0.02em]">
+                  <path d="M12 2.75V11.25" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+                  <path d="M17.3 5.7C19.55 7.25 21 9.85 21 12.8C21 17.75 16.97 21.75 12 21.75C7.03 21.75 3 17.75 3 12.8C3 9.85 4.45 7.25 6.7 5.7" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+                </svg>
+                n.
+              </span>
+            </h1>
+            <p className="site-lead mt-6 max-w-xl">
+              Neqtra AI connects your communication channels, classifies incoming lead intent,
+              drafts grounded replies from your company knowledge base, and books qualified
+              meetings — with human approval or full autonomy.
+            </p>
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <Link to={signedIn ? '/app' : '/register'} className="btn-go min-h-[3.25rem] px-7">
+                {signedIn ? 'Open Dashboard' : 'Deploy your first AI agent'}
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link to="/features" className="btn-line min-h-[3.25rem] px-7">
+                <Sparkles className="h-4 w-4 text-leaf-500" />
+                <span>Explore architecture</span>
+              </Link>
             </div>
+            <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2.5 text-sm text-ink3">
+              {['Strict tenant isolation', 'OpenAI, Gemini, Anthropic & Ollama', 'Zero hallucinated pricing'].map((point) => (
+                <li key={point} className="flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 text-leaf-500" /> {point}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="lg:-mr-8">
+            <HeroIntelligenceDiagram />
           </div>
         </div>
 
-        {/* Bottom-of-fold Provider Trust Marquee */}
-        <div className="max-w-6xl w-full mx-auto px-6 pb-5 pt-1 shrink-0">
+        <div className="mx-auto max-w-6xl px-6 pb-12">
           <LogoMarquee
             title="Works with the tools you already send from"
-            duration={30}
+            duration={34}
             logos={[
               { key: 'smartlead', name: 'Smartlead' },
               { key: 'instantly', name: 'Instantly' },
@@ -259,89 +219,65 @@ export function HomePage() {
               { key: 'slack', name: 'Slack' },
             ].map((tool) => ({
               name: tool.name,
-              renderIcon: <ProviderIcon provider={tool.key} size={18} />,
+              renderIcon: <ProviderIcon provider={tool.key} size={20} />,
             }))}
           />
         </div>
       </section>
 
       {/* 2. Impact Metrics Strip */}
-      <section className="border-b border-[#E5E7EB] bg-white">
-        <div className="max-w-6xl mx-auto px-6 py-10 grid grid-cols-2 lg:grid-cols-4 gap-6">
+      <section className="border-y border-line bg-well">
+        <dl className="mx-auto grid max-w-6xl grid-cols-2 gap-x-6 gap-y-10 px-6 py-14 lg:grid-cols-4">
           {[
             { value: '< 2 min', label: 'Median reply turnaround time' },
             { value: '11 Intents', label: 'Structured reply classifications' },
             { value: '7 Agents', label: 'Purpose-built AI sales roles' },
             { value: 'AES-256', label: 'Server-side credential encryption' },
           ].map((metric) => (
-            <div key={metric.label} className="text-center lg:text-left">
-              <p className="text-2xl sm:text-3xl font-display font-bold text-[#171717] tabular-nums">
+            <div key={metric.label} className="flex flex-col-reverse justify-end border-l border-line2 pl-5">
+              <dt className="mt-2 text-sm text-ink3">{metric.label}</dt>
+              <dd className="font-display text-3xl font-medium tracking-tight text-ink tabular-nums lg:text-[2.5rem]">
                 {metric.value}
-              </p>
-              <p className="text-xs text-[#64748B] mt-1">{metric.label}</p>
+              </dd>
             </div>
           ))}
-        </div>
+        </dl>
       </section>
 
       {/* 3. Interactive "How It Works" Live Pipeline Showcase */}
       <InteractivePipelineSection />
 
       {/* AI Receptionist */}
-      <section className="border-t border-[#E5E7EB] bg-[#F8F9FB]">
-        <div className="max-w-6xl mx-auto px-6 py-20 grid gap-10 lg:grid-cols-2 lg:items-center">
+      <section className="border-t border-line bg-well">
+        <div className="mx-auto grid max-w-6xl gap-14 px-6 py-24 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-center lg:py-32">
           <div>
-            <h2 className="text-2xl md:text-3xl font-display font-bold text-[#171717]">
-              Your phone, answered day and night
-            </h2>
-            <p className="text-sm text-[#4B5563] mt-3 leading-relaxed">
+            <h2 className="site-title">Your phone, answered day and night</h2>
+            <p className="site-lead mt-5">
               The AI receptionist picks up when you can’t. It answers from what you wrote about your
               business, takes a message for everything else, and sends you a summary after each call.
             </p>
-            <ul className="mt-5 space-y-2.5 text-sm text-[#374151]">
+            <ul className="mt-7 space-y-3.5 text-ink2">
               {[
                 'Keep your number: forward its calls to the receptionist',
                 'Tells every caller that it is an AI and that the call is recorded',
                 'Alerts your team when someone wants a call back',
               ].map((point) => (
-                <li key={point} className="flex items-start gap-2.5">
-                  <CheckCircle2 className="h-4 w-4 text-[#2EB34D] shrink-0 mt-0.5" /> {point}
+                <li key={point} className="flex items-start gap-3">
+                  <CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-leaf-500" /> {point}
                 </li>
               ))}
             </ul>
-            <Link
-              to={signedIn ? '/app/receptionist' : '/register'}
-              className="mt-7 inline-flex h-11 items-center gap-2 rounded-full bg-[#111111] px-6 text-sm font-medium text-white hover:bg-[#2A2A2A] transition-colors"
-            >
+            <Link to={signedIn ? '/app/receptionist' : '/register'} className="btn-go mt-9">
               Set up your receptionist <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
-          <Card className="p-6 rounded-2xl">
-            <p className="text-xs text-[#6B7280]">Example call</p>
-            <dl className="mt-4 space-y-3.5 text-sm leading-relaxed">
-              {[
-                ['Maya', 'Thanks for calling Smile Dental. I’m Maya, an AI assistant, and this call is recorded. How can I help you?'],
-                ['Caller', 'How much is a check-up?'],
-                ['Maya', 'A check-up is 500 rupees. We’re open Monday to Saturday, 9 to 6. Shall I ask the clinic to call you back?'],
-                ['Caller', 'Yes please, tomorrow morning.'],
-              ].map(([who, words]) => (
-                <div key={words} className="grid grid-cols-[4rem_1fr] gap-3">
-                  <dt className="font-semibold text-[#171717]">{who}</dt>
-                  <dd className="text-[#4B5563]">{words}</dd>
-                </div>
-              ))}
-            </dl>
-            <p className="mt-5 border-t border-[#E5E7EB] pt-4 text-sm text-[#374151]">
-              <span className="font-semibold">You get:</span> Asked the price of a check-up. Wants a call back
-              tomorrow morning.
-            </p>
-          </Card>
+          <ExampleCall />
         </div>
       </section>
 
       {/* 4. Platform Capabilities Grid */}
-      <section className="border-t border-[#E5E7EB] bg-white">
-        <div className="max-w-6xl mx-auto px-6 py-20">
+      <section className="border-t border-line">
+        <div className="mx-auto max-w-6xl px-6 py-24 lg:py-32">
           <HoverFeatureGrid
             eyebrow="Platform Capabilities"
             title="Engineered for high-velocity sales teams and agencies"
@@ -360,22 +296,18 @@ export function HomePage() {
       <AgentsShowcaseSection />
 
       {/* 6. Three Execution Modes (Control & Governance) */}
-      <section className="border-t border-[#E5E7EB] bg-white">
-        <div className="max-w-6xl mx-auto px-6 py-20">
-          <div className="max-w-2xl mb-10">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#2EB34D]">
-              Control &amp; Governance
-            </p>
-            <h2 className="text-2xl md:text-3xl font-display font-bold text-[#171717] mt-2">
-              Three execution modes, configured per agent
-            </h2>
-            <p className="text-sm text-[#4B5563] mt-2 leading-relaxed">
+      <section className="border-t border-line">
+        <div className="mx-auto max-w-6xl px-6 py-24 lg:py-32">
+          <div className="max-w-3xl">
+            <p className="eyebrow">Control &amp; Governance</p>
+            <h2 className="site-title mt-4">Three execution modes, configured per agent</h2>
+            <p className="site-lead mt-5">
               Start with human-in-the-loop oversight and dial up autonomy per channel, keyword, or
               sender as trust grows.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="mt-14 grid gap-5 md:grid-cols-3">
             {[
               {
                 mode: 'Mode 1',
@@ -399,83 +331,73 @@ export function HomePage() {
                 desc: 'AI responds, qualifies leads, updates CRM stages, and books verified meetings automatically within daily guardrails.',
                 guardrail: 'Daily caps + keyword escalation',
               },
-            ].map((item) => (
-              <Card
-                key={item.title}
-                className={`p-6 flex flex-col justify-between ${
-                  item.highlight
-                    ? 'border-[#39C95A] ring-1 ring-[#39C95A]/30 shadow-[0_14px_34px_-14px_rgba(57,201,90,0.2)]'
-                    : ''
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-mono uppercase tracking-wider text-[#64748B]">
-                      {item.mode}
-                    </span>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
-                        item.highlight
-                          ? 'bg-[#EFFAF1] text-[#2EB34D] border border-[#C8EED0]'
-                          : 'bg-[#F1F5F9] text-[#475569]'
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  </div>
-                  <h3 className="text-lg font-display font-bold text-[#171717] mt-3">
-                    {item.title}
-                  </h3>
-                  <p className="text-sm text-[#4B5563] mt-2 leading-relaxed">{item.desc}</p>
+            ].map((item, i) => (
+              <div key={item.title} className={`panel flex flex-col p-7 ${item.highlight ? 'panel-live' : ''}`}>
+                {/* How much runs without a person */}
+                <div aria-hidden="true" className="flex h-14 items-end gap-1.5">
+                  {Array.from({ length: 12 }, (_, bar) => (
+                    <motion.span
+                      key={bar}
+                      className={`flex-1 origin-bottom rounded-sm ${bar < (i + 1) * 4 ? 'bg-strong' : 'bg-well3'}`}
+                      style={{ height: `${28 + bar * 6.5}%` }}
+                      initial={reduce ? false : { scaleY: 0 }}
+                      whileInView={{ scaleY: 1 }}
+                      viewport={{ once: true }}
+                      transition={{ duration: 0.6, delay: i * 0.15 + bar * 0.035, ease: EASE }}
+                    />
+                  ))}
                 </div>
-
-                <div className="mt-5 pt-3 border-t border-[#F1F5F9] flex items-center gap-2 text-xs font-medium text-[#171717]">
-                  <ShieldCheck className="h-3.5 w-3.5 text-[#2EB34D]" />
+                <div className="mt-7 flex items-center justify-between gap-2 text-sm">
+                  <span className="text-ink3">{item.mode}</span>
+                  <span className={item.highlight ? 'font-medium text-leaf-600' : 'text-ink2'}>{item.badge}</span>
+                </div>
+                <h3 className="mt-2 font-display text-2xl font-medium text-ink">{item.title}</h3>
+                <p className="mt-3 leading-relaxed text-ink2">{item.desc}</p>
+                <p className="mt-auto flex items-center gap-2.5 pt-7 text-sm font-medium text-ink">
+                  <ShieldCheck className="h-4 w-4 text-leaf-500" />
                   {item.guardrail}
-                </div>
-              </Card>
+                </p>
+              </div>
             ))}
           </div>
         </div>
       </section>
 
       {/* 7. Built For Agencies, Sales Teams & Founders */}
-      <section className="border-t border-[#E5E7EB] bg-[#F8F9FB]">
-        <div className="max-w-6xl mx-auto px-6 py-20">
-          <div className="max-w-2xl mb-12">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#2EB34D]">
-              Built For Modern Revenue Teams
-            </p>
-            <h2 className="text-2xl md:text-3xl font-display font-bold text-[#171717] mt-2">
-              Designed for how you actually run outbound &amp; inbound
-            </h2>
-          </div>
+      <section className="border-t border-line bg-well">
+        <div className="mx-auto max-w-6xl px-6 py-24 lg:py-32">
+          <p className="eyebrow">Built For Modern Revenue Teams</p>
+          <h2 className="site-title mt-4 max-w-3xl">
+            Designed for how you actually run outbound &amp; inbound
+          </h2>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="mt-14 border-b border-line">
             {BUILT_FOR.map((persona) => {
               const Icon = persona.icon;
               return (
-                <Card key={persona.audience} className="p-6 bg-white flex flex-col justify-between">
+                <Reveal
+                  key={persona.audience}
+                  className="grid gap-x-10 gap-y-5 border-t border-line py-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,5fr)_minmax(0,5fr)]"
+                >
+                  <p className="flex items-center gap-3 self-start text-ink3">
+                    <span className="grid h-11 w-11 place-items-center rounded-xl border border-line2 bg-surface text-leaf-500">
+                      <Icon className="h-5 w-5" />
+                    </span>
+                    {persona.audience}
+                  </p>
                   <div>
-                    <div className="inline-flex items-center gap-2 rounded-full bg-[#EFFAF1] border border-[#C8EED0] px-3 py-1 text-[11px] font-semibold text-[#2EB34D] mb-4">
-                      <Icon className="h-3.5 w-3.5" />
-                      {persona.audience}
-                    </div>
-                    <h3 className="text-lg font-display font-bold text-[#171717] leading-snug">
-                      {persona.headline}
-                    </h3>
-                    <p className="text-sm text-[#4B5563] mt-2 leading-relaxed">{persona.desc}</p>
+                    <h3 className="font-display text-2xl font-medium leading-snug text-ink">{persona.headline}</h3>
+                    <p className="mt-3 leading-relaxed text-ink2">{persona.desc}</p>
                   </div>
-
-                  <ul className="mt-5 pt-4 border-t border-[#F1F5F9] space-y-2">
+                  <ul className="space-y-3 lg:pt-1.5">
                     {persona.bullets.map((b) => (
-                      <li key={b} className="flex items-start gap-2 text-xs text-[#374151]">
-                        <CheckCircle2 className="h-3.5 w-3.5 text-[#39C95A] shrink-0 mt-0.5" />
+                      <li key={b} className="flex items-start gap-3 text-ink2">
+                        <CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-leaf-500" />
                         <span>{b}</span>
                       </li>
                     ))}
                   </ul>
-                </Card>
+                </Reveal>
               );
             })}
           </div>
@@ -483,52 +405,44 @@ export function HomePage() {
       </section>
 
       {/* 8. Ecosystem & Integrations Hub */}
-      <section className="border-t border-[#E5E7EB] bg-white">
-        <div className="max-w-6xl mx-auto px-6 py-20">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
-            <div className="max-w-2xl">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#2EB34D]">
-                Integrations Ecosystem
-              </p>
-              <h2 className="text-2xl md:text-3xl font-display font-bold text-[#171717] mt-2">
-                Official, encrypted, health-monitored connections
-              </h2>
-              <p className="text-sm text-[#4B5563] mt-2 leading-relaxed">
-                All OAuth tokens and API keys are encrypted server-side with AES-256-GCM and marked
-                active only after real health verification succeeds.
-              </p>
-            </div>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] px-3.5 py-1.5 text-xs font-medium text-[#475569] self-start">
-              <Lock className="h-3.5 w-3.5 text-[#2EB34D]" />
+      <section className="border-t border-line">
+        <div className="mx-auto max-w-6xl px-6 py-24 lg:py-32">
+          <div className="max-w-3xl">
+            <p className="eyebrow">Integrations Ecosystem</p>
+            <h2 className="site-title mt-4">Official, encrypted, health-monitored connections</h2>
+            <p className="site-lead mt-5">
+              All OAuth tokens and API keys are encrypted server-side with AES-256-GCM and marked
+              active only after real health verification succeeds.
+            </p>
+            <p className="mt-5 flex items-center gap-2.5 text-sm font-medium text-ink">
+              <Lock className="h-4 w-4 text-leaf-500" />
               AES-256-GCM Encrypted
-            </div>
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="mt-14 grid gap-5 md:grid-cols-2">
             {INTEGRATION_GROUPS.map((group) => (
-              <Card key={group.title} className="p-6">
-                <h3 className="text-sm font-display font-bold text-[#171717] mb-4">
-                  {group.title}
-                </h3>
-                <div className="flex flex-wrap gap-2.5">
+              <div key={group.title} className="panel p-7">
+                <h3 className="font-display text-xl font-medium text-ink">{group.title}</h3>
+                <ul className="mt-6 flex flex-wrap gap-2.5">
                   {group.items.map((item) => (
-                    <div
+                    <li
                       key={`${group.title}-${item.name}`}
-                      className="inline-flex items-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs font-medium text-[#1E293B]"
+                      className="flex items-center gap-2.5 rounded-xl border border-line bg-well2 px-3.5 py-2.5 text-sm font-medium text-ink"
                     >
-                      <ProviderIcon provider={item.key} size={15} />
-                      <span>{item.name}</span>
-                    </div>
+                      <ProviderIcon provider={item.key} size={18} />
+                      {item.name}
+                    </li>
                   ))}
-                </div>
-              </Card>
+                </ul>
+              </div>
             ))}
           </div>
         </div>
       </section>
 
       {/* 9. Transparent Pricing Preview */}
-      <div className="border-t border-[#E5E7EB] bg-white">
+      <div className="border-t border-line bg-well">
         <LandingPricingSection />
       </div>
 
@@ -536,7 +450,7 @@ export function HomePage() {
       <LandingFaqSection />
 
       {/* 11. Final Conversion CTA — Orbit CTA */}
-      <section className="border-t border-[#E5E7EB] bg-white px-6 py-10">
+      <section className="border-t border-line">
         <OrbitCta
           title="Turn every inbound reply into a booked meeting."
           description="Provision your isolated Neqtra AI workspace in seconds. Connect your inbox, upload your knowledge base, and deploy your first AI sales agent today."
@@ -546,6 +460,58 @@ export function HomePage() {
           secondaryTo="/contact"
         />
       </section>
+    </div>
+  );
+}
+
+const CALL = [
+  ['Maya', 'Thanks for calling Smile Dental. I’m Maya, an AI assistant, and this call is recorded. How can I help you?'],
+  ['Caller', 'How much is a check-up?'],
+  ['Maya', 'A check-up is 500 rupees. We’re open Monday to Saturday, 9 to 6. Shall I ask the clinic to call you back?'],
+  ['Caller', 'Yes please, tomorrow morning.'],
+];
+
+/** The lines come in one after the other, like the call itself. */
+function ExampleCall() {
+  const reduce = useReducedMotion();
+  const line = (i: number) => ({
+    initial: reduce ? false : { opacity: 0, y: 14 },
+    whileInView: { opacity: 1, y: 0 },
+    viewport: { once: true, margin: '0px 0px -15% 0px' },
+    transition: { duration: 0.5, delay: 0.2 + i * 0.75, ease: EASE },
+  });
+  return (
+    <div className="panel panel-live p-6 sm:p-8">
+      <div className="flex items-center justify-between gap-4">
+        <p className="text-sm text-ink3">Example call</p>
+        <div aria-hidden="true" className="flex h-9 items-center gap-1">
+          {[14, 26, 18, 34, 22, 30, 12, 24, 36, 20, 28, 16].map((height, i) => (
+            <span
+              key={i}
+              className="voice-bar w-1 rounded-full bg-leaf-500"
+              style={{ height, animationDelay: `${-i * 0.23}s`, animationDuration: `${0.8 + (i % 4) * 0.2}s` }}
+            />
+          ))}
+        </div>
+      </div>
+      <dl className="mt-6 space-y-4">
+        {CALL.map(([who, words], i) => (
+          <motion.div key={words} {...line(i)} className={who === 'Maya' ? 'pr-8 sm:pr-14' : 'pl-8 text-right sm:pl-14'}>
+            <dt className="mb-1.5 text-sm text-ink3">{who}</dt>
+            <dd
+              className={`inline-block rounded-2xl px-4 py-3 text-left leading-relaxed ${
+                who === 'Maya' ? 'rounded-tl-md bg-well2 text-ink' : 'rounded-tr-md bg-strong text-white'
+              }`}
+            >
+              {words}
+            </dd>
+          </motion.div>
+        ))}
+      </dl>
+      <motion.p {...line(CALL.length)} className="mt-7 border-t border-line pt-5 leading-relaxed text-ink2">
+        <span className="font-semibold text-ink">You get:</span> Asked the price of a check-up. Wants a call back
+        tomorrow morning.
+      </motion.p>
     </div>
   );
 }

@@ -80,7 +80,7 @@ const HUB_TABS: Array<{
     id: 'all',
     label: 'All',
     icon: LayoutGrid,
-    iconColor: 'text-[#111827]',
+    iconColor: 'text-ink',
     title: 'All integrations',
     subtitle: 'Click Connect, sign in, and you are done.',
     howItWorks:
@@ -381,7 +381,7 @@ export function IntegrationsHubPage() {
   return (
     <div className="space-y-5">
       {/* Horizontal Category Tab Bar */}
-      <div className="flex flex-wrap lg:flex-nowrap items-center gap-0.5 xl:gap-1 border-b border-[#E5E7EB] overflow-x-auto pb-px">
+      <div className="flex flex-wrap lg:flex-nowrap items-center gap-0.5 xl:gap-1 border-b border-line overflow-x-auto pb-px">
         {HUB_TABS.map((t) => {
           const isActive = activeTab === t.id;
           const count = getTabInstalled(t.id).filter((i) => i.status === 'CONNECTED').length;
@@ -411,8 +411,8 @@ export function IntegrationsHubPage() {
               }}
               className={`relative px-2.5 xl:px-3 py-2.5 text-xs font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors shrink-0 ${
                 isActive
-                  ? 'text-[#111827] font-semibold'
-                  : 'text-[#6B7280] hover:text-[#111827]'
+                  ? 'text-ink font-semibold'
+                  : 'text-ink3 hover:text-ink'
               }`}
             >
               {t.id === 'all' ? (
@@ -422,7 +422,7 @@ export function IntegrationsHubPage() {
               )}
               <span>{t.label}</span>
               {t.showStatusBadge && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#F3F4F6] px-1.5 py-0.5 text-[10px] font-medium text-[#6B7280]">
+                <span className="inline-flex items-center gap-1 rounded-full bg-well2 px-1.5 py-0.5 text-[10px] font-medium text-ink3">
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
                       count > 0 ? 'bg-emerald-500' : 'bg-amber-400'
@@ -432,7 +432,7 @@ export function IntegrationsHubPage() {
                 </span>
               )}
               {isActive && (
-                <span className="absolute bottom-0 inset-x-0 h-[2px] bg-[#111827] rounded-full" />
+                <span className="absolute bottom-0 inset-x-0 h-[2px] bg-strong rounded-full" />
               )}
             </button>
           );
@@ -440,11 +440,11 @@ export function IntegrationsHubPage() {
       </div>
 
       {/* Main Category Card */}
-      <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 sm:p-6 space-y-5">
+      <div className="rounded-2xl border border-line bg-surface p-5 sm:p-6 space-y-5">
         {/* Card Header */}
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
-            <p className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-[#6B7280]">
+            <p className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-ink3">
               {activeTab !== 'all' && (
               <ProviderIcon
                 provider={
@@ -473,13 +473,13 @@ export function IntegrationsHubPage() {
                   ? `${connectedCount} CONNECTED`
                   : 'NONE CONNECTED'}
             </p>
-            <h1 className="text-lg font-display font-bold text-[#111827]">{tabMeta.title}</h1>
-            <div className="text-xs text-[#6B7280] flex flex-wrap items-center gap-1.5">
+            <h1 className="text-lg font-display font-bold text-ink">{tabMeta.title}</h1>
+            <div className="text-xs text-ink3 flex flex-wrap items-center gap-1.5">
               <span>{tabMeta.subtitle}</span>
               <button
                 type="button"
                 onClick={() => setHowItWorksOpen((v) => !v)}
-                className="inline-flex items-center gap-0.5 font-semibold text-[#111827] hover:underline"
+                className="inline-flex items-center gap-0.5 font-semibold text-ink hover:underline"
               >
                 How it works
                 {howItWorksOpen ? (
@@ -500,8 +500,8 @@ export function IntegrationsHubPage() {
                   aria-label="Grid view"
                   className={`h-9 w-9 rounded-full flex items-center justify-center transition-colors ${
                     viewMode === 'grid'
-                      ? 'bg-[#111827] text-white'
-                      : 'bg-white border border-[#E5E7EB] text-[#4B5563] hover:text-[#111827]'
+                      ? 'bg-strong text-white'
+                      : 'bg-surface border border-line text-ink2 hover:text-ink'
                   }`}
                 >
                   <LayoutGrid className="h-3.5 w-3.5" />
@@ -512,8 +512,8 @@ export function IntegrationsHubPage() {
                   aria-label="List view"
                   className={`h-9 w-9 rounded-full flex items-center justify-center transition-colors ${
                     viewMode === 'list'
-                      ? 'bg-[#111827] text-white'
-                      : 'bg-white border border-[#E5E7EB] text-[#4B5563] hover:text-[#111827]'
+                      ? 'bg-strong text-white'
+                      : 'bg-surface border border-line text-ink2 hover:text-ink'
                   }`}
                 >
                   <List className="h-3.5 w-3.5" />
@@ -525,7 +525,7 @@ export function IntegrationsHubPage() {
             <button
               type="button"
               onClick={handlePrimaryCta}
-              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#111827] hover:bg-[#1F2937] text-white text-xs font-medium transition-colors"
+              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-strong hover:bg-strong2 text-white text-xs font-medium transition-colors"
             >
               {activeTab === 'slack' ? (
                 <ProviderIcon provider="slack" size={14} />
@@ -540,7 +540,7 @@ export function IntegrationsHubPage() {
 
         {/* Collapsible How It Works Box */}
         {howItWorksOpen && (
-          <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFB] px-4 py-3 text-xs text-[#4B5563] leading-relaxed">
+          <div className="rounded-xl border border-line bg-well px-4 py-3 text-xs text-ink2 leading-relaxed">
             {tabMeta.howItWorks}
           </div>
         )}
@@ -561,7 +561,7 @@ export function IntegrationsHubPage() {
                     setCopiedSecret(true);
                     setTimeout(() => setCopiedSecret(false), 2000);
                   }}
-                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-white border border-emerald-200 text-xs font-medium text-emerald-900"
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-surface border border-emerald-200 text-xs font-medium text-emerald-900"
                 >
                   {copiedSecret ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                   {copiedSecret ? 'Copied' : 'Copy secret'}
@@ -572,17 +572,17 @@ export function IntegrationsHubPage() {
             {webhooksQuery.isLoading ? (
               <Skeleton className="h-20 w-full" />
             ) : !(webhooksQuery.data ?? []).length ? (
-              <div className="py-10 text-center text-xs text-[#6B7280]">{tabMeta.emptyText}</div>
+              <div className="py-10 text-center text-xs text-ink3">{tabMeta.emptyText}</div>
             ) : (
-              <div className="divide-y divide-[#F1F3F6]">
+              <div className="divide-y divide-line">
                 {(webhooksQuery.data ?? []).map((wh) => (
                   <div
                     key={wh.id}
                     className="py-3.5 flex flex-wrap items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#111827] truncate">{wh.url}</p>
-                      <p className="text-[11px] text-[#6B7280] mt-0.5">
+                      <p className="text-xs font-semibold text-ink truncate">{wh.url}</p>
+                      <p className="text-[11px] text-ink3 mt-0.5">
                         {wh.description || 'Signed webhook'} · {wh.subscribedEvents.join(', ')}
                       </p>
                     </div>
@@ -593,7 +593,7 @@ export function IntegrationsHubPage() {
                       <button
                         type="button"
                         onClick={() => deleteWebhookMutation.mutate(wh.id)}
-                        className="h-8 w-8 rounded-lg border border-[#E5E7EB] hover:border-red-200 hover:bg-red-50 text-[#6B7280] hover:text-red-600 flex items-center justify-center"
+                        className="h-8 w-8 rounded-lg border border-line hover:border-red-200 hover:bg-red-50 text-ink3 hover:text-red-600 flex items-center justify-center"
                         title="Delete webhook"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -611,30 +611,30 @@ export function IntegrationsHubPage() {
           activeTab === 'crm' ? (
             <div className="py-12 flex flex-col items-center justify-center text-center">
               <div className="flex items-center gap-3 mb-4 opacity-60">
-                <span className="h-9 w-9 rounded-xl bg-[#F3F4F6] flex items-center justify-center">
+                <span className="h-9 w-9 rounded-xl bg-well2 flex items-center justify-center">
                   <ProviderIcon provider="hubspot" size={20} />
                 </span>
-                <span className="h-9 w-9 rounded-xl bg-[#F3F4F6] flex items-center justify-center">
+                <span className="h-9 w-9 rounded-xl bg-well2 flex items-center justify-center">
                   <ProviderIcon provider="salesforce" size={20} />
                 </span>
-                <span className="h-9 w-9 rounded-xl bg-[#F3F4F6] flex items-center justify-center">
+                <span className="h-9 w-9 rounded-xl bg-well2 flex items-center justify-center">
                   <ProviderIcon provider="pipedrive" size={20} />
                 </span>
               </div>
-              <p className="text-xs font-medium text-[#374151]">{tabMeta.emptyText}</p>
-              <p className="text-[11px] text-[#6B7280] mt-1">
+              <p className="text-xs font-medium text-ink2">{tabMeta.emptyText}</p>
+              <p className="text-[11px] text-ink3 mt-1">
                 Connect HubSpot, Salesforce, or Pipedrive to sync deals from replies and bookings.
               </p>
             </div>
           ) : (
-            <div className="py-10 text-center text-xs text-[#6B7280]">{tabMeta.emptyText}</div>
+            <div className="py-10 text-center text-xs text-ink3">{tabMeta.emptyText}</div>
           )
         ) : (
           <div
             className={
               viewMode === 'grid'
                 ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4'
-                : 'divide-y divide-[#F1F3F6]'
+                : 'divide-y divide-line'
             }
           >
             {tabInstalled.map((conn) => (
@@ -642,17 +642,17 @@ export function IntegrationsHubPage() {
                 key={conn.id}
                 className={
                   viewMode === 'grid'
-                    ? 'rounded-xl border border-[#E5E7EB] p-4 flex flex-col justify-between gap-3'
+                    ? 'rounded-xl border border-line p-4 flex flex-col justify-between gap-3'
                     : 'py-3.5 flex flex-wrap items-center justify-between gap-4'
                 }
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-9 w-9 rounded-xl bg-white border border-[#E5E7EB] flex items-center justify-center shrink-0">
+                  <div className="h-9 w-9 rounded-xl bg-surface border border-line flex items-center justify-center shrink-0">
                     <ProviderIcon provider={conn.provider} size={18} />
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <p className="text-sm font-semibold text-[#111827] truncate">
+                      <p className="text-sm font-semibold text-ink truncate">
                         {conn.displayName}
                       </p>
                     <Badge
@@ -676,7 +676,7 @@ export function IntegrationsHubPage() {
                       )}
                     </Badge>
                   </div>
-                  <p className="text-xs text-[#6B7280] mt-0.5 truncate">
+                  <p className="text-xs text-ink3 mt-0.5 truncate">
                     {conn.accounts[0]?.accountEmail || conn.provider}
                     {conn.lastSyncedAt
                       ? ` · Last synced ${new Date(conn.lastSyncedAt).toLocaleString()}`
@@ -720,7 +720,7 @@ export function IntegrationsHubPage() {
                   <button
                     type="button"
                     onClick={() => disconnectMutation.mutate(conn.id)}
-                    className="h-8 w-8 rounded-lg border border-[#E5E7EB] hover:border-red-200 hover:bg-red-50 text-[#6B7280] hover:text-red-600 flex items-center justify-center transition-colors"
+                    className="h-8 w-8 rounded-lg border border-line hover:border-red-200 hover:bg-red-50 text-ink3 hover:text-red-600 flex items-center justify-center transition-colors"
                     title="Disconnect"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -744,14 +744,14 @@ export function IntegrationsHubPage() {
                 return (
                   <div
                     key={item.provider}
-                    className="rounded-xl border border-[#E5E7EB] p-4 flex items-center gap-3"
+                    className="rounded-xl border border-line p-4 flex items-center gap-3"
                   >
-                    <span className="h-10 w-10 rounded-xl border border-[#E5E7EB] flex items-center justify-center shrink-0">
+                    <span className="h-10 w-10 rounded-xl border border-line flex items-center justify-center shrink-0">
                       <ProviderIcon provider={item.provider} size={20} />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-[#111827] truncate">{item.name}</p>
-                      <p className="text-[11px] text-[#6B7280]">{connectHint(item, connected)}</p>
+                      <p className="text-sm font-semibold text-ink truncate">{item.name}</p>
+                      <p className="text-[11px] text-ink3">{connectHint(item, connected)}</p>
                     </div>
                     <Button
                       size="sm"
@@ -773,21 +773,21 @@ export function IntegrationsHubPage() {
       {/* ==================== 2-STEP ADD TOOL MODAL ==================== */}
       {pickerOpen && (
         <DialogOverlay onClose={() => { setPickerOpen(false); setConfigTarget(null); }} className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-[600px] rounded-2xl bg-white border border-[#E5E7EB] shadow-[0_24px_60px_rgba(16,24,40,0.2)] overflow-hidden my-auto">
+          <div className="w-full max-w-[600px] rounded-2xl bg-surface border border-line shadow-[0_24px_60px_rgba(16,24,40,0.2)] overflow-hidden my-auto">
             {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-[#F1F3F6] flex items-center justify-between gap-4">
+            <div className="px-6 py-4 border-b border-line flex items-center justify-between gap-4">
               <div className="flex items-center gap-2.5">
                 {configTarget && activeTab !== 'all' && activeTab !== 'slack' && (
                   <button
                     type="button"
                     onClick={() => setConfigTarget(null)}
                     aria-label="Back to step 1"
-                    className="p-1 rounded-lg text-[#6B7280] hover:text-[#111827] hover:bg-[#F3F4F6]"
+                    className="p-1 rounded-lg text-ink3 hover:text-ink hover:bg-well2"
                   >
                     <ArrowLeft className="h-4 w-4" />
                   </button>
                 )}
-                <h2 className="text-base font-display font-bold text-[#111827]">
+                <h2 className="text-base font-display font-bold text-ink">
                   {configTarget
                     ? `Connect ${configTarget.name}`
                     : activeTab === 'calendar'
@@ -799,7 +799,7 @@ export function IntegrationsHubPage() {
                 type="button"
                 onClick={closePicker}
                 aria-label="Close modal"
-                className="p-1 rounded-lg text-[#6B7280] hover:text-[#111827] hover:bg-[#F3F4F6]"
+                className="p-1 rounded-lg text-ink3 hover:text-ink hover:bg-well2"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -812,16 +812,16 @@ export function IntegrationsHubPage() {
                   {/* Step 1 of 2 Subheader */}
                   {activeTab !== 'calendar' && activeTab !== 'crm' && (
                     <div className="flex items-start gap-3">
-                      <div className="h-9 w-9 rounded-full bg-[#F3F4F6] flex items-center justify-center text-[#111827] shrink-0">
+                      <div className="h-9 w-9 rounded-full bg-well2 flex items-center justify-center text-ink shrink-0">
                         <Mail className="h-4 w-4" />
                       </div>
                       <div>
-                        <h3 className="text-sm font-semibold text-[#111827]">
+                        <h3 className="text-sm font-semibold text-ink">
                           {activeTab === 'outbound'
                             ? 'Choose your outbound tool'
                             : `Choose your ${tabMeta.label.toLowerCase()} provider`}
                         </h3>
-                        <p className="text-xs text-[#6B7280] mt-0.5">
+                        <p className="text-xs text-ink3 mt-0.5">
                           {activeTab === 'outbound'
                             ? 'Step 1 of 2: which tool sends your campaigns?'
                             : 'Step 1 of 2: select a provider to connect to this workspace.'}
@@ -881,14 +881,14 @@ export function IntegrationsHubPage() {
                         <div className="space-y-5">
                           {/* Calendar integration subheader */}
                           <div className="flex items-start gap-3">
-                            <div className="h-9 w-9 rounded-full bg-[#F3F4F6] flex items-center justify-center text-[#111827] shrink-0">
+                            <div className="h-9 w-9 rounded-full bg-well2 flex items-center justify-center text-ink shrink-0">
                               <Calendar className="h-4 w-4" />
                             </div>
                             <div>
-                              <h3 className="text-sm font-semibold text-[#111827]">
+                              <h3 className="text-sm font-semibold text-ink">
                                 Calendar integration
                               </h3>
-                              <p className="text-xs text-[#6B7280] mt-0.5">
+                              <p className="text-xs text-ink3 mt-0.5">
                                 Connect a calendar and configure availability for meeting
                                 scheduling.
                               </p>
@@ -896,19 +896,19 @@ export function IntegrationsHubPage() {
                           </div>
 
                           {/* Option 1: Share a link with your client */}
-                          <div className="rounded-2xl border border-[#E5E7EB] p-4 space-y-3.5">
+                          <div className="rounded-2xl border border-line p-4 space-y-3.5">
                             <div>
-                              <h4 className="text-xs font-semibold text-[#111827]">
+                              <h4 className="text-xs font-semibold text-ink">
                                 Option 1: Share a link with your client
                               </h4>
-                              <p className="text-xs text-[#6B7280] mt-1 leading-relaxed">
+                              <p className="text-xs text-ink3 mt-1 leading-relaxed">
                                 If your client needs to connect their own calendar, you can either
                                 copy the link or email it directly to them.
                               </p>
                             </div>
 
                             <div className="flex items-center gap-2">
-                              <div className="flex-1 min-w-0 h-10 rounded-xl border border-[#E5E7EB] bg-[#FAFAFB] px-3 flex items-center text-xs font-mono text-[#374151] truncate">
+                              <div className="flex-1 min-w-0 h-10 rounded-xl border border-line bg-well px-3 flex items-center text-xs font-mono text-ink2 truncate">
                                 {shareUrl}
                               </div>
                               <button
@@ -920,7 +920,7 @@ export function IntegrationsHubPage() {
                                   pushToast({ title: 'Calendar invite link copied', variant: 'success' });
                                 }}
                                 title="Copy link"
-                                className="h-10 w-10 rounded-full border border-[#E5E7EB] bg-white hover:bg-[#F3F4F6] flex items-center justify-center text-[#374151] shrink-0 transition-colors"
+                                className="h-10 w-10 rounded-full border border-line bg-surface hover:bg-well2 flex items-center justify-center text-ink2 shrink-0 transition-colors"
                               >
                                 {copiedCalLink ? (
                                   <Check className="h-4 w-4 text-emerald-600" />
@@ -935,30 +935,30 @@ export function IntegrationsHubPage() {
                                   pushToast({ title: 'Generated new share link', variant: 'default' });
                                 }}
                                 title="Regenerate link"
-                                className="h-10 w-10 rounded-full border border-[#E5E7EB] bg-white hover:bg-[#F3F4F6] flex items-center justify-center text-[#374151] shrink-0 transition-colors"
+                                className="h-10 w-10 rounded-full border border-line bg-surface hover:bg-well2 flex items-center justify-center text-ink2 shrink-0 transition-colors"
                               >
                                 <RefreshCw className="h-4 w-4" />
                               </button>
                             </div>
 
                             {/* Email the Link sub-card */}
-                            <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFB] p-3.5 flex flex-wrap items-center justify-between gap-3">
+                            <div className="rounded-xl border border-line bg-well p-3.5 flex flex-wrap items-center justify-between gap-3">
                               <div className="flex items-center gap-3 min-w-0">
                                 <span className="h-9 w-9 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                                   <Mail className="h-4 w-4" />
                                 </span>
                                 <div className="min-w-0">
-                                  <p className="text-xs font-semibold text-[#111827]">
+                                  <p className="text-xs font-semibold text-ink">
                                     Email the Link
                                   </p>
-                                  <p className="text-[11px] text-[#6B7280]">
+                                  <p className="text-[11px] text-ink3">
                                     Send the connection link directly to your client&apos;s email
                                   </p>
                                 </div>
                               </div>
                               <a
                                 href={`mailto:?subject=${encodeURIComponent('Connect your calendar to Neqtra AI')}&body=${encodeURIComponent(`Hi,\n\nPlease use this link to connect your calendar to our Neqtra AI workspace:\n${shareUrl}\n`)}`}
-                                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border border-[#E5E7EB] bg-white hover:bg-[#F3F4F6] text-xs font-medium text-[#111827] shrink-0 transition-colors"
+                                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border border-line bg-surface hover:bg-well2 text-xs font-medium text-ink shrink-0 transition-colors"
                               >
                                 <Mail className="h-3.5 w-3.5" />
                                 Email link
@@ -968,14 +968,14 @@ export function IntegrationsHubPage() {
 
                           {/* OR Divider */}
                           <div className="flex items-center gap-3">
-                            <div className="flex-1 h-px bg-[#E5E7EB]" />
-                            <span className="text-[11px] font-medium text-[#9CA3AF]">OR</span>
-                            <div className="flex-1 h-px bg-[#E5E7EB]" />
+                            <div className="flex-1 h-px bg-well3" />
+                            <span className="text-[11px] font-medium text-ink4">OR</span>
+                            <div className="flex-1 h-px bg-well3" />
                           </div>
 
                           {/* Option 2: Connect a calendar directly now */}
-                          <div className="rounded-2xl border border-[#E5E7EB] p-4 space-y-3">
-                            <h4 className="text-xs font-semibold text-[#111827]">
+                          <div className="rounded-2xl border border-line p-4 space-y-3">
+                            <h4 className="text-xs font-semibold text-ink">
                               Option 2: Connect a calendar directly now
                             </h4>
 
@@ -983,17 +983,17 @@ export function IntegrationsHubPage() {
                               {directCalendars.map((cal) => (
                                 <div
                                   key={cal.key}
-                                  className="rounded-xl border border-[#E5E7EB] bg-white px-4 py-3 flex items-center justify-between gap-3"
+                                  className="rounded-xl border border-line bg-surface px-4 py-3 flex items-center justify-between gap-3"
                                 >
                                   <div className="flex items-center gap-3 min-w-0">
-                                    <span className="h-9 w-9 rounded-xl bg-[#FAFAFB] border border-[#F1F3F6] flex items-center justify-center shrink-0">
+                                    <span className="h-9 w-9 rounded-xl bg-well border border-line flex items-center justify-center shrink-0">
                                       <ProviderIcon provider={cal.icon} size={22} />
                                     </span>
                                     <div className="min-w-0">
-                                      <p className="text-xs font-semibold text-[#111827] truncate">
+                                      <p className="text-xs font-semibold text-ink truncate">
                                         {cal.title}
                                       </p>
-                                      <p className="text-[11px] text-[#6B7280] truncate">
+                                      <p className="text-[11px] text-ink3 truncate">
                                         {cal.desc}
                                       </p>
                                     </div>
@@ -1003,7 +1003,7 @@ export function IntegrationsHubPage() {
                                     onClick={() => {
                                       if (cal.item) handleStartConnect(cal.item);
                                     }}
-                                    className="h-8 px-4 rounded-full border border-[#E5E7EB] bg-white hover:bg-[#111827] hover:text-white hover:border-[#111827] text-xs font-medium text-[#111827] shrink-0 transition-colors"
+                                    className="h-8 px-4 rounded-full border border-line bg-surface hover:bg-strong hover:text-white hover:border-strong text-xs font-medium text-ink shrink-0 transition-colors"
                                   >
                                     Connect
                                   </button>
@@ -1064,10 +1064,10 @@ export function IntegrationsHubPage() {
                           {/* Email Sequencers */}
                           <div className="space-y-2.5">
                             <div>
-                              <h4 className="text-xs font-semibold text-[#111827]">
+                              <h4 className="text-xs font-semibold text-ink">
                                 Email sequencers
                               </h4>
-                              <p className="text-[11px] text-[#6B7280] mt-0.5">
+                              <p className="text-[11px] text-ink3 mt-0.5">
                                 Cold email tools. Replies land in the inbox of the campaign sender.
                               </p>
                             </div>
@@ -1078,18 +1078,18 @@ export function IntegrationsHubPage() {
                                   type="button"
                                   disabled={!isAvailable(tool)}
                                   onClick={() => selectOutboundTool(tool)}
-                                  className="disabled:opacity-60 disabled:hover:border-[#E5E7EB] disabled:cursor-not-allowed flex items-center justify-between gap-2 p-3 rounded-xl border border-[#E5E7EB] hover:border-[#111827] bg-white transition-all text-left"
+                                  className="disabled:opacity-60 disabled:hover:border-line disabled:cursor-not-allowed flex items-center justify-between gap-2 p-3 rounded-xl border border-line hover:border-strong bg-surface transition-all text-left"
                                 >
                                   <span className="flex items-center gap-3 min-w-0">
-                                    <span className="h-9 w-9 rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] flex items-center justify-center shrink-0">
+                                    <span className="h-9 w-9 rounded-lg border border-line bg-well flex items-center justify-center shrink-0">
                                       <ProviderIcon provider={tool.key} size={20} />
                                     </span>
-                                    <span className="text-xs font-semibold text-[#111827] truncate">
+                                    <span className="text-xs font-semibold text-ink truncate">
                                       {tool.name}
                                     </span>
                                   </span>
                                   {!isAvailable(tool) && (
-                                    <span className="inline-flex items-center gap-1 rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[10px] font-medium text-[#374151] shrink-0">
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-well2 px-2 py-0.5 text-[10px] font-medium text-ink2 shrink-0">
                                       Coming soon
                                     </span>
                                   )}
@@ -1101,10 +1101,10 @@ export function IntegrationsHubPage() {
                           {/* LinkedIn Tools */}
                           <div className="space-y-2.5">
                             <div>
-                              <h4 className="text-xs font-semibold text-[#111827]">
+                              <h4 className="text-xs font-semibold text-ink">
                                 LinkedIn tools
                               </h4>
-                              <p className="text-[11px] text-[#6B7280] mt-0.5">
+                              <p className="text-[11px] text-ink3 mt-0.5">
                                 LinkedIn outreach. Replies arrive as DMs.
                               </p>
                             </div>
@@ -1115,18 +1115,18 @@ export function IntegrationsHubPage() {
                                   type="button"
                                   disabled={!isAvailable(tool)}
                                   onClick={() => selectOutboundTool(tool)}
-                                  className="disabled:opacity-60 disabled:hover:border-[#E5E7EB] disabled:cursor-not-allowed flex items-center justify-between gap-2 p-3 rounded-xl border border-[#E5E7EB] hover:border-[#111827] bg-white transition-all text-left"
+                                  className="disabled:opacity-60 disabled:hover:border-line disabled:cursor-not-allowed flex items-center justify-between gap-2 p-3 rounded-xl border border-line hover:border-strong bg-surface transition-all text-left"
                                 >
                                   <span className="flex items-center gap-3 min-w-0">
-                                    <span className="h-9 w-9 rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] flex items-center justify-center shrink-0">
+                                    <span className="h-9 w-9 rounded-lg border border-line bg-well flex items-center justify-center shrink-0">
                                       <ProviderIcon provider={tool.key} size={20} />
                                     </span>
-                                    <span className="text-xs font-semibold text-[#111827] truncate">
+                                    <span className="text-xs font-semibold text-ink truncate">
                                       {tool.name}
                                     </span>
                                   </span>
                                   {!isAvailable(tool) && (
-                                    <span className="inline-flex items-center gap-1 rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[10px] font-medium text-[#374151] shrink-0">
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-well2 px-2 py-0.5 text-[10px] font-medium text-ink2 shrink-0">
                                       Coming soon
                                     </span>
                                   )}
@@ -1136,12 +1136,12 @@ export function IntegrationsHubPage() {
                           </div>
 
                           {/* Footer Helper Note */}
-                          <p className="text-xs text-[#6B7280] pt-2 border-t border-[#F1F3F6]">
+                          <p className="text-xs text-ink3 pt-2 border-t border-line">
                             Gmail and Outlook mailboxes are connected under{' '}
                             <Link
                               to="/app/mailboxes"
                               onClick={() => setPickerOpen(false)}
-                              className="font-semibold text-[#111827] hover:underline"
+                              className="font-semibold text-ink hover:underline"
                             >
                               Mailboxes
                             </Link>
@@ -1152,7 +1152,7 @@ export function IntegrationsHubPage() {
                     })()
                   ) : activeTab === 'crm' ? (
                     <div className="space-y-4">
-                      <p className="text-xs text-[#6B7280]">
+                      <p className="text-xs text-ink3">
                         Choose which CRM to connect. You can add more than one.
                       </p>
                       <div className="space-y-2.5">
@@ -1194,17 +1194,17 @@ export function IntegrationsHubPage() {
                           return (
                             <div
                               key={crm.key}
-                              className="rounded-xl border border-[#E5E7EB] bg-white px-4 py-3.5 flex items-center justify-between gap-3"
+                              className="rounded-xl border border-line bg-surface px-4 py-3.5 flex items-center justify-between gap-3"
                             >
                               <div className="flex items-center gap-3 min-w-0">
-                                <span className="h-9 w-9 rounded-xl bg-[#FAFAFB] border border-[#F1F3F6] flex items-center justify-center shrink-0">
+                                <span className="h-9 w-9 rounded-xl bg-well border border-line flex items-center justify-center shrink-0">
                                   <ProviderIcon provider={crm.key} size={22} />
                                 </span>
                                 <div className="min-w-0">
-                                  <p className="text-sm font-semibold text-[#111827] truncate">
+                                  <p className="text-sm font-semibold text-ink truncate">
                                     {crm.title}
                                   </p>
-                                  <p className="text-xs text-[#6B7280] truncate">{crm.desc}</p>
+                                  <p className="text-xs text-ink3 truncate">{crm.desc}</p>
                                 </div>
                               </div>
                               <button
@@ -1212,7 +1212,7 @@ export function IntegrationsHubPage() {
                                 onClick={() => {
                                   if (item) handleStartConnect(item);
                                 }}
-                                className="h-8 px-4 rounded-full border border-[#E5E7EB] bg-white hover:bg-[#111827] hover:text-white hover:border-[#111827] text-xs font-medium text-[#111827] shrink-0 transition-colors"
+                                className="h-8 px-4 rounded-full border border-line bg-surface hover:bg-strong hover:text-white hover:border-strong text-xs font-medium text-ink shrink-0 transition-colors"
                               >
                                 Connect
                               </button>
@@ -1228,22 +1228,22 @@ export function IntegrationsHubPage() {
                           key={item.provider}
                           type="button"
                           onClick={() => handleStartConnect(item)}
-                          className="flex items-center justify-between gap-2 p-3.5 rounded-xl border border-[#E5E7EB] hover:border-[#111827] bg-white transition-all text-left"
+                          className="flex items-center justify-between gap-2 p-3.5 rounded-xl border border-line hover:border-strong bg-surface transition-all text-left"
                         >
                           <span className="flex items-center gap-3 min-w-0">
-                            <span className="h-9 w-9 rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] flex items-center justify-center shrink-0">
+                            <span className="h-9 w-9 rounded-lg border border-line bg-well flex items-center justify-center shrink-0">
                               <ProviderIcon provider={item.provider} size={19} />
                             </span>
                             <span className="min-w-0">
-                              <span className="block text-xs font-semibold text-[#111827] truncate">
+                              <span className="block text-xs font-semibold text-ink truncate">
                                 {item.name}
                               </span>
-                              <span className="block text-[10px] text-[#6B7280]">
+                              <span className="block text-[10px] text-ink3">
                                 {connectHint(item, false)}
                               </span>
                             </span>
                           </span>
-                          <ExternalLink className="h-3.5 w-3.5 text-[#9CA3AF] shrink-0" />
+                          <ExternalLink className="h-3.5 w-3.5 text-ink4 shrink-0" />
                         </button>
                       ))}
                     </div>
@@ -1259,14 +1259,14 @@ export function IntegrationsHubPage() {
                         saveCredsMutation.mutate(configTarget);
                       }}
                     >
-                      <p className="text-xs text-[#4B5563]">
+                      <p className="text-xs text-ink2">
                         {configTarget.setupInstructions}{' '}
                         {configTarget.keyUrl && (
                           <a
                             href={configTarget.keyUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 font-semibold text-[#111827] hover:underline"
+                            className="inline-flex items-center gap-1 font-semibold text-ink hover:underline"
                           >
                             Get your key <ExternalLink className="h-3 w-3" />
                           </a>
@@ -1287,7 +1287,7 @@ export function IntegrationsHubPage() {
                         />
                       ))}
                       <div className="flex items-center justify-between gap-3 pt-1">
-                        <p className="text-[11px] text-[#6B7280] flex items-center gap-1.5">
+                        <p className="text-[11px] text-ink3 flex items-center gap-1.5">
                           <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                           Stored encrypted. We check it works before saving.
                         </p>
@@ -1308,9 +1308,9 @@ export function IntegrationsHubPage() {
                   {configTarget.oauth && !configTarget.oauth.ready && (
                     <details
                       open={!configTarget.credentialFields}
-                      className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFB] p-4 text-xs text-[#4B5563]"
+                      className="rounded-xl border border-line bg-well p-4 text-xs text-ink2"
                     >
-                      <summary className="cursor-pointer font-semibold text-[#111827]">
+                      <summary className="cursor-pointer font-semibold text-ink">
                         Turn on one-click sign-in (one-time setup)
                       </summary>
                       <ol className="mt-3 space-y-3 list-decimal pl-4">
@@ -1319,7 +1319,7 @@ export function IntegrationsHubPage() {
                             href={configTarget.oauth.consoleUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 font-semibold text-[#111827] hover:underline"
+                            className="inline-flex items-center gap-1 font-semibold text-ink hover:underline"
                           >
                             Create an app with {configTarget.name}{' '}
                             <ExternalLink className="h-3 w-3" />
@@ -1331,7 +1331,7 @@ export function IntegrationsHubPage() {
                         <li>
                           Paste this as its callback (redirect) address:
                           <span className="mt-1.5 flex items-center gap-2">
-                            <code className="flex-1 min-w-0 break-all rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-2 text-[11px]">
+                            <code className="flex-1 min-w-0 break-all rounded-lg border border-line bg-surface px-2.5 py-2 text-[11px]">
                               {configTarget.oauth.redirectUri}
                             </code>
                             <button
@@ -1342,7 +1342,7 @@ export function IntegrationsHubPage() {
                                 setCopiedRedirect(true);
                                 setTimeout(() => setCopiedRedirect(false), 2000);
                               }}
-                              className="h-8 w-8 rounded-lg border border-[#E5E7EB] bg-white flex items-center justify-center shrink-0"
+                              className="h-8 w-8 rounded-lg border border-line bg-surface flex items-center justify-center shrink-0"
                             >
                               {copiedRedirect ? (
                                 <Check className="h-3.5 w-3.5 text-emerald-600" />
@@ -1362,7 +1362,7 @@ export function IntegrationsHubPage() {
                     </details>
                   )}
                   {configTarget.limitations && (
-                    <p className="text-[11px] text-[#6B7280]">{configTarget.limitations}</p>
+                    <p className="text-[11px] text-ink3">{configTarget.limitations}</p>
                   )}
                 </div>
               )}
@@ -1376,11 +1376,11 @@ export function IntegrationsHubPage() {
         <DialogOverlay onClose={() => setWhModalOpen(false)} className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
           <Card className="w-full max-w-md p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[#111827]">Add Signed Webhook</h3>
+              <h3 className="text-sm font-semibold text-ink">Add Signed Webhook</h3>
               <button
                 type="button"
                 onClick={() => setWhModalOpen(false)}
-                className="text-[#6B7280] hover:text-[#111827]"
+                className="text-ink3 hover:text-ink"
               >
                 <X className="h-4 w-4" />
               </button>

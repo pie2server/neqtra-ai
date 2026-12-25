@@ -330,7 +330,7 @@ export function OverviewPage() {
                           s.done
                             ? 'bg-emerald-500'
                             : isCurrent
-                              ? 'border border-[#14202a] bg-white'
+                              ? 'border border-strong bg-surface'
                               : 'bg-black/15'
                         }`}
                       />
@@ -364,8 +364,8 @@ export function OverviewPage() {
                   }}
                   className={`rounded-[18px] p-4 transition-all cursor-pointer flex flex-col justify-between ${
                     isCurrent
-                      ? 'bg-white border border-[var(--cb-line-2)] shadow-[0_8px_24px_rgba(20,40,56,0.08)]'
-                      : 'bg-white/60 border border-transparent hover:bg-white hover:border-[var(--cb-line)]'
+                      ? 'bg-surface border border-[var(--cb-line-2)] shadow-[0_8px_24px_rgba(20,40,56,0.08)]'
+                      : 'bg-surface/60 border border-transparent hover:bg-surface hover:border-[var(--cb-line)]'
                   }`}
                 >
                   <div>
@@ -376,7 +376,7 @@ export function OverviewPage() {
                             ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                             : isCurrent
                               ? 'bg-[var(--cb-pill)] text-[var(--cb-on-pill)]'
-                              : 'bg-white text-[var(--cb-muted)] border border-[var(--cb-line)]'
+                              : 'bg-surface text-[var(--cb-muted)] border border-[var(--cb-line)]'
                         }`}
                       >
                         {s.done ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
@@ -408,7 +408,7 @@ export function OverviewPage() {
           </div>
 
           {showHowItWorks && (
-            <div className="rounded-[18px] border border-[var(--cb-line)] bg-white/85 p-4 sm:p-5">
+            <div className="rounded-[18px] border border-[var(--cb-line)] bg-surface/85 p-4 sm:p-5">
               <p className="text-[10px] font-semibold uppercase tracking-widest text-[var(--cb-faint)] mb-3.5">
                 How Neqtra AI works
               </p>
@@ -419,7 +419,7 @@ export function OverviewPage() {
                   { icon: AlertTriangle, title: 'You get the summary', text: 'Every call has a summary and everything that was said. Urgent calls are marked, so you can call back first.' },
                 ].map(({ icon: Icon, title, text }, i) => (
                   <div key={title} className="flex items-start gap-3">
-                    <div className="h-8 w-8 rounded-lg border border-[var(--cb-line)] bg-white flex items-center justify-center text-[var(--cb-text)] shrink-0">
+                    <div className="h-8 w-8 rounded-lg border border-[var(--cb-line)] bg-surface flex items-center justify-center text-[var(--cb-text)] shrink-0">
                       <Icon className="h-4 w-4" />
                     </div>
                     <div>
@@ -439,15 +439,15 @@ export function OverviewPage() {
 
       {/* ==================== ERROR STATE ==================== */}
       {isError && (
-        <Card className="p-6 border-[#FECACA] bg-[#FEF2F2]">
+        <Card className="p-6 border-red-200 bg-red-50">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <AlertCircle className="h-5 w-5 text-[#DC2626]" />
+              <AlertCircle className="h-5 w-5 text-red-600" />
               <div>
-                <p className="text-sm font-semibold text-[#991B1B]">
+                <p className="text-sm font-semibold text-red-800">
                   Failed to load dashboard metrics
                 </p>
-                <p className="text-xs text-[#B91C1C] mt-0.5">
+                <p className="text-xs text-red-700 mt-0.5">
                   {error instanceof Error ? error.message : 'Unable to reach API server'}
                 </p>
               </div>
@@ -489,7 +489,7 @@ export function OverviewPage() {
                 return (
                   <div
                     key={item.title}
-                    className="rounded-[18px] border border-[var(--cb-line)] bg-white/80 p-4"
+                    className="rounded-[18px] border border-[var(--cb-line)] bg-surface/80 p-4"
                   >
                     <div className="flex items-center gap-2 text-xs font-semibold text-[var(--cb-text)]">
                       <span
@@ -539,7 +539,7 @@ export function OverviewPage() {
                 type="button"
                 disabled={isFetching}
                 onClick={refreshAll}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-[var(--cb-line-2)] bg-white/85 text-xs font-semibold text-[var(--cb-text)] hover:bg-white transition-colors"
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-[var(--cb-line-2)] bg-surface/85 text-xs font-semibold text-[var(--cb-text)] hover:bg-surface transition-colors"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} />
                 <span className="hidden sm:inline">Refresh</span>
@@ -630,7 +630,7 @@ export function OverviewPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <Link
                 to="/app/agents?tab=approvals"
-                className="cb-pane px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/90 transition-colors"
+                className="cb-pane px-4 py-3 flex items-center justify-between gap-3 hover:bg-surface/90 transition-colors"
               >
                 <span className="flex items-center gap-2.5 text-xs font-semibold text-[var(--cb-text)]">
                   <span
@@ -647,7 +647,7 @@ export function OverviewPage() {
               </Link>
               <Link
                 to="/app/pipeline"
-                className="cb-pane px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/90 transition-colors"
+                className="cb-pane px-4 py-3 flex items-center justify-between gap-3 hover:bg-surface/90 transition-colors"
               >
                 <span className="flex items-center gap-2.5 text-xs font-semibold text-[var(--cb-text)]">
                   <span
@@ -673,7 +673,7 @@ export function OverviewPage() {
               className={`cb-pane px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
                 (slaQuery.data?.criticalCount ?? 0) + (slaQuery.data?.breachedCount ?? 0) > 0
                   ? 'border-rose-300 bg-rose-50/70 hover:bg-rose-50'
-                  : 'hover:bg-white/90'
+                  : 'hover:bg-surface/90'
               }`}
             >
               <span className="flex items-center gap-2.5 text-xs font-semibold text-[var(--cb-text)]">
@@ -696,7 +696,7 @@ export function OverviewPage() {
 
             <Link
               to="/app/inbox"
-              className="cb-pane px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/90 transition-colors"
+              className="cb-pane px-4 py-3 flex items-center justify-between gap-3 hover:bg-surface/90 transition-colors"
             >
               <span className="flex items-center gap-2.5 text-xs font-semibold text-[var(--cb-text)]">
                 <span className="h-8 w-8 rounded-xl flex items-center justify-center bg-amber-100/80 text-amber-700 shrink-0">
@@ -716,7 +716,7 @@ export function OverviewPage() {
 
             <Link
               to="/app/pipeline"
-              className="cb-pane px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/90 transition-colors"
+              className="cb-pane px-4 py-3 flex items-center justify-between gap-3 hover:bg-surface/90 transition-colors"
             >
               <span className="flex items-center gap-2.5 text-xs font-semibold text-[var(--cb-text)]">
                 <span className="h-8 w-8 rounded-xl flex items-center justify-center bg-orange-100/80 text-orange-700 shrink-0">
@@ -739,7 +739,7 @@ export function OverviewPage() {
               className={`cb-pane px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
                 pausedBounceMailboxes > 0
                   ? 'border-rose-300 bg-rose-50/70 hover:bg-rose-50'
-                  : 'hover:bg-white/90'
+                  : 'hover:bg-surface/90'
               }`}
             >
               <span className="flex items-center gap-2.5 text-xs font-semibold text-[var(--cb-text)]">
@@ -910,7 +910,7 @@ export function OverviewPage() {
                     key={c.id}
                     type="button"
                     onClick={() => openConversation(c)}
-                    className="w-full text-left py-3 px-2 -mx-2 rounded-xl flex items-center justify-between gap-3 hover:bg-white/70 transition-colors"
+                    className="w-full text-left py-3 px-2 -mx-2 rounded-xl flex items-center justify-between gap-3 hover:bg-surface/70 transition-colors"
                   >
                     <span className="min-w-0">
                       <span
@@ -963,7 +963,7 @@ export function OverviewPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {(agentsQuery.data ?? []).slice(0, 5).map((agent) => (
             <Link key={agent.id} to={`/app/agents/${agent.id}/edit`} className="block">
-              <div className="cb-pane p-4 sm:p-5 h-full flex flex-col justify-between gap-3 hover:bg-white/95 transition-colors">
+              <div className="cb-pane p-4 sm:p-5 h-full flex flex-col justify-between gap-3 hover:bg-surface/95 transition-colors">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <h3 className="text-sm font-semibold text-[var(--cb-text)] truncate">
@@ -1002,7 +1002,7 @@ export function OverviewPage() {
             <button
               type="button"
               onClick={() => navigate('/app/agents/new')}
-              className="rounded-[22px] border border-dashed border-[var(--cb-line-2)] bg-white/55 hover:bg-white/90 px-4 py-4 sm:px-6 sm:py-10 text-left sm:text-center flex flex-row sm:flex-col items-center sm:justify-center gap-3.5 sm:gap-0 transition-colors sm:min-h-[160px]"
+              className="rounded-[22px] border border-dashed border-[var(--cb-line-2)] bg-surface/55 hover:bg-surface/90 px-4 py-4 sm:px-6 sm:py-10 text-left sm:text-center flex flex-row sm:flex-col items-center sm:justify-center gap-3.5 sm:gap-0 transition-colors sm:min-h-[160px]"
             >
               <div
                 className="h-10 w-10 rounded-full flex items-center justify-center shrink-0 sm:mb-3"
