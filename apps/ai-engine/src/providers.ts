@@ -422,6 +422,17 @@ export class HttpAIProviderTransport implements AICompletionTransport {
     const providerFetch = (url: string, init: RequestInit) =>
       this.fetchImpl(url, init, { providerType: config.providerType });
     const timeoutMs = Math.min(config.timeoutMs ?? 10_000, 15_000);
+    // A key can be fine while the model name isn't. Custom endpoints may not offer this lookup.
+    const unknownModel = async (baseUrl: string, headers: Record<string, string>) => {
+      if (config.baseUrl || config.chatgptPlan) return null;
+      const res = await providerFetch(`${baseUrl}/models/${encodeURIComponent(config.modelKey)}`, {
+        headers,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (res.status !== 400 && res.status !== 404) return null;
+      const error = `The key works, but there is no model called "${config.modelKey}". Use its ID, for example ${DEFAULT_MODELS[config.providerType]}.`;
+      return { ok: false, latencyMs: Date.now() - start, error };
+    };
     try {
       if (config.providerType === 'OPENAI' || config.providerType === 'OPENAI_COMPATIBLE') {
         if (!config.apiKey && config.providerType === 'OPENAI') {
@@ -436,6 +447,8 @@ export class HttpAIProviderTransport implements AICompletionTransport {
           return { ok: false, latencyMs: Date.now() - start, error: await testFailure(config.providerType, res) };
         }
         const json = (await res.json()) as { data?: Array<{ id: string }> };
+        const problem = config.providerType === 'OPENAI' && (await unknownModel(baseUrl, { Authorization: `Bearer ${config.apiKey}` }));
+        if (problem) return problem;
         return {
           ok: true,
           latencyMs: Date.now() - start,
@@ -461,6 +474,8 @@ export class HttpAIProviderTransport implements AICompletionTransport {
           return { ok: false, latencyMs: Date.now() - start, error: await testFailure(config.providerType, res) };
         }
         const json = (await res.json()) as { models?: Array<{ name: string }> };
+        const problem = await unknownModel(baseUrl, { 'x-goog-api-key': config.apiKey });
+        if (problem) return problem;
         return {
           ok: true,
           latencyMs: Date.now() - start,
@@ -484,6 +499,8 @@ export class HttpAIProviderTransport implements AICompletionTransport {
           return { ok: false, latencyMs: Date.now() - start, error: await testFailure(config.providerType, res) };
         }
         const json = (await res.json()) as { data?: Array<{ id: string }> };
+        const problem = await unknownModel(baseUrl, { 'x-api-key': config.apiKey, 'anthropic-version': '2023-06-01' });
+        if (problem) return problem;
         return {
           ok: true,
           latencyMs: Date.now() - start,

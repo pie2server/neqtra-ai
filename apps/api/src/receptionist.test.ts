@@ -5,6 +5,7 @@ import { prisma } from '@neqtra/database';
 import { createApp } from './app.js';
 import {
   buildReceptionistWorkflow,
+  fileMissedReports,
   hookToken,
   syncAllReceptionists,
   transcriptOf,
@@ -58,6 +59,7 @@ const server = {
   line: null as number | null,
   workflow: 0,
   run: {} as Record<string, unknown>,
+  runs: [] as Record<string, unknown>[],
 };
 function voiceServer(url: string, init?: RequestInit): Response {
   if (server.down) throw new Error('connect ECONNREFUSED');
@@ -67,7 +69,8 @@ function voiceServer(url: string, init?: RequestInit): Response {
   if (path === '/credentials/') return Response.json({ uuid: 'cred' });
   if (path === '/tools/') return Response.json({ tool_uuid: 'tool' });
   if (path === '/workflow/create/definition') return Response.json({ id: ++server.workflow });
-  if (path.includes('/runs/')) return Response.json(server.run);
+  if (path.includes('/runs/')) return Response.json(server.runs.find((r) => path.endsWith(`/runs/${r.id}`)) ?? server.run);
+  if (path.endsWith('/runs')) return Response.json({ runs: path === `/workflow/${server.workflow}/runs` ? server.runs : [], total_pages: 1 });
   if (path === '/organizations/telephony-configs') return Response.json({ configurations: [{ id: 3 }] });
   if (path === '/organizations/telephony-configs/3/phone-numbers') return Response.json({ phone_numbers: [row()] });
   if (path === '/organizations/telephony-configs/3/phone-numbers/7') {
@@ -289,6 +292,44 @@ describe('after a call', () => {
     expect((await report(id).expect(200)).body.data.callSessionId).toBeNull();
   });
 
+  it('files a call that the voice server could not report, once', async () => {
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    const { dograhWorkflowId } = await prisma.receptionist.findUniqueOrThrow({ where: { id } });
+    server.workflow = dograhWorkflowId!;
+    const urgent = { extracted_variables: { caller_name: 'Ravi', urgent: true, summary: 'A burst pipe.' } };
+    const lost = { ...server.run, id: 70, call_type: 'inbound', is_completed: true, created_at: ago(45), gathered_context: urgent, initial_context: { caller_number: '+919811122233', called_number: NUMBER } };
+    server.runs = [
+      { ...lost, id: 74, created_at: ago(10) }, // its own report may still arrive
+      lost,
+      { ...lost, id: 75 }, // the same new caller again
+      { ...lost, id: 71, call_type: 'outbound' },
+      { ...lost, id: 72, is_completed: false },
+      { ...lost, id: 73, created_at: ago(5 * 24 * 60) },
+    ];
+    const before = await credits();
+    await fileMissedReports();
+    await fileMissedReports();
+    server.runs = [];
+    const filed = await prisma.callSession.findMany({ where: { OR: [70, 71, 72, 73, 74, 75].map((n) => ({ providerCallId: { endsWith: `:${n}` } })), organizationId: owner.orgId } });
+    expect(filed.map((c) => c.providerCallId?.split(':').pop()).sort()).toEqual(['70', '75']);
+    expect(await prisma.contact.count({ where: { organizationId: owner.orgId, phoneE164: '+919811122233' } })).toBe(1);
+    expect(await prisma.notification.count({ where: { organizationId: owner.orgId, title: 'URGENT: Ravi called' } })).toBe(2);
+    expect(await credits()).toBe(before - 8);
+  });
+
+  it('warns once before the credits run out, until some are added', async () => {
+    const open = () => prisma.notification.count({ where: { organizationId: owner.orgId, title: { contains: 'almost used up' }, readAt: null } });
+    const setCredits = (creditsRemaining: number) =>
+      prisma.subscription.update({ where: { organizationId: owner.orgId }, data: { creditsRemaining } });
+    await setCredits(40);
+    await syncAllReceptionists();
+    await syncAllReceptionists();
+    expect(await open()).toBe(1);
+    await setCredits(500);
+    await syncAllReceptionists();
+    expect(await open()).toBe(0);
+  });
+
   it('stops answering when the credits are used up, says so, and comes back by itself', async () => {
     const setCredits = (creditsRemaining: number) =>
       prisma.subscription.update({ where: { organizationId: owner.orgId }, data: { creditsRemaining } });
@@ -340,6 +381,24 @@ describe('when the AI fails', () => {
   it('never rings in circles, and gives the phone number to nobody else', async () => {
     expect((await failed(NUMBER.slice(1), 'b').expect(200)).text).not.toContain('<Dial');
     expect((await failed('919812345678', 'c', 'x'.repeat(64)).expect(401)).text).not.toContain(phone);
+  });
+
+  it('still rings that phone when the credits ran out, but not without a plan', async () => {
+    const set = (data: { creditsRemaining?: number; status?: 'ACTIVE' | 'CANCELLED' | 'GRACE_PERIOD' }) =>
+      prisma.subscription.update({ where: { organizationId: owner.orgId }, data });
+    await set({ creditsRemaining: 0 });
+    await syncAllReceptionists();
+    expect(server.line).toBeNull();
+    expect((await failed('919812345678', 'e').expect(200)).text).toContain(`<Number>${phone}</Number>`);
+    await set({ status: 'CANCELLED' });
+    const res = await failed('919812345679', 'f').expect(200);
+    expect(res.text).not.toContain('<Dial');
+    // The team still hears who called
+    expect(await prisma.notification.count({ where: { organizationId: owner.orgId, body: { contains: '+919812345679 was asked' } } })).toBe(1);
+    await set({ creditsRemaining: 100, status: 'GRACE_PERIOD' });
+    await syncAllReceptionists();
+    expect(server.line).not.toBeNull();
+    await set({ status: 'ACTIVE' });
   });
 
   it('without a backup phone, asks the caller to try later', async () => {

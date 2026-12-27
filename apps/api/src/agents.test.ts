@@ -221,6 +221,15 @@ describe('Inbox agents', () => {
     expect(calls).toHaveLength(tries);
   });
 
+  it('says when the key works but the model name does not', async () => {
+    const engine = new HttpAIProviderTransport(async (url) =>
+      url.includes('/models/') && !url.endsWith('/gemini-3.8-flash') ? new Response('{}', { status: 400 }) : Response.json({ models: [] })
+    );
+    const test = (modelKey: string) => engine.testConnection({ providerType: 'GEMINI', apiKey: 'k', modelKey });
+    expect((await test('gemini-3.8-flash')).ok).toBe(true);
+    expect(await test('Gemini 3.8 Flash')).toMatchObject({ ok: false, error: expect.stringContaining('no model called "Gemini 3.8 Flash"') });
+  });
+
   it('asks a person when the classification is unreadable', async () => {
     fakeProviders(() =>
       Response.json({ candidates: [{ content: { parts: [{ text: 'no json here' }] } }] })

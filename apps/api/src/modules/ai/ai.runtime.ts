@@ -17,7 +17,7 @@ import { env } from '../../config/env.js';
 import { getPlanToken, planModel, usesChatgptPlan } from './chatgpt-plan.js';
 import { allowsPrivateNetworkFor } from '../../lib/ssrf.js';
 import { logger } from '../../lib/logger.js';
-import { evaluateOrganizationTrial } from '../billing/trial-lifecycle.service.js';
+import { evaluateOrganizationTrial, planIsActive } from '../billing/trial-lifecycle.service.js';
 
 /** Every AI provider call (tenant or platform configured) goes through the outbound boundary. */
 const aiProviderFetch: ProviderFetch = (url, init, { providerType }) =>
@@ -374,9 +374,7 @@ export async function reserveAICreditsAndBudget(
     );
   }
 
-  const pastDueWithinGrace =
-    sub.status === 'PAST_DUE' && (!sub.gracePeriodEndsAt || sub.gracePeriodEndsAt > new Date());
-  if (!['TRIALING', 'ACTIVE'].includes(sub.status) && !pastDueWithinGrace) {
+  if (!planIsActive(sub)) {
     throw new AppError(
       402,
       'SUBSCRIPTION_INACTIVE',
@@ -387,7 +385,7 @@ export async function reserveAICreditsAndBudget(
   const claimed = await prisma.subscription.updateMany({
     where: {
       organizationId,
-      status: { in: ['TRIALING', 'ACTIVE', 'PAST_DUE'] },
+      status: { in: ['TRIALING', 'ACTIVE', 'PAST_DUE', 'GRACE_PERIOD'] },
       creditsRemaining: { gte: creditsCost },
     },
     data: { creditsRemaining: { decrement: creditsCost } },
@@ -528,7 +526,7 @@ export async function recordAIUsage(input: {
         const deducted = await tx.subscription.updateMany({
           where: {
             organizationId: input.organizationId,
-            status: { in: ['TRIALING', 'ACTIVE', 'PAST_DUE'] },
+            status: { in: ['TRIALING', 'ACTIVE', 'PAST_DUE', 'GRACE_PERIOD'] },
             creditsRemaining: { gte: creditsCost },
           },
           data: { creditsRemaining: { decrement: creditsCost } },

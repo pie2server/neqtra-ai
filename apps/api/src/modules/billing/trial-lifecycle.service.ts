@@ -1,4 +1,4 @@
-import { prisma } from '@neqtra/database';
+import { prisma, type Subscription } from '@neqtra/database';
 import { logger } from '../../lib/logger.js';
 import { env } from '../../config/env.js';
 import { notifyMembers } from '../notifications/notify.js';
@@ -205,6 +205,17 @@ export async function sendOwnerBillingAlert(params: {
   } catch (err) {
     logger.error({ err, organizationId: params.organizationId, kind: params.kind }, 'Failed sending owner billing alert');
   }
+}
+
+/** Whether the plan may be used now. A failed payment has a grace period, and an admin can give one. */
+export function planIsActive(sub: Pick<Subscription, 'status' | 'currentPeriodEnd' | 'gracePeriodEndsAt'>): boolean {
+  const now = new Date();
+  if (sub.status === 'ACTIVE') return true;
+  if (sub.status === 'TRIALING') return sub.currentPeriodEnd > now;
+  return (
+    (sub.status === 'PAST_DUE' || sub.status === 'GRACE_PERIOD') &&
+    (!sub.gracePeriodEndsAt || sub.gracePeriodEndsAt > now)
+  );
 }
 
 /**

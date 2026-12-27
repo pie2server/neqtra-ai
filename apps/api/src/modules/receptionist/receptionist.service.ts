@@ -6,6 +6,7 @@ import { createContact } from '../../lib/contacts.js';
 import { logger } from '../../lib/logger.js';
 import { toE164 } from '../../lib/phone.js';
 import { realtimeBus } from '../../lib/realtime.js';
+import { planIsActive } from '../billing/trial-lifecycle.service.js';
 import { saveCallTranscript } from '../dialer/call-intelligence.service.js';
 import { dograhAdapter, type DograhWorkflowRunDTO } from '../dialer/dograh.adapter.js';
 import { syncCallToUnifiedInbox } from '../dialer/integrations-sync.service.js';
@@ -16,6 +17,8 @@ export const CREDITS_PER_MINUTE = 2;
 /** Shorter calls are misdials: listed, but free and without an alert. */
 export const MIN_CALL_SECONDS = 5;
 const MAX_CALL_SECONDS = 15 * 60;
+/** 50 minutes of calls: enough time to add credits before callers notice. */
+const LOW_CREDITS = 100;
 
 /** Proves that a request comes from the voice server, and for which receptionist. */
 export const hookToken = (receptionistId: string): string =>
@@ -214,20 +217,17 @@ const withState = {
 } satisfies Prisma.ReceptionistInclude;
 type WithState = Prisma.ReceptionistGetPayload<{ include: typeof withState }>;
 
+function hasActivePlan({ status, deletedAt, subscription: sub }: WithState['organization']): boolean {
+  return Boolean(sub && !deletedAt && status !== 'SUSPENDED' && planIsActive(sub));
+}
+
 /** Why this receptionist may not answer calls now, in words for the customer. */
 export function whyNotAnswering(r: WithState): string | null {
   if (!r.enabled) return 'Turned off.';
   const { organization: org, phoneNumber: number } = r;
   if (org.deletedAt || org.status === 'SUSPENDED') return 'This organization is not active.';
-  const sub = org.subscription;
-  // A failed payment has a grace period; the same one applies here
-  const paid =
-    sub &&
-    (sub.status === 'ACTIVE' ||
-      (sub.status === 'TRIALING' && sub.currentPeriodEnd > new Date()) ||
-      (sub.status === 'PAST_DUE' && (!sub.gracePeriodEndsAt || sub.gracePeriodEndsAt > new Date())));
-  if (!paid) return 'Your plan is not active. Choose a plan in Billing.';
-  if (sub.creditsRemaining < CREDITS_PER_MINUTE) return 'You have no AI credits left. Add credits in Billing.';
+  if (!hasActivePlan(org)) return 'Your plan is not active. Choose a plan in Billing.';
+  if (org.subscription!.creditsRemaining < CREDITS_PER_MINUTE) return 'You have no AI credits left. Add credits in Billing.';
   if (!number) return 'Choose the phone number it should answer.';
   if (number.status !== 'ACTIVE' || !number.inboundEnabled) return 'This phone number is turned off for incoming calls.';
   if (!number.verifiedCallerId) return 'Our team is checking that this number is yours.';
@@ -344,17 +344,46 @@ export async function syncReceptionist(id: string): Promise<void> {
   } else if (!problem) {
     await resolveNotifications(`receptionist_${id}`);
   }
+  if (!problem) await warnLowCredits(r);
+}
+
+async function warnLowCredits({ organizationId, workspaceId, organization }: WithState): Promise<void> {
+  const left = organization.subscription!.creditsRemaining;
+  const dedupeKey = `low_credits_${organizationId}`;
+  if (left >= LOW_CREDITS) return resolveNotifications(dedupeKey);
+  await notifyMembers({
+    organizationId,
+    workspaceId,
+    permission: 'org:billing',
+    type: 'PROBLEM',
+    title: 'Your AI credits are almost used up',
+    body: `${left} credits are left, about ${Math.floor(left / CREDITS_PER_MINUTE)} minutes of calls. After that the AI stops answering. Add credits in Billing.`,
+    linkUrl: '/app/billing',
+    dedupeKey,
+  });
 }
 
 const say = (text: string) => `<Speak voice="WOMAN" language="en-IN">${text}</Speak>`;
+
+/** Also finds one that had to stop, for example because the credits ran out: its callers still need someone. */
+async function receptionistFor(line: string): Promise<WithState | null> {
+  return (
+    (await prisma.receptionist.findUnique({ where: { lineNumber: line }, include: withState })) ??
+    (await prisma.receptionist.findFirst({
+      where: { enabled: true, phoneNumber: { e164Number: line, status: 'ACTIVE', inboundEnabled: true, verifiedCallerId: true } },
+      include: withState,
+      orderBy: { createdAt: 'asc' },
+    }))
+  );
+}
 
 /** What the phone company does with a call that the AI can't take: rings the customer's own phone, and tells the team. */
 export async function answerForAI(call: { From: string; To: string; CallUUID: string }): Promise<string> {
   const from = toE164(call.From);
   const line = toE164(call.To);
-  const r = line ? await prisma.receptionist.findUnique({ where: { lineNumber: line } }) : null;
+  const r = line ? await receptionistFor(line) : null;
   // We call that phone from the line itself. A call like that coming back was forwarded here again, without end.
-  const forwardTo = r && from !== line ? r.fallbackNumber : null;
+  const forwardTo = r && from !== line && hasActivePlan(r.organization) ? r.fallbackNumber : null;
   logger.error({ receptionistId: r?.id, callUuid: call.CallUUID, forwarded: Boolean(forwardTo) }, 'receptionist.call_not_taken');
   if (r && from !== line) {
     await notifyMembers({
@@ -452,6 +481,9 @@ export function transcriptOf(run: DograhWorkflowRunDTO): string {
     .join('\n');
 }
 
+/** With our own id: the counters of the voice server restart when it is rebuilt. */
+const callIdOf = (r: Receptionist, runId: number) => `dograh:${r.id}:${r.dograhWorkflowId}:${runId}`;
+
 const text = (value: unknown, max: number): string | null =>
   typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : null;
 
@@ -486,8 +518,7 @@ export async function recordInboundCall(r: Receptionist, runId: number): Promise
     ? await prisma.contact.findFirst({ where: { ...scope, phoneE164: from, deletedAt: null }, orderBy: { createdAt: 'asc' } })
     : null;
 
-  // With our own id: the counters of the voice server restart when it is rebuilt
-  const providerCallId = `dograh:${r.id}:${r.dograhWorkflowId}:${runId}`;
+  const providerCallId = callIdOf(r, runId);
   const startedAt = new Date(run.created_at);
   const existing = await prisma.callSession.findUnique({ where: { providerCallId } });
   if (!existing && from && !contact) {
@@ -562,6 +593,54 @@ export async function recordInboundCall(r: Receptionist, runId: number): Promise
     });
   }
   return call.id;
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+/** The longest call has ended by then, and the voice server has sent its own report. */
+const REPORT_OVERDUE = 2 * MAX_CALL_SECONDS * 1000;
+
+/**
+ * The voice server gives up on a report after about 8 minutes. This files the calls it could not report,
+ * so that an urgent one is not lost because Neqtra was down.
+ */
+export async function fileMissedReports(): Promise<void> {
+  const rows = await prisma.receptionist.findMany({ where: { dograhWorkflowId: { not: null } } });
+  for (const r of rows) {
+    try {
+      const due = await unreportedRuns(r);
+      // One at a time: two calls from a new caller must not make two contacts
+      for (const runId of due) {
+        const problem = await recordInboundCall(r, runId).then(() => null, (err: Error) => err.message.slice(0, 300));
+        logger.warn({ receptionistId: r.id, runId, problem }, 'receptionist.missed_report');
+      }
+    } catch (err) {
+      // One customer's line must not keep the others waiting
+      logger.error({ receptionistId: r.id, error: (err as Error).message?.slice(0, 300) }, 'receptionist.missed_reports_failed');
+    }
+  }
+}
+
+async function unreportedRuns(r: Receptionist): Promise<number[]> {
+  const oldest = Date.now() - 3 * DAY;
+  const due: number[] = [];
+  for (let page = 1; ; page++) {
+    const { runs, total_pages } = await dograhAdapter.send<{ runs: DograhWorkflowRunDTO[]; total_pages: number }>(
+      'GET',
+      `/workflow/${r.dograhWorkflowId}/runs?limit=100&page=${page}&sort_by=created_at&sort_order=desc`
+    );
+    const startedAt = (run: DograhWorkflowRunDTO) => new Date(run.created_at).getTime();
+    for (const run of runs) {
+      if (run.call_type !== 'inbound' || !run.is_completed) continue;
+      if (startedAt(run) > oldest && startedAt(run) < Date.now() - REPORT_OVERDUE) due.push(run.id);
+    }
+    if (!runs.length || page >= total_pages || startedAt(runs[runs.length - 1]) < oldest) break;
+  }
+  const filed = await prisma.callSession.findMany({
+    where: { providerCallId: { in: due.map((runId) => callIdOf(r, runId)) } },
+    select: { providerCallId: true },
+  });
+  const known = new Set(filed.map((c) => c.providerCallId));
+  return due.filter((runId) => !known.has(callIdOf(r, runId)));
 }
 
 async function chargeCall(r: Receptionist, callSessionId: string, seconds: number): Promise<void> {
