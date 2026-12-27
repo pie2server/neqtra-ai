@@ -4,10 +4,9 @@ import { ForbiddenError } from '@neqtra/shared';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
-import swaggerUi from 'swagger-ui-express';
 import { prisma } from '@neqtra/database';
 import { env } from './config/env.js';
-import { openApiSpec } from './lib/openapi.js';
+import { llmsText, openApiSpec } from './lib/openapi.js';
 import { getRedisHealth } from './lib/redis.js';
 import { apiRateLimit } from './lib/api-rate-limit.js';
 import { errorHandler } from './middleware/error-handler.js';
@@ -91,9 +90,10 @@ export function createApp() {
     );
   }
 
-  // OpenAPI documentation
-  app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
+  // Public API documentation. The page itself is apps/web/public/docs.html
+  app.get('/api/docs', (_req, res) => res.redirect(new URL('/docs.html', env.APP_URL).href));
   app.get('/api/docs.json', (_req, res) => res.json(openApiSpec));
+  app.get('/api/docs/llms.txt', (_req, res) => res.type('text/plain').send(llmsText()));
 
   // Health checks
   app.get('/api/v1/health', async (_req, res) => {

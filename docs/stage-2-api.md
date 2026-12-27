@@ -1,6 +1,6 @@
 # Neqtra AI — Stage 2 REST API Reference
 
-Base path: `/api/v1` · Interactive Swagger UI: `/api/docs`  
+Base path: `/api/v1` · Public API docs: `/docs.html`  
 All tenant endpoints require `Authorization: Bearer <token>` and `X-Organization-Id` (plus optional `X-Workspace-Id`).
 
 ## Contacts

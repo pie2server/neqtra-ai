@@ -27,7 +27,7 @@ Guide for engineers onboarding onto `neqtra-ai`. Covers multi-tenancy, authentic
 
 ## 2. Backend API Map (`apps/api/src/app.ts`)
 
-All endpoints are mounted under `/api/v1` (plus `/api/docs` for Swagger UI and `/api/docs.json`):
+All endpoints are mounted under `/api/v1` (public API docs at `/docs.html`, their source at `/api/docs.json`):
 
 | Mount Path | Router File | Responsibilities |
 |---|---|---|

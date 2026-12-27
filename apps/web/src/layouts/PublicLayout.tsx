@@ -714,7 +714,7 @@ export function PublicLayout() {
                   </div>
                 </Link>
                 <a
-                  href="/api/docs"
+                  href="/docs.html"
                   target="_blank"
                   rel="noreferrer"
                   className="flex items-start gap-3 p-2 rounded-xl hover:bg-well2 transition-colors"

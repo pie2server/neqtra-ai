@@ -74,7 +74,7 @@ New admins have no admin permissions by default (`adminPermissions = []`). The f
 ## 4. Running the Dev Servers
 
 ```bash
-# API server with tsx watch (http://localhost:4000, Swagger UI at /api/docs)
+# API server with tsx watch (http://localhost:4000, public API docs at http://localhost:5173/docs.html)
 npm run dev:api
 
 # Frontend Vite dev server (http://localhost:5173)

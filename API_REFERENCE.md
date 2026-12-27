@@ -1,6 +1,6 @@
 # API_REFERENCE.md — Internal REST v1 & External REST v1
 
-Interactive OpenAPI/Swagger UI is served at **`GET /api/docs`** (JSON spec at **`GET /api/docs.json`**).
+The public API documentation is at **`/docs.html`** (`/api/docs` leads there), as JSON at **`GET /api/docs.json`** and as text for AI assistants at **`GET /api/docs/llms.txt`**.
 
 ---
 

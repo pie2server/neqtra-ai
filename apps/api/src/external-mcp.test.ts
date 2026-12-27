@@ -85,6 +85,14 @@ describe('Reconstruction Parity — External API (/api/external/v1), MCP (/api/m
     });
   });
 
+  it('refuses an unknown reply status with a clear message', async () => {
+    const get = (status: string) =>
+      request(app).get('/api/external/v1/replies').query({ status }).set('X-API-Key', fullApiKey);
+    expect((await get('nonsense')).status).toBe(400);
+    expect((await get('pending')).status).toBe(200);
+    expect((await get('all')).status).toBe(200);
+  });
+
   it('rejects unauthenticated, invalid, and revoked API keys on /api/external/v1 and /api/mcp', async () => {
     const noKey = await request(app).get('/api/external/v1/me');
     expect(noKey.status).toBe(401);

@@ -9,7 +9,7 @@ Multi-tenant Autonomous AI Sales, Unified Inbox, Meeting Booking & Lead Manageme
 ## Tech Stack
 
 - **Frontend (`@neqtra/web`)**: React 18, TypeScript, Vite, Tailwind CSS (`DM Sans`, `Gloock`, `Inter`, `Newsreader`, `JetBrains Mono`), TanStack React Query, Zustand, React Hook Form + Zod, Recharts, Lucide Icons, custom provider SVGs
-- **Backend (`@neqtra/api`)**: Node.js (`>=20`), Express, TypeScript, Zod, Pino logger, Helmet, Express Rate Limit, Swagger UI (`/api/docs`), Internal API (`/api/v1/*`), External REST API (`/api/external/v1/*`), and Streamable HTTP JSON-RPC MCP Server (`/api/mcp`)
+- **Backend (`@neqtra/api`)**: Node.js (`>=20`), Express, TypeScript, Zod, Pino logger, Helmet, Express Rate Limit, public API docs (`/docs.html`), Internal API (`/api/v1/*`), External REST API (`/api/external/v1/*`), and Streamable HTTP JSON-RPC MCP Server (`/api/mcp`)
 - **AI Engine (`@neqtra/ai-engine`)**: Multi-provider LLM abstraction (OpenAI, Google Gemini, Anthropic, Ollama, OpenAI-compatible), intent classification, lead scoring, RAG chunk ranking, and message safety checks
 - **Database (`@neqtra/database`)**: PostgreSQL + Prisma ORM (multi-tenant models keyed by `organizationId` and `workspaceId`, UUID primary keys)
 - **Shared Packages**: `@neqtra/types`, `@neqtra/shared` (AES-256-GCM encryption, error classes, SHA-256 helpers), `@neqtra/integrations` (channel adapters, provider catalog, OAuth/PKCE, HMAC-SHA256 webhook signing)
@@ -57,7 +57,7 @@ npm run db:seed
 
 ### 4. Start Dev Servers
 ```bash
-# Terminal 1 — API server (http://localhost:4000, Swagger UI at /api/docs)
+# Terminal 1 — API server (http://localhost:4000, public API docs at http://localhost:5173/docs.html)
 npm run dev:api
 
 # Terminal 2 — Vite web app (http://localhost:5173, proxies /api -> http://localhost:4000)
