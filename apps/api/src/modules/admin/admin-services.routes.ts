@@ -10,6 +10,7 @@ import { removeServiceKeys, saveServiceKeys, SECRET_PREFIX } from '../../lib/pla
 import { requireAdminPermission, type AuthenticatedRequest } from '../../middleware/auth.js';
 import { confirmPassword } from '../auth/security.routes.js';
 import { callStripe } from '../billing/stripe.js';
+import { dograhAdapter } from '../dialer/dograh.adapter.js';
 import { oauthRedirectUri } from '../integrations/integrations.routes.js';
 
 /** Keys of outside services. Who holds them can move money and read mail, so only full admins may. */
@@ -124,6 +125,23 @@ const services = (): Service[] => [
       const auth = Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString('base64');
       await check('https://api.razorpay.com/v1/payments?count=1', { headers: { Authorization: `Basic ${auth}` } }, 'Razorpay');
       return 'Razorpay accepts the key. The webhook secret is only proven by a first payment.';
+    },
+  },
+  {
+    id: 'voice',
+    name: 'Voice server (Dograh)',
+    purpose: 'Answers the inbound calls of every customer',
+    consoleUrl: 'https://docs.dograh.com',
+    fields: [
+      { name: 'DOGRAH_API_URL', label: 'Address', pattern: /^https?:\/\/[^\s/]+/, hint: 'https://voice-api.yourdomain.com' },
+      { name: 'DOGRAH_API_KEY', label: 'API key', secret: true },
+      { name: 'DOGRAH_UI_URL', label: 'Dashboard address', optional: true, pattern: /^https?:\/\/[^\s/]+/ },
+    ],
+    note: 'Another server means that every customer’s calls have to be connected again.',
+    test: async () => {
+      // Needs the key, unlike the health address
+      await dograhAdapter.send('GET', '/organizations/telephony-configs');
+      return 'The voice server accepts the key.';
     },
   },
   signIn('GMAIL', 'Google', 'Lets customers connect Gmail and Google Calendar'),
