@@ -34,6 +34,8 @@ async function shutdown(signal: string) {
   server.close(() => {
     process.exit(0);
   });
+  // Live-update connections never end by themselves. Requests in progress get this long to finish.
+  setTimeout(() => server.closeAllConnections(), 2000).unref();
 }
 
 process.on('SIGTERM', () => {

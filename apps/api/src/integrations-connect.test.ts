@@ -197,11 +197,14 @@ describe('One-click integrations', () => {
     vi.stubEnv('SLACK_CLIENT_SECRET', '');
     const res = await connect('SLACK');
     expect(res.status).toBe(422);
-    expect(res.body.error.message).toContain('SLACK_CLIENT_SECRET');
+    expect(res.body.error.message).toBe("Slack can't be connected yet. Please contact support.");
+    expect(res.body.error.details.requiredEnvVars).toContain('SLACK_CLIENT_SECRET');
     const catalog = await as(request(app).get('/api/v1/integrations/catalog'));
     const find = (p: string) => catalog.body.data.find((c: { provider: string }) => c.provider === p);
     expect(find('SLACK').oauth.ready).toBe(false);
     expect(find('HUBSPOT').oauth.ready).toBe(true);
+    expect(find('HUBSPOT').oauth.clientId).toBeTruthy();
+    expect(find('SLACK').oauth.clientId).toBeNull();
     expect(JSON.stringify(catalog.body)).not.toContain('client-secret');
   });
 });

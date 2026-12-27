@@ -551,6 +551,8 @@ integrationsRouter.get('/catalog', requirePermission('integrations:read'), (_req
         oauth: oauth
           ? {
               ready: Boolean(getOAuthClient(meta.provider)),
+              // Not a secret: a company's Google or Microsoft admin needs it to allow our app
+              clientId: getOAuthClient(meta.provider)?.clientId ?? null,
               envVars: [oauth.clientIdEnv, oauth.clientSecretEnv],
               redirectUri: oauthRedirectUri(meta.provider),
               consoleUrl: oauth.consoleUrl,
@@ -777,7 +779,7 @@ integrationsRouter.post(
         throw new AppError(
           422,
           'OAUTH_CREDENTIALS_MISSING',
-          `One-click sign-in for ${meta.name} needs ${oauth.clientIdEnv} and ${oauth.clientSecretEnv} on the server first.`,
+          `${meta.name} can't be connected yet. Please contact support.`,
           { requiredEnvVars: [oauth.clientIdEnv, oauth.clientSecretEnv], redirectUri }
         );
       }

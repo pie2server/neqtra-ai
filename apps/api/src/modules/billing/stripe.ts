@@ -8,7 +8,7 @@ function stripeClient(): Stripe {
     throw new AppError(
       422,
       'BILLING_PROVIDER_NOT_CONFIGURED',
-      'STRIPE_SECRET_KEY is not configured in server environment. Paid subscriptions cannot be activated without verified Stripe credentials.'
+      'Online payment is not available yet. Please contact support.'
     );
   }
   return new Stripe(key, {

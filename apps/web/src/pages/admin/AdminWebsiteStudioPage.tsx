@@ -407,10 +407,10 @@ export function AdminWebsiteStudioPage() {
                   >
                     <span className="truncate">{sec.heading || sec.type}</span>
                     <div className="flex items-center gap-0.5 shrink-0">
-                      <button type="button" onClick={(e) => { e.stopPropagation(); moveSection(idx, -1); }} className="p-1 text-ink3">
+                      <button type="button" aria-label="Move up" onClick={(e) => { e.stopPropagation(); moveSection(idx, -1); }} className="p-1 text-ink3">
                         <ArrowUp className="h-3 w-3" />
                       </button>
-                      <button type="button" onClick={(e) => { e.stopPropagation(); moveSection(idx, 1); }} className="p-1 text-ink3">
+                      <button type="button" aria-label="Move down" onClick={(e) => { e.stopPropagation(); moveSection(idx, 1); }} className="p-1 text-ink3">
                         <ArrowDown className="h-3 w-3" />
                       </button>
                       <button

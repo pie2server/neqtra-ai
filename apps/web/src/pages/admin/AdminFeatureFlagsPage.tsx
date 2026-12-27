@@ -174,6 +174,7 @@ export function AdminFeatureFlagsPage() {
                   size="sm"
                   variant={currentEnabled ? 'secondary' : 'primary'}
                   onClick={() => {
+                    if (!window.confirm(`Turn ${preset.key} ${currentEnabled ? 'off' : 'on'} for every customer now?`)) return;
                     if (existing) {
                       toggleMutation.mutate({ id: existing.id, enabled: !existing.enabled });
                     } else {

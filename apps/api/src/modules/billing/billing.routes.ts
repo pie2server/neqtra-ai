@@ -772,7 +772,7 @@ billingRouter.post(
         throw new AppError(
           422,
           'BILLING_PROVIDER_NOT_CONFIGURED',
-          'RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET are not configured in server environment.'
+          'Online payment is not available yet. Please contact support.'
         );
       }
       // Orders are placed in rupees: a dollar price would be charged as the same number of rupees.

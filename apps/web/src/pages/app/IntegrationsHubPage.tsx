@@ -194,12 +194,12 @@ function matchesTab(item: CatalogItem, tab: HubTab): boolean {
 function connectHint(item: CatalogItem, connected: boolean): string {
   if (connected) return 'Connected';
   if (item.oauth?.ready) return 'One click';
-  return item.credentialFields ? 'Paste a key' : 'Needs one-time setup';
+  return item.credentialFields ? 'Paste a key' : 'Not set up yet';
 }
 
 export function IntegrationsHubPage() {
   const queryClient = useQueryClient();
-  const { activeOrgId, activeWorkspaceId } = useAuthStore();
+  const { activeOrgId, activeWorkspaceId, user } = useAuthStore();
   const pushToast = useToastStore((s) => s.push);
 
   const [activeTab, setActiveTab] = useState<HubTab>('all');
@@ -592,7 +592,7 @@ export function IntegrationsHubPage() {
                       </Badge>
                       <button
                         type="button"
-                        onClick={() => deleteWebhookMutation.mutate(wh.id)}
+                        onClick={() => window.confirm('Delete this webhook? It stops receiving events.') && deleteWebhookMutation.mutate(wh.id)}
                         className="h-8 w-8 rounded-lg border border-line hover:border-red-200 hover:bg-red-50 text-ink3 hover:text-red-600 flex items-center justify-center"
                         title="Delete webhook"
                       >
@@ -719,7 +719,7 @@ export function IntegrationsHubPage() {
                   )}
                   <button
                     type="button"
-                    onClick={() => disconnectMutation.mutate(conn.id)}
+                    onClick={() => window.confirm(`Disconnect ${conn.displayName}? You have to sign in or paste the key again to use it.`) && disconnectMutation.mutate(conn.id)}
                     className="h-8 w-8 rounded-lg border border-line hover:border-red-200 hover:bg-red-50 text-ink3 hover:text-red-600 flex items-center justify-center transition-colors"
                     title="Disconnect"
                   >
@@ -1305,7 +1305,13 @@ export function IntegrationsHubPage() {
                     </form>
                   )}
 
-                  {configTarget.oauth && !configTarget.oauth.ready && (
+                  {!user?.isPlatformAdmin && !configTarget.credentialFields && (
+                    <p className="text-xs text-ink2">
+                      {configTarget.name} can&apos;t be connected yet. Please contact support.
+                    </p>
+                  )}
+                  {/* Only the owner of the platform can do these steps */}
+                  {user?.isPlatformAdmin && configTarget.oauth && !configTarget.oauth.ready && (
                     <details
                       open={!configTarget.credentialFields}
                       className="rounded-xl border border-line bg-well p-4 text-xs text-ink2"
