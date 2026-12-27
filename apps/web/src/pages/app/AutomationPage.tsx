@@ -722,7 +722,7 @@ export function AutomationPage() {
                     )}
                   </Button>
                   <button
-                    onClick={() => deleteWorkflowMutation.mutate(wf.id)}
+                    onClick={() => window.confirm(`Delete the workflow "${wf.name}"?`) && deleteWorkflowMutation.mutate(wf.id)}
                     className="p-1.5 text-ink3 hover:text-red-600"
                     aria-label="Delete workflow"
                   >

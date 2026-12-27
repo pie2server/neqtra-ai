@@ -13,6 +13,7 @@ export interface CatalogItem {
   oauth: {
     /** The server has this provider's client id and secret, so one click is enough. */
     ready: boolean;
+    clientId: string | null;
     envVars: string[];
     redirectUri: string;
     consoleUrl: string;

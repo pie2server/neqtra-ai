@@ -126,7 +126,7 @@ export async function transcribeCallWithWhisper(params: {
     throw new AppError(
       422,
       'WHISPER_NOT_CONFIGURED',
-      'Self-hosted faster-whisper service (WHISPER_SERVICE_URL) is not configured. Configure it or submit an authorized transcript.'
+      'Automatic transcripts are not available yet. You can add the transcript yourself.'
     );
   }
 

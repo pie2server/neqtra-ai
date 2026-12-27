@@ -461,10 +461,10 @@ export function AdminAppStudioPage() {
                 >
                   <span className="truncate font-medium">{w.title}</span>
                   <div className="flex items-center gap-0.5 shrink-0">
-                    <button type="button" onClick={() => moveWidget(idx, -1)} className="p-1 text-ink3">
+                    <button type="button" aria-label="Move up" onClick={() => moveWidget(idx, -1)} className="p-1 text-ink3">
                       <ArrowUp className="h-3 w-3" />
                     </button>
-                    <button type="button" onClick={() => moveWidget(idx, 1)} className="p-1 text-ink3">
+                    <button type="button" aria-label="Move down" onClick={() => moveWidget(idx, 1)} className="p-1 text-ink3">
                       <ArrowDown className="h-3 w-3" />
                     </button>
                     <button

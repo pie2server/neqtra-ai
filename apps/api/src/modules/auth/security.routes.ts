@@ -37,7 +37,7 @@ const audit = (req: Request, userId: string, action: string, details: Record<str
   });
 
 /** Someone at an unlocked computer must not be able to change these, so the password is asked again. */
-async function confirmPassword(userId: string, password: string) {
+export async function confirmPassword(userId: string, password: string) {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
   await takeSignInAttempt(user.email);
   if (!(await verifyPassword(password, user.passwordHash))) {

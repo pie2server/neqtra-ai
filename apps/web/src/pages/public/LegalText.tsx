@@ -51,7 +51,7 @@ export const LEGAL: Record<LegalType, { title: string; intro: string; sections: 
       {
         title: 'Phone calls',
         text: [
-          'When the AI receptionist answers, it says at the start that it is an AI assistant and that the call is recorded. If you do not want that, you can hang up and contact the business in another way.',
+          'When the AI answers a call, it says at the start that it is an AI assistant and that the call is recorded. If you do not want that, you can hang up and contact the business in another way.',
           'The business receives a summary and the written conversation. The voice service stores the recording.',
         ],
       },
@@ -129,7 +129,7 @@ export const LEGAL: Record<LegalType, { title: string; intro: string; sections: 
           'Only use phone numbers that belong to you. We can ask for proof.',
           'The AI tells callers that it is an AI and that the call is recorded. Do not try to hide or remove this.',
           'You are responsible for following the rules on recording, consent, telemarketing and do-not-call lists where you and your callers are.',
-          'The receptionist cannot call emergency services. Your number needs another way for urgent calls.',
+          'The AI cannot call emergency services. Your number needs another way for urgent calls.',
         ],
       },
       {

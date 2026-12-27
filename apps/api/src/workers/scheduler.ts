@@ -19,7 +19,7 @@ import {
 import { startDailyWorkflows } from '../modules/workflows/events.js';
 import { processDueSequenceSteps } from '../modules/workflows/sequence-runner.js';
 import { reportHealth } from '../lib/heartbeat.js';
-import { syncAllReceptionists } from '../modules/receptionist/receptionist.service.js';
+import { fileMissedReports, syncAllReceptionists } from '../modules/receptionist/receptionist.service.js';
 import { eraseRecordings } from '../modules/dialer/recording-storage.service.js';
 import { stoppedOrganizationIds } from '../lib/org-status.js';
 import { realtimeBus } from '../lib/realtime.js';
@@ -628,6 +628,7 @@ export async function runWorkerRecoveryTick(options?: {
     await startDailyWorkflows();
     try {
       await syncAllReceptionists();
+      await fileMissedReports();
     } catch (err) {
       logger.error({ error: (err as Error).message?.slice(0, 300) }, 'receptionist.sweep_failed');
     }

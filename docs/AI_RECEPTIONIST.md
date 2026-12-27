@@ -1,4 +1,4 @@
-# AI Receptionist: going live
+# Inbound calls: going live
 
 The AI answers the phone of a customer, tells callers what the customer wrote about the business, and takes messages.
 Neqtra sets everything up on the Dograh voice server; the voice server handles the call itself.
@@ -15,14 +15,14 @@ Neqtra sets everything up on the Dograh voice server; the voice server handles t
 
 1. Add the customer's phone account (for example Vobiz) in Dograh, and add the number to it.
 2. At the phone company, attach the number to the application that Dograh uses.
-3. In Neqtra, open **Admin > Phone** and approve the number once the customer has shown that it is theirs.
-   The column "AI receptionist" then shows "Answering", or what is missing.
-4. Call the number once and check that the call appears under **AI Receptionist**.
+3. In Neqtra, open **Admin > Inbound Calls** and approve the number once the customer has shown that it is theirs.
+   The column "Inbound calls" then shows "Answering", or what is missing.
+4. Call the number once and check that the call appears under **Inbound Calls**.
 
 ## Good to know
 
-- Each started minute costs 2 AI credits (`CREDITS_PER_MINUTE` in `receptionist.service.ts`; the text in `ReceptionistPage.tsx` names it too).
-- A call ends after 15 minutes.
+- Each started minute costs 2 AI credits (an admin can change it in Platform Settings).
+- A call ends after 15 minutes. An admin can change that in Platform Settings too.
 - Without credits, a paid plan or an approval, the AI stops answering within 5 minutes, and it comes back by itself.
 - It can't pass a call to a person or book appointments during a call. It takes a message and alerts the team.
 - Dograh keeps its own recordings of calls. Neqtra doesn't delete those.

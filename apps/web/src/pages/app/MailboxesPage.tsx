@@ -22,7 +22,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { api, ApiClientError } from '../../lib/api';
-import { startOneClickConnect } from '../../lib/integrations';
+import { startOneClickConnect, type CatalogItem } from '../../lib/integrations';
 import { useAuthStore } from '../../store/auth';
 import { useToastStore } from '../../store/toast';
 import { Badge, Skeleton } from '../../components/ui/Primitives';
@@ -126,6 +126,12 @@ export function MailboxesPage() {
     queryKey: ['integrations-list', activeOrgId, activeWorkspaceId],
     queryFn: () => api.get<IntegrationConnectionDTO[]>('/integrations'),
     enabled: Boolean(activeOrgId),
+  });
+
+  const catalogQuery = useQuery({
+    queryKey: ['integration-catalog'],
+    queryFn: () => api.get<CatalogItem[]>('/integrations/catalog'),
+    enabled: addOpen,
   });
 
   const deliverabilityQuery = useQuery({
@@ -282,14 +288,13 @@ export function MailboxesPage() {
     linkedinSet.has((c.provider ?? '').toLowerCase())
   );
 
-  const googleClientId =
-    import.meta.env.VITE_GOOGLE_OAUTH_CLIENT_ID ||
-    'Configure VITE_GOOGLE_OAUTH_CLIENT_ID / GOOGLE_CLIENT_ID in .env';
-  const msClientId = import.meta.env.VITE_MICROSOFT_CLIENT_ID || 'YOUR_MICROSOFT_CLIENT_ID';
-  const msRedirectUri = encodeURIComponent(
-    `${window.location.origin}/api/v1/integrations/outlook/oauth/callback`
-  );
-  const msAdminConsentUrl = `https://login.microsoftonline.com/YOUR_TENANT_ID/adminconsent?client_id=${msClientId}&redirect_uri=${msRedirectUri}`;
+  const signInApp = (provider: DirectProvider) =>
+    catalogQuery.data?.find((c) => c.provider.toLowerCase() === provider)?.oauth;
+  const googleClientId = signInApp('gmail')?.clientId;
+  const msApp = signInApp('outlook');
+  const msAdminConsentUrl =
+    msApp?.clientId &&
+    `https://login.microsoftonline.com/organizations/adminconsent?client_id=${msApp.clientId}&redirect_uri=${encodeURIComponent(msApp.redirectUri)}`;
 
   const renderConnectionRows = (items: IntegrationConnectionDTO[]) => (
     <div className="divide-y divide-line">
@@ -347,7 +352,7 @@ export function MailboxesPage() {
             </Button>
             <button
               type="button"
-              onClick={() => disconnectMutation.mutate(conn.id)}
+              onClick={() => window.confirm(`Disconnect ${conn.displayName}? New mail stops arriving here.`) && disconnectMutation.mutate(conn.id)}
               className="h-8 w-8 rounded-lg border border-line hover:border-red-200 hover:bg-red-50 text-ink3 hover:text-red-600 flex items-center justify-center transition-colors"
               title="Disconnect mailbox"
             >
@@ -1060,28 +1065,30 @@ export function MailboxesPage() {
                         </li>
                       </ol>
 
-                      <div className="rounded-xl border border-line bg-well p-3 space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-ink">
-                            OAuth 2.0 Client ID
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleCopy(googleClientId, 'google')}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-ink2 hover:text-ink"
-                          >
-                            {copiedField === 'google' ? (
-                              <Check className="h-3.5 w-3.5 text-emerald-600" />
-                            ) : (
-                              <Copy className="h-3.5 w-3.5" />
-                            )}
-                            {copiedField === 'google' ? 'Copied' : 'Copy'}
-                          </button>
+                      {googleClientId && (
+                        <div className="rounded-xl border border-line bg-well p-3 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-ink">
+                              OAuth 2.0 Client ID
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(googleClientId, 'google')}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-ink2 hover:text-ink"
+                            >
+                              {copiedField === 'google' ? (
+                                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                              {copiedField === 'google' ? 'Copied' : 'Copy'}
+                            </button>
+                          </div>
+                          <div className="rounded-lg border border-line bg-surface px-3 py-2 font-mono text-[11px] text-ink2 break-all">
+                            {googleClientId}
+                          </div>
                         </div>
-                        <div className="rounded-lg border border-line bg-surface px-3 py-2 font-mono text-[11px] text-ink2 break-all">
-                          {googleClientId}
-                        </div>
-                      </div>
+                      )}
 
                       <p className="text-[11px] text-ink3">
                         Docs:{' '}
@@ -1183,31 +1190,33 @@ export function MailboxesPage() {
                         first.
                       </p>
 
-                      <div className="rounded-xl border border-line bg-well p-3.5 space-y-2.5">
-                        <p className="text-xs font-semibold text-ink">
-                          If connection fails with &ldquo;Admin approval required&rdquo;
-                        </p>
-                        <p className="text-[11px] text-ink3">
-                          Send this admin consent URL to your Microsoft 365 tenant admin:
-                        </p>
-                        <div className="flex items-start gap-2">
-                          <div className="flex-1 rounded-lg border border-line bg-surface px-3 py-2 font-mono text-[11px] text-ink2 break-all">
-                            {msAdminConsentUrl}
+                      {msAdminConsentUrl && (
+                        <div className="rounded-xl border border-line bg-well p-3.5 space-y-2.5">
+                          <p className="text-xs font-semibold text-ink">
+                            If connection fails with &ldquo;Admin approval required&rdquo;
+                          </p>
+                          <p className="text-[11px] text-ink3">
+                            Send this admin consent URL to your Microsoft 365 tenant admin:
+                          </p>
+                          <div className="flex items-start gap-2">
+                            <div className="flex-1 rounded-lg border border-line bg-surface px-3 py-2 font-mono text-[11px] text-ink2 break-all">
+                              {msAdminConsentUrl}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(msAdminConsentUrl, 'ms')}
+                              className="shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-line bg-surface hover:bg-well2 text-xs font-medium text-ink"
+                            >
+                              {copiedField === 'ms' ? (
+                                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                              {copiedField === 'ms' ? 'Copied' : 'Copy'}
+                            </button>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => handleCopy(msAdminConsentUrl, 'ms')}
-                            className="shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-line bg-surface hover:bg-well2 text-xs font-medium text-ink"
-                          >
-                            {copiedField === 'ms' ? (
-                              <Check className="h-3.5 w-3.5 text-emerald-600" />
-                            ) : (
-                              <Copy className="h-3.5 w-3.5" />
-                            )}
-                            {copiedField === 'ms' ? 'Copied' : 'Copy'}
-                          </button>
                         </div>
-                      </div>
+                      )}
 
                       <button
                         type="button"

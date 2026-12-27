@@ -13,7 +13,7 @@ import {
   hashPassword,
   slugify,
 } from '@neqtra/shared';
-import type { ProviderKind } from '@neqtra/ai-engine';
+import { DEFAULT_MODELS, type ProviderKind } from '@neqtra/ai-engine';
 import { ALL_ADMIN_PERMISSIONS, hasAdminPermission, type AdminPermission } from '@neqtra/types';
 import { env } from '../../config/env.js';
 import {
@@ -36,6 +36,7 @@ import { getBullMQQueueMetrics } from '../../workers/queues.js';
 import { getWorkerTelemetry } from '../../workers/scheduler.js';
 import { adminOperationsRouter } from './admin-operations.routes.js';
 import { adminGovernanceRouter } from './admin-governance.routes.js';
+import { adminServicesRouter } from './admin-services.routes.js';
 import { adminStudioRouter } from './admin-studio.routes.js';
 import { adminTelephonyRouter } from './admin-telephony.routes.js';
 import { applyLedgeredCreditChange } from '../../lib/credit-ledger.js';
@@ -2070,7 +2071,7 @@ adminRouter.post('/ai/providers/:id/test', requireAdminPermission('admin:ai:mana
       providerType: provider.type as ProviderKind,
       apiKey,
       baseUrl: provider.baseUrl || (provider.type === 'OLLAMA' ? process.env.OLLAMA_BASE_URL : null),
-      modelKey: provider.defaultModelKey ?? 'gpt-4o-mini',
+      modelKey: provider.defaultModelKey || DEFAULT_MODELS[provider.type],
       timeoutMs: provider.timeoutMs,
       temperature: provider.defaultTemperature,
       maxOutputTokens: provider.maxTokensLimit,
@@ -2349,5 +2350,6 @@ adminRouter.get('/audit-logs', requireAdminPermission('admin:security:read'), as
 
 adminRouter.use(adminOperationsRouter);
 adminRouter.use(adminGovernanceRouter);
+adminRouter.use('/services', adminServicesRouter);
 adminRouter.use(adminStudioRouter);
 adminRouter.use('/telephony', adminTelephonyRouter);

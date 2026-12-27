@@ -3266,6 +3266,14 @@ model Receptionist {
   /// Rings when the AI can't take a call (E.164)
   fallbackNumber String?
   language       String   @default("English")
+  /// "friendly" or "corporate"
+  speakingStyle  String   @default("friendly")
+  /// As the customer wrote them. Empty: the AI does not mention hours by itself.
+  openingHours   String   @default("")
+  /// "Sales: quotes and new orders"
+  departments    String[] @default([])
+  /// Asked on every call that isn't urgent, such as "Company name"
+  callerDetails  String[] @default([])
   useKnowledge   Boolean  @default(false)
   enabled        Boolean  @default(false)
 

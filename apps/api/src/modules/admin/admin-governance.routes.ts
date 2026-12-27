@@ -6,7 +6,9 @@ import { AppError, NotFoundError, sha256, ConflictError } from '@neqtra/shared';
 import { requireAdminPermission, type AuthenticatedRequest } from '../../middleware/auth.js';
 import { env } from '../../config/env.js';
 import { signAccessToken } from '../../lib/jwt.js';
-import { parseSettingValue } from '../../lib/platform-settings.js';
+import { callRules, loadCallRules, parseSettingValue, SECRET_PREFIX } from '../../lib/platform-settings.js';
+import { logger } from '../../lib/logger.js';
+import { republishReceptionists, syncAllReceptionists } from '../receptionist/receptionist.service.js';
 import { notifyMembers } from '../notifications/notify.js';
 import { paging } from './admin-access.js';
 
@@ -462,6 +464,30 @@ const DEFAULT_SETTINGS: Array<{
     description: 'Baseline AI credits provisioned on trial start',
     isPublicSafe: false,
   },
+  {
+    key: 'inbound_calls_paused',
+    value: false,
+    description: 'Emergency stop: the AI answers no calls. Callers reach the backup phone, if the customer has one',
+    isPublicSafe: false,
+  },
+  {
+    key: 'call_credits_per_minute',
+    value: 2,
+    description: 'AI credits charged for every started minute of an answered call',
+    isPublicSafe: false,
+  },
+  {
+    key: 'call_max_minutes',
+    value: 15,
+    description: 'The AI ends a call after this many minutes (1 to 60)',
+    isPublicSafe: false,
+  },
+  {
+    key: 'low_credit_warning',
+    value: 100,
+    description: 'Customers are warned when fewer credits than this are left. 0 turns the warning off',
+    isPublicSafe: false,
+  },
 ];
 
 adminGovernanceRouter.get(
@@ -469,7 +495,10 @@ adminGovernanceRouter.get(
   requireAdminPermission('admin:settings:manage'),
   async (_req, res, next) => {
     try {
-      const stored = await prisma.platformSetting.findMany({ orderBy: { key: 'asc' } });
+      const stored = await prisma.platformSetting.findMany({
+        where: { NOT: { key: { startsWith: SECRET_PREFIX } } },
+        orderBy: { key: 'asc' },
+      });
       const map = new Map(stored.map((s) => [s.key, s]));
       const merged = DEFAULT_SETTINGS.map((d) => map.get(d.key) ?? { id: null, ...d, updatedAt: null });
       for (const item of stored) {
@@ -491,7 +520,8 @@ adminGovernanceRouter.put(
     try {
       const input = z
         .object({
-          key: z.string().trim().min(2).max(80),
+          // Service keys have their own screen, which encrypts them
+          key: z.string().trim().min(2).max(80).refine((k) => !k.startsWith(SECRET_PREFIX)),
           value: z.unknown(),
           description: z.string().max(300).optional(),
           isPublicSafe: z.boolean().optional(),
@@ -532,6 +562,11 @@ adminGovernanceRouter.put(
           details: { key: saved.key, value },
         },
       });
+      if (saved.key in callRules) {
+        await loadCallRules();
+        if (saved.key === 'call_max_minutes') await republishReceptionists();
+        syncAllReceptionists().catch((err) => logger.error({ err }, 'receptionist.sweep_failed'));
+      }
 
       res.json({ success: true, data: saved });
     } catch (err) {

@@ -22,6 +22,10 @@ interface Receptionist {
   urgentInfo: string;
   fallbackNumber: string | null;
   language: string;
+  speakingStyle: 'friendly' | 'corporate';
+  openingHours: string;
+  departments: string[];
+  callerDetails: string[];
   useKnowledge: boolean;
   enabled: boolean;
   phoneNumberId: string | null;
@@ -87,7 +91,7 @@ export function ReceptionistPage() {
     mutationFn: (id: string) => api.delete(`/receptionists/${id}`),
     onSuccess: () => {
       setDeleting(null);
-      pushToast({ title: 'Receptionist deleted', variant: 'success' });
+      pushToast({ title: 'Deleted', variant: 'success' });
       void refresh();
     },
   });
@@ -104,6 +108,10 @@ export function ReceptionistPage() {
         urgentInfo: '',
         fallbackNumber: null,
         language: 'English',
+        speakingStyle: 'friendly',
+        openingHours: '',
+        departments: [],
+        callerDetails: [],
         useKnowledge: false,
         enabled: true,
         phoneNumberId: null,
@@ -117,14 +125,14 @@ export function ReceptionistPage() {
     <div className="space-y-6 max-w-4xl">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-display font-bold text-ink">AI Receptionist</h1>
+          <h1 className="text-xl font-display font-bold text-ink">Inbound Calls</h1>
           <p className="text-xs text-ink3 mt-0.5">
-            It answers your phone day and night, tells callers what they want to know, and takes messages.
+            The AI answers your phone day and night, tells callers what they want to know, and takes messages.
           </p>
         </div>
         {mayChange && !editing && list.length > 0 && (
           <Button size="sm" variant="secondary" onClick={startNew}>
-            Add receptionist
+            Add another line
           </Button>
         )}
       </div>
@@ -139,7 +147,7 @@ export function ReceptionistPage() {
       ) : listQuery.isLoading ? (
         <Skeleton className="h-28 w-full rounded-xl" />
       ) : listQuery.isError ? (
-        <p className="text-xs text-red-700">Your receptionist could not be loaded. Please reload the page.</p>
+        <p className="text-xs text-red-700">Your inbound calls could not be loaded. Please reload the page.</p>
       ) : list.length === 0 ? (
         <Card className="p-6">
           <EmptyState
@@ -149,7 +157,7 @@ export function ReceptionistPage() {
             action={
               mayChange ? (
                 <Button size="sm" onClick={startNew}>
-                  Set up your receptionist
+                  Set up inbound calls
                 </Button>
               ) : undefined
             }
@@ -286,13 +294,18 @@ function ReceptionistForm({ id, initial, onClose }: { id: string | null; initial
   const addNumberMutation = useMutation({
     meta: { quiet: true },
     mutationFn: () =>
-      api.post<PhoneNumber>('/dialer/numbers', { e164Number: newNumber, friendlyName: 'Receptionist' }),
+      api.post<PhoneNumber>('/dialer/numbers', { e164Number: newNumber, friendlyName: 'Inbound calls' }),
     onSuccess: async (n) => {
       setNewNumber('');
       await queryClient.invalidateQueries({ queryKey: ['dialer-numbers'] });
       set({ phoneNumberId: n.id });
     },
   });
+  const rateQuery = useQuery({
+    queryKey: ['receptionists', activeWorkspaceId, 'rate'],
+    queryFn: () => api.getWithMeta<unknown>('/receptionists'),
+  });
+  const rate = (rateQuery.data?.meta as { creditsPerMinute?: number } | undefined)?.creditsPerMinute;
   const [removing, setRemoving] = useState(false);
   const chosen = numbersQuery.data?.find((n) => n.id === form.phoneNumberId);
   const removeNumberMutation = useMutation({
@@ -330,7 +343,7 @@ function ReceptionistForm({ id, initial, onClose }: { id: string | null; initial
       >
         <div className="grid gap-4 sm:grid-cols-3">
           <Input label="Business name" required maxLength={120} value={form.businessName} onChange={(e) => set({ businessName: e.target.value })} />
-          <Input label="Receptionist’s name" required maxLength={40} value={form.name} onChange={(e) => set({ name: e.target.value })} />
+          <Input label="Assistant’s name" required maxLength={40} value={form.name} onChange={(e) => set({ name: e.target.value })} />
           <Input label="Language" required maxLength={40} value={form.language} onChange={(e) => set({ language: e.target.value })} />
         </div>
 
@@ -384,6 +397,62 @@ function ReceptionistForm({ id, initial, onClose }: { id: string | null; initial
             className={fieldClass}
           />
         </label>
+
+        <fieldset className="space-y-4 border-t border-line pt-5">
+          <legend className="float-left mb-4 w-full text-sm font-semibold text-ink">Business options</legend>
+          <div className="clear-both grid gap-4 sm:grid-cols-2">
+            <label className={labelClass}>
+              Speaking style
+              <select
+                value={form.speakingStyle}
+                onChange={(e) => set({ speakingStyle: e.target.value as Form['speakingStyle'] })}
+                className={fieldClass}
+              >
+                <option value="friendly">Friendly</option>
+                <option value="corporate">Corporate</option>
+              </select>
+              <span className="mt-1 block font-normal text-ink3">Corporate is formal and precise, without small talk.</span>
+            </label>
+            <label className={labelClass}>
+              Opening hours (optional)
+              <textarea
+                maxLength={500}
+                rows={2}
+                value={form.openingHours}
+                placeholder="Monday to Saturday, 9:00 to 18:00. Closed on 26 January."
+                onChange={(e) => set({ openingHours: e.target.value })}
+                className={fieldClass}
+              />
+              <span className="mt-1 block font-normal text-ink3">
+                When you are closed, callers hear that and can leave a message. Indian time.
+              </span>
+            </label>
+            <label className={labelClass}>
+              Departments (optional)
+              <textarea
+                rows={4}
+                value={form.departments.join('\n')}
+                placeholder={'Sales: quotes and new orders\nAccounts: bills and payments\nSupport: problems with an order'}
+                onChange={(e) => set({ departments: e.target.value.split('\n') })}
+                className={fieldClass}
+              />
+              <span className="mt-1 block font-normal text-ink3">
+                One per line. The summary and the alert say which one a call is for.
+              </span>
+            </label>
+            <label className={labelClass}>
+              Ask every caller for (optional)
+              <textarea
+                rows={4}
+                value={form.callerDetails.join('\n')}
+                placeholder={'Company name\nOrder number\nEmail address'}
+                onChange={(e) => set({ callerDetails: e.target.value.split('\n') })}
+                className={fieldClass}
+              />
+              <span className="mt-1 block font-normal text-ink3">One per line. Skipped on urgent calls.</span>
+            </label>
+          </div>
+        </fieldset>
 
         <label className="flex items-start gap-2.5 text-xs text-ink">
           <input
@@ -466,7 +535,11 @@ function ReceptionistForm({ id, initial, onClose }: { id: string | null; initial
             Rings if the AI ever can’t take a call. Use a phone that doesn’t forward its calls to the number above.
           </p>
         </div>
-        <p className="text-xs text-ink3">Answered calls use 2 AI credits for each started minute.</p>
+        {rate !== undefined && (
+          <p className="text-xs text-ink3">
+            Answered calls use {rate} AI {rate === 1 ? 'credit' : 'credits'} for each started minute.
+          </p>
+        )}
 
         {saveMutation.isError && (
           <p role="alert" className="text-xs text-red-700">{messageOf(saveMutation.error)}</p>

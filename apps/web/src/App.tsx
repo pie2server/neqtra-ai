@@ -82,6 +82,7 @@ const AdminSupportPage = lazyNamed(() => import('./pages/admin/AdminGovernancePa
 const AdminSystemHealthPage = lazyNamed(() => import('./pages/admin/AdminGovernancePages'), 'AdminSystemHealthPage');
 const AdminSettingsPage = lazyNamed(() => import('./pages/admin/AdminGovernancePages'), 'AdminSettingsPage');
 const AdminAccountPage = lazyNamed(() => import('./pages/admin/AdminAccountPage'), 'AdminAccountPage');
+const AdminServicesPage = lazyNamed(() => import('./pages/admin/AdminServicesPage'), 'AdminServicesPage');
 const AdminPhonePage = lazyNamed(() => import('./pages/admin/AdminPhonePage'), 'AdminPhonePage');
 const AdminUsersPage = lazyNamed(() => import('./pages/admin/AdminUsersPage'), 'AdminUsersPage');
 const AdminPlansPage = lazyNamed(() => import('./pages/admin/AdminPlansPage'), 'AdminPlansPage');
@@ -236,9 +237,10 @@ export function App() {
           <Route path="setup" element={<SetupWizardPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="phone" element={<PhoneAppPage />} />
-          <Route path="receptionist" element={<ReceptionistPage />} />
+          <Route path="inbound-calls" element={<ReceptionistPage />} />
+          <Route path="receptionist" element={<Navigate to="/app/inbound-calls" replace />} />
           {/* Older notifications link here */}
-          <Route path="smart-dialer" element={<Navigate to="/app/receptionist" replace />} />
+          <Route path="smart-dialer" element={<Navigate to="/app/inbound-calls" replace />} />
           <Route path="open" element={<OpenLinkPage />} />
           <Route path="inbox" element={<InboxPage />} />
           <Route path="contacts" element={<ContactsPage />} />
@@ -301,6 +303,7 @@ export function App() {
           <Route path="security" element={<AdminSecurityPage />} />
           <Route path="system-health" element={<AdminSystemHealthPage />} />
           <Route path="settings" element={<AdminSettingsPage />} />
+          <Route path="services" element={<AdminServicesPage />} />
           <Route path="feature-flags" element={<AdminFeatureFlagsPage />} />
           <Route path="studio/brand" element={<AdminBrandStudioPage />} />
           <Route path="studio/website" element={<AdminWebsiteStudioPage />} />

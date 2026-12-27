@@ -12,6 +12,10 @@ function knownError(err: unknown): { status: number; code: string; message: stri
   }
   if (code === 'P2025') return { status: 404, code: 'NOT_FOUND', message: 'Not found' };
   if (code === 'P2023') return { status: 400, code: 'INVALID_ID', message: 'That ID is not valid.' };
+  // Postgres can't store the null character. Prisma has no code of its own for that.
+  if (err instanceof Error && err.message.includes('code: "22021"')) {
+    return { status: 400, code: 'INVALID_TEXT', message: 'The text contains a character that can’t be saved.' };
+  }
   if (type === 'entity.parse.failed') {
     return { status: 400, code: 'INVALID_JSON', message: 'The request is not valid JSON.' };
   }

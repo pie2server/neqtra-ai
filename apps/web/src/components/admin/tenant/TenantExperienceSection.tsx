@@ -541,10 +541,10 @@ export function TenantExperienceSection({ org }: { org: TenantDetailDTO }) {
                         >
                           {w.visible ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
                         </button>
-                        <button type="button" onClick={() => moveWidget(idx, -1)} className="p-1 text-ink3">
+                        <button type="button" aria-label="Move up" onClick={() => moveWidget(idx, -1)} className="p-1 text-ink3">
                           <ArrowUp className="h-3 w-3" />
                         </button>
-                        <button type="button" onClick={() => moveWidget(idx, 1)} className="p-1 text-ink3">
+                        <button type="button" aria-label="Move down" onClick={() => moveWidget(idx, 1)} className="p-1 text-ink3">
                           <ArrowDown className="h-3 w-3" />
                         </button>
                       </div>

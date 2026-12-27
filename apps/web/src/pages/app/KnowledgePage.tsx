@@ -157,7 +157,7 @@ export function KnowledgePage() {
                     <div className="flex items-center gap-2">
                       <Badge variant="success">{d.status}</Badge>
                       <button
-                        onClick={() => deleteMutation.mutate(d.id)}
+                        onClick={() => window.confirm(`Delete "${d.title}"? The AI can no longer use it in its answers.`) && deleteMutation.mutate(d.id)}
                         className="p-1 text-ink4 hover:text-red-600"
                         aria-label="Delete document"
                       >

@@ -269,7 +269,7 @@ export function AdminAIPage() {
                       Make Default
                     </Button>
                   )}
-                  <Button size="sm" variant="ghost" onClick={() => deleteMutation.mutate(p.id)}>
+                  <Button size="sm" variant="ghost" aria-label={`Remove ${p.name}`} onClick={() => window.confirm(`Remove ${p.name} and its key? Customers without their own key can no longer use it.`) && deleteMutation.mutate(p.id)}>
                     <Trash2 className="h-3.5 w-3.5 text-red-600" />
                   </Button>
                 </div>

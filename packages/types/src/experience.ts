@@ -365,7 +365,7 @@ export const DEFAULT_APP_EXPERIENCE: AppExperienceConfig = {
       { key: 'recent_conversations', title: 'Recent Conversations', visible: true, order: 5 },
     ],
     setupHeroTitle: 'Get your calls answered',
-    setupHeroSubtitle: 'Set up your receptionist, add your phone number, and make a test call.',
+    setupHeroSubtitle: 'Set up inbound calls, add your phone number, and make a test call.',
     emptyStateTitle: 'No reply activity recorded yet',
     emptyStateDescription: 'Connect an email or LinkedIn sequencer and activate an inbox agent to start receiving live replies.',
     emptyStateCtaLabel: 'Create first AI agent',
