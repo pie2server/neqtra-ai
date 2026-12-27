@@ -5,3 +5,10 @@ user = "${BACKUP_S3_ACCESS_KEY}:${BACKUP_S3_SECRET_KEY}"
 CONFIG
 }
 s3_url() { echo "${BACKUP_S3_ENDPOINT%/}/${BACKUP_S3_BUCKET}/$1"; }
+
+# A server that was set up in the browser keeps the address of its database here
+if [ -z "${PGHOST:-}" ] && [ -f /config/database.sh ]; then
+  into=${PGDATABASE:-}
+  . /config/database.sh
+  export PGDATABASE="${into:-$PGDATABASE}"
+fi

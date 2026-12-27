@@ -46,6 +46,7 @@ describe('setting up a new server', () => {
     expect((await post('/check', { database: { server: nowhere, name } }).expect(422)).body.error.message).toMatch(/reached/);
     await post('/check', { database: { server: null, name: 'bad";name' } }).expect(400);
     await post('', { database, admin: { ...admin, password: 'password' } }).expect(400);
+    await post('', { database, admin, recoveryKey: 'abc' }).expect(400);
     // The database of these tests: it has tables
     const used = given.pathname.slice(1);
     if (await prisma.user.count()) await post('', { database: { server: null, name: used }, admin }).expect(409);
@@ -68,6 +69,14 @@ describe('setting up a new server', () => {
     expect(await verifyPassword(admin.password, user.passwordHash)).toBe(true);
     expect(await db.plan.count()).toBeGreaterThan(0);
     await db.$disconnect();
+
+    // Moving to a new server: the old key is kept, so that a restored backup can be read
+    const old = 'ab'.repeat(32);
+    await prisma.$executeRawUnsafe(`DROP DATABASE "${name}" WITH (FORCE)`);
+    const moved = await request(createSetupApp({ dir, code: 'right', builtIn: server }, done)).post('/api/v1/setup').send({ code: 'right', database, admin, recoveryKey: old });
+    expect(moved.body.data.recoveryKey).toBe(old);
+    loadSettings(dir);
+    expect(process.env.ENCRYPTION_KEY).toBe(old);
 
     const again = createSetupApp({ dir, code: 'right', builtIn: server }, done);
     await request(again).post('/api/v1/setup').send({ code: 'right', database, admin }).expect(409);

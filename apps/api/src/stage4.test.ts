@@ -173,6 +173,7 @@ describe('Stage 4 — Integration Hub, OAuth/PKCE, Webhooks, CRM Mappings, Calen
     );
     expect(challenge.status).toBe(200);
     expect(challenge.text).toBe('CHALLENGE_OK');
+    expect(challenge.type).toBe('text/plain');
 
     // Missing integrationId is rejected (no global shared inbound webhook secret)
     const missingInteg = await request(app)

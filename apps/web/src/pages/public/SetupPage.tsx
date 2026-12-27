@@ -57,6 +57,7 @@ function SetupForm({ builtIn, onDone }: { builtIn: boolean; onDone: (recoveryKey
   const [server, setServer] = useState({ host: '', port: '5432', user: '', password: '', encrypted: true });
   const [admin, setAdmin] = useState({ fullName: '', email: '', password: '' });
   const [repeated, setRepeated] = useState('');
+  const [oldKey, setOldKey] = useState('');
 
   const database = { server: elsewhere ? server : null, name };
   const check = useMutation({
@@ -65,7 +66,7 @@ function SetupForm({ builtIn, onDone }: { builtIn: boolean; onDone: (recoveryKey
   });
   const save = useMutation({
     meta: { quiet: true },
-    mutationFn: () => api.post<{ recoveryKey: string }>('/setup', { code: code.trim(), database, admin }),
+    mutationFn: () => api.post<{ recoveryKey: string }>('/setup', { code: code.trim(), database, admin, recoveryKey: oldKey.trim() || null }),
     onSuccess: (data) => {
       window.history.replaceState(null, '', '/setup');
       onDone(data.recoveryKey);
@@ -166,6 +167,17 @@ function SetupForm({ builtIn, onDone }: { builtIn: boolean; onDone: (recoveryKey
           <Input label="Password" required minLength={8} type="password" autoComplete="new-password" value={admin.password} onChange={(e) => setAdmin({ ...admin, password: e.target.value })} />
           <Input label="Repeat password" required type="password" autoComplete="new-password" error={differs ? 'The passwords do not match.' : undefined} value={repeated} onChange={(e) => setRepeated(e.target.value)} />
         </div>
+      </Card>
+
+      <Card className="p-5">
+        <Input
+          label="Recovery key of your old server (optional)"
+          autoComplete="off"
+          spellCheck={false}
+          hint="Only when you will restore a backup here. Leave it empty for a new start."
+          value={oldKey}
+          onChange={(e) => setOldKey(e.target.value)}
+        />
       </Card>
 
       {save.isError && (

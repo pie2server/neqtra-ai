@@ -380,6 +380,7 @@ export function AdminWebsiteStudioPage() {
                   <Button
                     size="sm"
                     variant="secondary"
+                    aria-label="Add page"
                     disabled={newSlug.length < 2}
                     onClick={() => {
                       setSelectedSlug(newSlug);
@@ -415,6 +416,7 @@ export function AdminWebsiteStudioPage() {
                       </button>
                       <button
                         type="button"
+                        aria-label={sec.visible ? 'Hide' : 'Show'}
                         onClick={(e) => {
                           e.stopPropagation();
                           const copy = [...pageDraft.sections];
@@ -588,6 +590,7 @@ export function AdminWebsiteStudioPage() {
                     <Button
                       size="sm"
                       variant="ghost"
+                      aria-label="Delete section"
                       onClick={() => {
                         const copy = pageDraft.sections.filter((_, i) => i !== selectedSectionIdx);
                         setPageDraft({ ...pageDraft, sections: copy });
