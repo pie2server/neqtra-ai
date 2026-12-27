@@ -1,6 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { loadReceptionists, syncNumber, whyNotAnswering } from '../receptionist/receptionist.service.js';
+import {
+  loadReceptionists,
+  republishReceptionists,
+  syncNumber,
+  syncReceptionist,
+  whyNotAnswering,
+} from '../receptionist/receptionist.service.js';
 import { prisma } from '@neqtra/database';
 import { AppError, NotFoundError } from '@neqtra/shared';
 import { requireAdminPermission, type AuthenticatedRequest } from '../../middleware/auth.js';
@@ -209,6 +215,81 @@ adminTelephonyRouter.patch(
       });
       await syncNumber(number.id);
       res.json({ success: true, data: { id: number.id, verifiedCallerId: verified } });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/** What the AI receptionists do, without what callers said: that belongs to the customer. */
+adminTelephonyRouter.get('/receptionists', requireAdminPermission('admin:orgs:read'), async (_req, res, next) => {
+  try {
+    // shortcut: one page of everything, add paging when there are hundreds of receptionists
+    const rows = await loadReceptionists({});
+    const [orgs, calls] = await Promise.all([
+      prisma.organization.findMany({
+        where: { id: { in: rows.map((r) => r.organizationId) } },
+        select: { id: true, name: true },
+      }),
+      prisma.$queryRaw<Array<{ id: string; calls: number; minutes: number; last: Date }>>`
+        SELECT "metadataJson"->>'receptionistId' AS id, COUNT(*)::int AS calls,
+               CEIL(SUM("durationSec") / 60.0)::int AS minutes, MAX("startedAt") AS last
+        FROM "CallSession"
+        WHERE "direction" = 'INBOUND' AND "startedAt" > NOW() - INTERVAL '7 days'
+          AND "metadataJson"->>'receptionistId' IS NOT NULL
+        GROUP BY 1`,
+    ]);
+    const names = new Map(orgs.map((o) => [o.id, o.name]));
+    const usage = new Map(calls.map((c) => [c.id, c]));
+    res.json({
+      success: true,
+      data: rows.map((r) => {
+        const problem = whyNotAnswering(r) ?? r.lineError ?? (r.lineNumber && r.published ? null : 'Being connected…');
+        return {
+          id: r.id,
+          organizationId: r.organizationId,
+          organizationName: names.get(r.organizationId) ?? '',
+          businessName: r.businessName,
+          number: r.phoneNumber?.e164Number ?? null,
+          enabled: r.enabled,
+          hasBackupPhone: Boolean(r.fallbackNumber),
+          creditsRemaining: r.organization.subscription?.creditsRemaining ?? 0,
+          problem,
+          calls7d: usage.get(r.id)?.calls ?? 0,
+          minutes7d: usage.get(r.id)?.minutes ?? 0,
+          lastCallAt: usage.get(r.id)?.last ?? null,
+        };
+      }),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** Turns one on or off, or connects it to the voice server again. */
+adminTelephonyRouter.patch(
+  '/receptionists/:id',
+  requireAdminPermission('admin:orgs:manage'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const id = z.string().uuid().parse(req.params.id);
+      const { enabled } = z.object({ enabled: z.boolean().optional() }).parse(req.body);
+      const existing = await prisma.receptionist.findUnique({ where: { id } });
+      if (!existing) throw new NotFoundError('Inbound calls setup');
+      if (enabled === undefined) await republishReceptionists({ id });
+      else await prisma.receptionist.update({ where: { id }, data: { enabled } });
+      await prisma.auditLog.create({
+        data: {
+          organizationId: existing.organizationId,
+          userId: req.auth!.userId,
+          action: enabled === undefined ? 'ADMIN_RECEPTIONIST_RECONNECTED' : 'ADMIN_RECEPTIONIST_SWITCHED',
+          resource: 'Receptionist',
+          resourceId: id,
+          details: enabled === undefined ? {} : { enabled },
+        },
+      });
+      await syncReceptionist(id);
+      res.json({ success: true, data: { id } });
     } catch (err) {
       next(err);
     }

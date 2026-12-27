@@ -17,7 +17,7 @@ export async function reportHealth(): Promise<void> {
       (await prisma.receptionist.count({ where: { enabled: true } })) > 0 &&
       !(await dograhAdapter.verifyConnection()).connected
     ) {
-      problems.push('The voice server is not reachable, so AI receptionists may not answer.');
+      problems.push('The voice server is not reachable, so inbound calls may not be answered.');
     }
     const res = await fetch(problems.length ? `${url}/fail` : url, {
       method: 'POST',

@@ -566,7 +566,7 @@ export function AdminSettingsPage() {
       <div>
         <h1 className="text-xl font-display font-bold text-ink">Platform Settings &amp; Guardrails</h1>
         <p className="text-xs text-ink3 mt-0.5">
-          Manage platform-wide maintenance controls, self-serve registration status, default plans, and trial limits. Infrastructure secrets stay strictly outside UI state.
+          Maintenance, sign-ups, trials and call rules for every customer. Keys of outside services are under Service Keys.
         </p>
       </div>
 
@@ -584,7 +584,7 @@ export function AdminSettingsPage() {
                   <div>
                     <div className="flex items-center gap-2">
                       <Settings className="h-3.5 w-3.5 text-ink3" />
-                      <span className="font-mono text-xs font-semibold text-ink">{item.key}</span>
+                      <span className="text-xs font-semibold text-ink first-letter:uppercase">{item.key.replace(/_/g, ' ').replace(/\bai\b/, 'AI')}</span>
                     </div>
                     <p className="text-xs text-ink3 mt-1">{item.description ?? 'Operational configuration'}</p>
                   </div>
@@ -631,7 +631,7 @@ export function AdminSettingsPage() {
         title={`Update Platform Setting "${confirmSave?.key}"?`}
         description={`New value: ${JSON.stringify(confirmSave?.value)}. This affects platform-wide behavior and writes an AuditLog entry.`}
         confirmLabel="Apply Setting"
-        danger={confirmSave?.key === 'maintenance_mode' || confirmSave?.key === 'signups_enabled'}
+        danger={['maintenance_mode', 'signups_enabled', 'inbound_calls_paused'].includes(confirmSave?.key ?? '')}
         loading={saveMutation.isPending}
         onConfirm={() => {
           if (confirmSave) saveMutation.mutate(confirmSave);

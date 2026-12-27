@@ -6,8 +6,12 @@ import { startMeetingSync } from './modules/meetings/booking.service.js';
 import { startReminders } from './modules/meetings/reminders.js';
 import { realtimeBus } from './lib/realtime.js';
 import { closeRedisConnections } from './lib/redis.js';
+import { loadCallRules, loadServiceKeys } from './lib/platform-settings.js';
 import { registerDistributedRateLimiter } from './lib/redis-rate-limit.js';
 import { startDurableWorker, stopDurableWorker } from './workers/scheduler.js';
+
+// First: everything below may need a key or a rule that an admin saved
+await Promise.all([loadServiceKeys(), loadCallRules()]);
 
 const app = createApp();
 startMailboxPolling();

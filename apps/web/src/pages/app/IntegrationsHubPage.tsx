@@ -1359,9 +1359,11 @@ export function IntegrationsHubPage() {
                           </span>
                         </li>
                         <li>
-                          Put the app&apos;s ID and secret in the server&apos;s <code>.env</code> file as{' '}
-                          <code>{configTarget.oauth.envVars[0]}</code> and{' '}
-                          <code>{configTarget.oauth.envVars[1]}</code>, then restart the server.
+                          Save the app&apos;s ID and secret under{' '}
+                          <Link to="/admin/services" className="font-semibold text-ink underline">
+                            Service Keys
+                          </Link>{' '}
+                          in the admin console.
                         </li>
                       </ol>
                       <p className="mt-3">After that, everyone connects with one click.</p>

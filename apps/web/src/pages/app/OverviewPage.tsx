@@ -414,7 +414,7 @@ export function OverviewPage() {
               </p>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                 {[
-                  { icon: PhoneIncoming, title: 'A customer calls', text: 'Your receptionist picks up day and night, and says that it is an AI and that the call is recorded.' },
+                  { icon: PhoneIncoming, title: 'A customer calls', text: 'The AI picks up day and night, and says that it is an AI and that the call is recorded.' },
                   { icon: MessageSquare, title: 'It answers or takes a message', text: 'It uses only what you told it about your business. It never guesses prices or promises a booking.' },
                   { icon: AlertTriangle, title: 'You get the summary', text: 'Every call has a summary and everything that was said. Urgent calls are marked, so you can call back first.' },
                 ].map(({ icon: Icon, title, text }, i) => (
@@ -480,7 +480,7 @@ export function OverviewPage() {
 
             <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               {[
-                { icon: PhoneIncoming, title: 'Calls answered', text: 'How many customers your receptionist talked to.' },
+                { icon: PhoneIncoming, title: 'Calls answered', text: 'How many customers the AI talked to.' },
                 { icon: AlertTriangle, title: 'Urgent calls', text: 'Calls that could not wait. You also get an alert.' },
                 { icon: PhoneOutgoing, title: 'Callbacks requested', text: 'Customers who expect a call from your team.' },
                 { icon: MessageSquare, title: 'What was said', text: 'A summary and the full conversation of every call.' },
@@ -518,7 +518,7 @@ export function OverviewPage() {
                 Overview
               </h1>
               <p className="text-xs text-[var(--cb-muted)] mt-0.5 truncate">
-                Every call your receptionist answered.
+                Every inbound call the AI answered.
               </p>
             </div>
 
@@ -563,7 +563,7 @@ export function OverviewPage() {
               <>
                 {[
                   { icon: PhoneIncoming, title: 'Calls Answered', value: data.callsAnswered, note: `${data.callsToday} today`, tone: 'cb-mint' },
-                  { icon: AlertTriangle, title: 'Urgent Calls', value: data.urgentCalls, note: 'Marked by your receptionist', tone: 'cb-coral' },
+                  { icon: AlertTriangle, title: 'Urgent Calls', value: data.urgentCalls, note: 'Marked by the AI', tone: 'cb-coral' },
                   { icon: PhoneOutgoing, title: 'Callbacks Requested', value: data.callbacksRequested, note: 'Asked for a call back', tone: 'cb-lemon' },
                 ].map(({ icon: Icon, title, value, note, tone }, i) => (
                   <motion.article
@@ -584,7 +584,7 @@ export function OverviewPage() {
                       <p className="text-[12px] mt-1.5 opacity-75">{note}</p>
                     </div>
                     <Link
-                      to="/app/receptionist"
+                      to="/app/inbound-calls"
                       className="text-[12px] font-semibold border-t border-dashed border-[var(--cb-line-2)] pt-2.5 inline-flex items-center gap-1 opacity-85 hover:opacity-100"
                     >
                       See calls <ArrowRight className="h-3 w-3" />

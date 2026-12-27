@@ -504,14 +504,14 @@ export function AppShell() {
         )}
 
         <NavLink
-          to="/app/receptionist"
+          to="/app/inbound-calls"
           onClick={() => setMobileMenuOpen(false)}
           className={navLinkClass}
-          title={collapsed ? 'AI Receptionist' : undefined}
+          title={collapsed ? 'Inbound Calls' : undefined}
         >
           <span className="flex items-center gap-2.5 min-w-0">
             <PhoneIncoming className="h-4 w-4 text-ink2 shrink-0" />
-            {!collapsed && <span className="truncate">AI Receptionist</span>}
+            {!collapsed && <span className="truncate">Inbound Calls</span>}
           </span>
         </NavLink>
 

@@ -43,7 +43,7 @@ async function dispatchOwnerEmail(params: {
   ctaUrl: string;
   ctaLabel: string;
 }): Promise<{ delivered: boolean; provider: 'resend' | 'sendgrid' | 'log' }> {
-  const fromAddress = process.env.BILLING_ALERT_FROM_EMAIL || 'billing@neqtra.ai';
+  const fromAddress = process.env.BILLING_ALERT_FROM_EMAIL || process.env.EMAIL_FROM || 'billing@neqtra.ai';
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #0f172a;">
       <div style="background: #0a0f14; color: #ffffff; padding: 20px 24px; border-radius: 14px 14px 0 0;">

@@ -25,6 +25,7 @@ import {
   Settings,
   Sliders,
   Users,
+  KeyRound,
 } from 'lucide-react';
 
 import type { AdminPermission } from '@neqtra/types';
@@ -109,7 +110,7 @@ export const PLATFORM_NAV_GROUPS: AdminNavGroup[] = [
       { to: '/admin/agents', label: 'Agent Management', icon: Bot, mode: 'platform', keywords: 'autonomous outbound inbox agents' },
       { to: '/admin/workflows', label: 'Workflow Management', icon: GitBranch, mode: 'platform', keywords: 'queues bullmq automation' },
       { to: '/admin/integrations', label: 'Integrations', icon: Plug, mode: 'platform', keywords: 'oauth smtp crm calendar' },
-      { to: '/admin/phone', label: 'Phone', icon: Phone, mode: 'platform', keywords: 'calls numbers caller id approve stop dialer' },
+      { to: '/admin/phone', label: 'Inbound Calls', icon: Phone, mode: 'platform', keywords: 'phone ai receptionist inbound calls numbers caller id approve stop dialer' },
       { to: '/admin/inbox-monitor', label: 'Inbox Delivery', icon: Inbox, mode: 'platform', keywords: 'email delivery health' },
     ],
   },
@@ -120,6 +121,7 @@ export const PLATFORM_NAV_GROUPS: AdminNavGroup[] = [
       { to: '/admin/security', label: 'Security Center', icon: Lock, mode: 'platform', keywords: 'alerts sessions impersonation' },
       { to: '/admin/audit-logs', label: 'Audit Logs', icon: ScrollText, mode: 'platform', keywords: 'trail compliance events' },
       { to: '/admin/feature-flags', label: 'Feature Rollouts', icon: Flag, mode: 'platform', keywords: 'flags rollout percentage plans' },
+      { to: '/admin/services', label: 'Service Keys', icon: KeyRound, mode: 'platform', keywords: 'email resend stripe razorpay google microsoft slack api secrets' },
       { to: '/admin/settings', label: 'Platform Settings', icon: Settings, mode: 'platform', keywords: 'global config' },
     ],
   },
@@ -187,6 +189,7 @@ const NAV_PERMISSIONS: Record<string, AdminPermission> = {
   '/admin/security': 'admin:security:read',
   '/admin/audit-logs': 'admin:security:read',
   '/admin/feature-flags': 'admin:settings:manage',
+  '/admin/services': 'admin:*',
   '/admin/settings': 'admin:settings:manage',
 };
 

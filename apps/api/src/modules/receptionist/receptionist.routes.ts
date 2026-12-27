@@ -5,6 +5,7 @@ import { prisma, type Receptionist } from '@neqtra/database';
 import { AppError, NotFoundError } from '@neqtra/shared';
 import { searchKnowledge } from '../../lib/knowledge.js';
 import { toE164 } from '../../lib/phone.js';
+import { callRules } from '../../lib/platform-settings.js';
 import {
   requireAuth,
   requirePermission,
@@ -13,7 +14,6 @@ import {
 } from '../../middleware/auth.js';
 import {
   answerForAI,
-  CREDITS_PER_MINUTE,
   hookToken,
   loadReceptionists,
   recordInboundCall,
@@ -45,6 +45,10 @@ async function view(where: Parameters<typeof loadReceptionists>[0]) {
       urgentInfo: r.urgentInfo,
       fallbackNumber: r.fallbackNumber,
       language: r.language,
+      speakingStyle: r.speakingStyle,
+      openingHours: r.openingHours,
+      departments: r.departments,
+      callerDetails: r.callerDetails,
       useKnowledge: r.useKnowledge,
       enabled: r.enabled,
       phoneNumberId: r.phoneNumberId,
@@ -55,11 +59,18 @@ async function view(where: Parameters<typeof loadReceptionists>[0]) {
   });
 }
 
+/** Typed one per line, so empty ones come along. */
+const lines = z
+  .array(z.string().trim().max(160, 'Keep each line under 160 characters.'))
+  .max(20, 'Use at most 20 lines.')
+  .default([])
+  .transform((all) => all.filter(Boolean));
+
 const bodySchema = z.object({
   name: z.string().trim().min(2).max(40),
   businessName: z.string().trim().min(2).max(120),
   greeting: z.string().trim().min(5).max(300),
-  businessInfo: z.string().trim().min(20, 'Tell the receptionist about your business first.').max(12_000),
+  businessInfo: z.string().trim().min(20, 'Describe your business first.').max(12_000),
   instructions: z.string().trim().max(4000).default(''),
   urgentInfo: z.string().trim().max(2000).default(''),
   // shortcut: Indian numbers only, since calls abroad can be costly and an Indian line can't be joined to them. Widen it with the first line elsewhere.
@@ -72,6 +83,10 @@ const bodySchema = z.object({
     .transform((raw) => (raw ? toE164(raw) ?? raw : null))
     .refine((n) => !n || /^\+91[1-9]\d{9}$/.test(n), 'Enter an Indian phone number, such as +91 98765 43210.'),
   language: z.string().trim().min(2).max(40).default('English'),
+  speakingStyle: z.enum(['friendly', 'corporate']).default('friendly'),
+  openingHours: z.string().trim().max(500).default(''),
+  departments: lines,
+  callerDetails: lines,
   useKnowledge: z.boolean().default(false),
   enabled: z.boolean().default(false),
   phoneNumberId: z.string().uuid().nullable().default(null),
@@ -95,7 +110,7 @@ async function readBody(req: AuthenticatedRequest) {
 async function findOwn(req: AuthenticatedRequest): Promise<Receptionist> {
   const id = z.string().uuid().parse(req.params.id);
   const row = await prisma.receptionist.findFirst({ where: { id, ...scopeOf(req) } });
-  if (!row) throw new NotFoundError('Receptionist');
+  if (!row) throw new NotFoundError('Inbound calls setup');
   return row;
 }
 
@@ -113,7 +128,7 @@ const audit = (req: AuthenticatedRequest, action: string, r: { id: string; name:
 
 receptionistRouter.get('/', requirePermission('agents:read'), async (req: AuthenticatedRequest, res, next) => {
   try {
-    res.json({ success: true, data: await view(scopeOf(req)), meta: { creditsPerMinute: CREDITS_PER_MINUTE } });
+    res.json({ success: true, data: await view(scopeOf(req)), meta: { creditsPerMinute: callRules.call_credits_per_minute } });
   } catch (err) {
     next(err);
   }
@@ -170,7 +185,7 @@ function mustMatch(actual: string, wanted: string) {
 async function fromVoiceServer(id: string, authorization: string | undefined): Promise<Receptionist> {
   mustMatch(authorization ?? '', `Bearer ${hookToken(id)}`);
   const row = await prisma.receptionist.findUnique({ where: { id } });
-  if (!row) throw new NotFoundError('Receptionist');
+  if (!row) throw new NotFoundError('Inbound calls setup');
   return row;
 }
 

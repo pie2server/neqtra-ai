@@ -57,24 +57,24 @@ export function useSetupProgress() {
   const steps = [
     {
       id: 'receptionist',
-      title: 'Set up your receptionist',
+      title: 'Set up inbound calls',
       description: 'Tell it about your business, and what counts as urgent.',
       done: Boolean(receptionists.data?.length),
-      to: '/app/receptionist',
+      to: '/app/inbound-calls',
     },
     {
       id: 'number',
       title: 'Add your phone number',
       description: withNumber[0]?.problem ?? 'Our team checks it and connects it for you.',
       done: called || withNumber.some((r) => r.answering),
-      to: '/app/receptionist',
+      to: '/app/inbound-calls',
     },
     {
       id: 'call',
       title: 'Make a test call',
       description: 'Call your number and ask what your customers would ask.',
       done: called,
-      to: '/app/receptionist',
+      to: '/app/inbound-calls',
     },
     {
       id: 'check',

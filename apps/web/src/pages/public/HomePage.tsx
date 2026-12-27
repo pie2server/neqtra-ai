@@ -247,18 +247,18 @@ export function HomePage() {
       {/* 3. Interactive "How It Works" Live Pipeline Showcase */}
       <InteractivePipelineSection />
 
-      {/* AI Receptionist */}
+      {/* Inbound Calls */}
       <section className="border-t border-line bg-well">
         <div className="mx-auto grid max-w-6xl gap-14 px-6 py-24 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-center lg:py-32">
           <div>
             <h2 className="site-title">Your phone, answered day and night</h2>
             <p className="site-lead mt-5">
-              The AI receptionist picks up when you can’t. It answers from what you wrote about your
+              The AI picks up when you can’t. It answers from what you wrote about your
               business, takes a message for everything else, and sends you a summary after each call.
             </p>
             <ul className="mt-7 space-y-3.5 text-ink2">
               {[
-                'Keep your number: forward its calls to the receptionist',
+                'Keep your number: forward its calls to the AI',
                 'Tells every caller that it is an AI and that the call is recorded',
                 'Alerts your team when someone wants a call back',
               ].map((point) => (
@@ -267,8 +267,8 @@ export function HomePage() {
                 </li>
               ))}
             </ul>
-            <Link to={signedIn ? '/app/receptionist' : '/register'} className="btn-go mt-9">
-              Set up your receptionist <ArrowRight className="h-4 w-4" />
+            <Link to={signedIn ? '/app/inbound-calls' : '/register'} className="btn-go mt-9">
+              Set up inbound calls <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
           <ExampleCall />

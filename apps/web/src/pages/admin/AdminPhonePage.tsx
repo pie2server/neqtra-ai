@@ -21,6 +21,20 @@ interface NumberRow {
   receptionist: string | null;
 }
 
+interface ReceptionistRow {
+  id: string;
+  organizationName: string;
+  businessName: string;
+  number: string | null;
+  enabled: boolean;
+  hasBackupPhone: boolean;
+  creditsRemaining: number;
+  problem: string | null;
+  calls7d: number;
+  minutes7d: number;
+  lastCallAt: string | null;
+}
+
 export function AdminPhonePage() {
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
@@ -46,6 +60,11 @@ export function AdminPhonePage() {
     placeholderData: keepPreviousData,
   });
 
+  const receptionists = useQuery({
+    queryKey: ['admin-receptionists'],
+    queryFn: () => api.get<ReceptionistRow[]>('/admin/telephony/receptionists'),
+  });
+
   const onError = (err: unknown) =>
     pushToast({
       title: 'Not changed',
@@ -57,6 +76,19 @@ export function AdminPhonePage() {
       api.patch(`/admin/telephony/numbers/${id}`, { verified }),
     onSuccess: (_, { verified }) => {
       pushToast({ title: verified ? 'Number approved' : 'Approval withdrawn', variant: 'success' });
+      void queryClient.invalidateQueries({ queryKey: ['admin-telephony-numbers'] });
+    },
+    onError,
+  });
+  const receptionistMutation = useMutation({
+    mutationFn: ({ id, enabled }: { id: string; enabled?: boolean }) =>
+      api.patch(`/admin/telephony/receptionists/${id}`, { enabled }),
+    onSuccess: (_, { enabled }) => {
+      pushToast({
+        title: enabled === undefined ? 'Connected again' : enabled ? 'Inbound calls turned on' : 'Inbound calls turned off',
+        variant: 'success',
+      });
+      void queryClient.invalidateQueries({ queryKey: ['admin-receptionists'] });
       void queryClient.invalidateQueries({ queryKey: ['admin-telephony-numbers'] });
     },
     onError,
@@ -98,7 +130,7 @@ export function AdminPhonePage() {
     },
     {
       key: 'receptionist',
-      header: 'AI receptionist',
+      header: 'Inbound calls',
       render: (n) =>
         n.receptionist === 'Live' ? <Badge variant="success">Answering</Badge> : (n.receptionist ?? '—'),
     },
@@ -121,10 +153,100 @@ export function AdminPhonePage() {
     },
   ];
 
+  const receptionistColumns: AdminColumn<ReceptionistRow>[] = [
+    {
+      key: 'business',
+      header: 'Customer',
+      render: (r) => (
+        <div>
+          <p className="font-semibold text-ink">{r.businessName}</p>
+          <p className="text-[11px] text-ink3">{r.organizationName}</p>
+        </div>
+      ),
+    },
+    { key: 'number', header: 'Number', render: (r) => <span className="font-mono">{r.number ?? '—'}</span> },
+    {
+      key: 'state',
+      header: 'State',
+      render: (r) =>
+        r.problem ? (
+          <span className={r.enabled ? 'text-amber-700' : 'text-ink3'}>{r.problem}</span>
+        ) : (
+          <Badge variant="success">Answering</Badge>
+        ),
+    },
+    {
+      key: 'calls',
+      header: 'Last 7 days',
+      render: (r) => (
+        <div>
+          <p>
+            {r.calls7d} calls, {r.minutes7d} min
+          </p>
+          {r.lastCallAt && <p className="text-[11px] text-ink3">Last {new Date(r.lastCallAt).toLocaleString()}</p>}
+        </div>
+      ),
+    },
+    { key: 'credits', header: 'Credits left', render: (r) => r.creditsRemaining.toLocaleString() },
+    { key: 'backup', header: 'Backup phone', render: (r) => (r.hasBackupPhone ? 'Yes' : <span className="text-amber-700">None</span>) },
+    {
+      key: 'action',
+      header: '',
+      align: 'right',
+      render: (r) =>
+        mayChange && (
+          <div className="flex justify-end gap-1.5">
+            {r.enabled && (
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={`Connect ${r.businessName} again`}
+                disabled={receptionistMutation.isPending}
+                onClick={() => receptionistMutation.mutate({ id: r.id })}
+              >
+                Reconnect
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label={`Turn ${r.enabled ? 'off' : 'on'} ${r.businessName}`}
+              disabled={receptionistMutation.isPending}
+              onClick={() =>
+                (!r.enabled || window.confirm(`Turn off inbound calls for ${r.businessName}? The AI stops answering them.`)) &&
+                receptionistMutation.mutate({ id: r.id, enabled: !r.enabled })
+              }
+            >
+              {r.enabled ? 'Turn off' : 'Turn on'}
+            </Button>
+          </div>
+        ),
+    },
+  ];
+
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-display font-bold text-ink">Phone</h1>
+        <h1 className="text-xl font-display font-bold text-ink">Inbound Calls</h1>
+        <p className="text-xs text-ink3 mt-0.5">
+          Every customer’s call answering and phone numbers. What callers said stays with the customer.
+        </p>
+      </div>
+
+      <AdminDataTable
+        columns={receptionistColumns}
+        rows={receptionists.data ?? []}
+        rowKey={(r) => r.id}
+        loading={receptionists.isLoading}
+        error={receptionists.isError ? 'The list could not be loaded.' : null}
+        onRetry={() => receptionists.refetch()}
+        emptyIcon={<Phone className="h-5 w-5" />}
+        emptyTitle="No customer answers calls yet"
+        emptyDescription="A customer shows up here once their inbound calls are set up."
+      />
+
+      <div>
+        <h2 className="text-sm font-semibold text-ink">Phone numbers</h2>
         <p className="text-xs text-ink3 mt-0.5">
           Approve a number only when the customer has shown that it is theirs. Until then they can’t call with it, and the AI doesn’t answer it.
         </p>

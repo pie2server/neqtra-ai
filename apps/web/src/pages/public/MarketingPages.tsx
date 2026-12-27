@@ -27,7 +27,7 @@ export function FeaturesPage() {
       desc: 'Supports OpenAI, Google Gemini, Anthropic Claude, Ollama, and OpenAI-compatible endpoints with encrypted keys and daily budgets.',
     },
     {
-      title: 'AI Receptionist',
+      title: 'Inbound Calls',
       desc: 'Answers your phone day and night, tells callers about your business, takes messages, and sends you a summary of every call.',
     },
     {
@@ -101,7 +101,7 @@ export function AgentsPublicPage() {
     { name: 'Smart Follow-up Agent', desc: 'Nudges quiet threads (1–10 configurable steps) and stops automatically on reply or opt-out.' },
     { name: 'Meeting Booking Agent', desc: 'Checks live calendar availability, suggests slots or booking links, and handles round-robin assignment.' },
     { name: 'Customer Support & Escalation Agent', desc: 'Triages existing customers and holds pricing, legal, or sensitive threads for human takeover.' },
-    { name: 'AI Receptionist', desc: 'Answers incoming phone calls from what you wrote about your business, and takes a message when it does not know.' },
+    { name: 'Inbound Calls', desc: 'Answers incoming phone calls from what you wrote about your business, and takes a message when it does not know.' },
     { name: 'Lead Research Agent', desc: 'Extracts company, role, and intent signals from incoming conversations and websites.' },
     { name: 'Email Classification Agent', desc: 'Categorizes every inbound reply into Positive, Follow-up, OOO, Not Interested, or Unsubscribe.' },
   ];

@@ -89,4 +89,4 @@ Then update `DOGRAH_API_URL=https://voice-api.yourdomain.com` and `DOGRAH_UI_URL
 
 - [ ] `https://app.yourdomain.com/api/v1/health` returns `{"status":"healthy"}`
 - [ ] Login works with your migrated account and workspaces
-- [ ] **AI Receptionist** shows “Answering calls”, and calling its number gets an answer
+- [ ] **Inbound Calls** shows “Answering calls”, and calling its number gets an answer

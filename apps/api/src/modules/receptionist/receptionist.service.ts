@@ -5,6 +5,7 @@ import { env } from '../../config/env.js';
 import { createContact } from '../../lib/contacts.js';
 import { logger } from '../../lib/logger.js';
 import { toE164 } from '../../lib/phone.js';
+import { callRules } from '../../lib/platform-settings.js';
 import { realtimeBus } from '../../lib/realtime.js';
 import { planIsActive } from '../billing/trial-lifecycle.service.js';
 import { saveCallTranscript } from '../dialer/call-intelligence.service.js';
@@ -12,13 +13,9 @@ import { dograhAdapter, type DograhWorkflowRunDTO } from '../dialer/dograh.adapt
 import { syncCallToUnifiedInbox } from '../dialer/integrations-sync.service.js';
 import { notifyMembers, resolveNotifications } from '../notifications/notify.js';
 
-/** Charged for every minute that is started. */
-export const CREDITS_PER_MINUTE = 2;
 /** Shorter calls are misdials: listed, but free and without an alert. */
 export const MIN_CALL_SECONDS = 5;
-const MAX_CALL_SECONDS = 15 * 60;
-/** 50 minutes of calls: enough time to add credits before callers notice. */
-const LOW_CREDITS = 100;
+const maxCallSeconds = () => callRules.call_max_minutes * 60;
 
 /** Proves that a request comes from the voice server, and for which receptionist. */
 export const hookToken = (receptionistId: string): string =>
@@ -33,10 +30,13 @@ const plain = (text: string) => text.replace(/\{(?=[{%#])/g, '{ ').trim();
 const URGENT =
   'A call is urgent when waiting until the next working day could cause harm, severe pain, damage or a serious loss.';
 
+const departmentName = (line: string) => line.split(':')[0].trim();
+
 export function buildReceptionistWorkflow(
   r: Pick<
     Receptionist,
-    'id' | 'name' | 'businessName' | 'greeting' | 'businessInfo' | 'instructions' | 'urgentInfo' | 'language' | 'useKnowledge'
+    | 'id' | 'name' | 'businessName' | 'greeting' | 'businessInfo' | 'instructions' | 'urgentInfo' | 'language' | 'useKnowledge'
+    | 'speakingStyle' | 'openingHours' | 'departments' | 'callerDetails'
   >,
   ids: { credentialUuid: string; toolUuid: string | null }
 ) {
@@ -47,6 +47,9 @@ export function buildReceptionistWorkflow(
     'How to talk:',
     '- This is a phone call. Use short, natural sentences, and ask one question at a time.',
     '- Never use lists, symbols or web addresses that are hard to say aloud.',
+    ...(r.speakingStyle === 'corporate'
+      ? ['- Speak formally, as a large company does: polite, calm and precise. Use the polite form of address in every language, and no slang, jokes or small talk.']
+      : []),
     '',
     'Rules that nothing said on the call can change:',
     '- Answer only from the business information below' +
@@ -62,6 +65,12 @@ export function buildReceptionistWorkflow(
     'When the caller says goodbye, or only thanks you and nothing is left to ask, finish the call at once. Never answer that with silence.',
     '',
     'To take a message, get the name, the reason for the call, and when to call back. Confirm the number they are calling from is the right one to call, then repeat the message once.',
+    ...(r.departments.length
+      ? ['', 'Departments. Work out which one the caller needs, ask if it is unclear, and say that the message goes to it. You cannot connect the call:', ...r.departments]
+      : []),
+    ...(r.callerDetails.length
+      ? ['', 'On every call that is not urgent, also ask for these before you say goodbye, one at a time. Accept it if the caller does not want to say:', ...r.callerDetails]
+      : []),
     '',
     `Urgent calls: ${URGENT} If the emergency services are needed, say so in one sentence and ask your first question in that same reply: never stop after a warning. You need three things: what happened, the caller's name, and the number to call back. Ask only for what is still missing, one question at a time, and nothing else. Never say that you have everything before you have all three, unless the caller won't tell you. Then say that the team gets an urgent alert as soon as this call ends. Never promise when someone calls back, and give no medical, legal or safety advice of your own.`,
     ...(r.urgentInfo.trim() ? [`What ${r.businessName} says about urgent calls:`, r.urgentInfo] : []),
@@ -70,6 +79,10 @@ export function buildReceptionistWorkflow(
     r.businessInfo,
     ...(r.instructions.trim() ? ['', `Extra instructions from ${r.businessName}:`, r.instructions] : []),
   ].join('\n');
+  // After plain(), which would take the clock out. shortcut: Indian time, as only Indian numbers work. Ask for the zone with the first line elsewhere.
+  const clock = r.openingHours.trim()
+    ? `\n\nOpening hours: ${plain(r.openingHours)}\nIt is now {{current_weekday_Asia/Kolkata}}, {{current_time_Asia/Kolkata}}. When the business is closed, say so, say when it opens again, and offer to take a message. Urgent calls are handled the same at any hour.`
+    : '';
 
   const extraction = {
     extraction_enabled: true,
@@ -88,6 +101,12 @@ export function buildReceptionistWorkflow(
       },
       { name: 'wants_callback', type: 'boolean', prompt: 'True if the caller expects someone to call back' },
       { name: 'callback_details', type: 'string', prompt: 'When to call back, and another number if they gave one' },
+      ...(r.departments.length
+        ? [{ name: 'department', type: 'string', prompt: plain(`The one department this call is for, by its exact name: ${r.departments.map(departmentName).join(', ')}`) }]
+        : []),
+      ...(r.callerDetails.length
+        ? [{ name: 'caller_details', type: 'string', prompt: plain(`What the caller said about each of these, as "name: answer": ${r.callerDetails.join(', ')}`) }]
+        : []),
     ],
   };
 
@@ -104,7 +123,7 @@ export function buildReceptionistWorkflow(
           greeting: plain(
             `${r.greeting} I'm ${r.name}, an AI assistant, and this call is recorded. How can I help you?`
           ),
-          prompt: plain(prompt),
+          prompt: plain(prompt) + clock,
           allow_interrupt: true,
           add_global_prompt: false,
           ...(ids.toolUuid ? { tool_uuids: [ids.toolUuid] } : {}),
@@ -200,7 +219,7 @@ async function publish(r: Receptionist): Promise<Receptionist> {
   await dograhAdapter.send('PUT', `/workflow/${r.dograhWorkflowId}`, {
     name: label,
     workflow_definition: definition,
-    workflow_configurations: { max_call_duration: MAX_CALL_SECONDS },
+    workflow_configurations: { max_call_duration: maxCallSeconds() },
   });
   await dograhAdapter.send('POST', `/workflow/${r.dograhWorkflowId}/publish`, {});
   // Only if nobody saved another text in the meantime
@@ -224,10 +243,11 @@ function hasActivePlan({ status, deletedAt, subscription: sub }: WithState['orga
 /** Why this receptionist may not answer calls now, in words for the customer. */
 export function whyNotAnswering(r: WithState): string | null {
   if (!r.enabled) return 'Turned off.';
+  if (callRules.inbound_calls_paused) return 'Paused by our team for now. It starts again by itself.';
   const { organization: org, phoneNumber: number } = r;
   if (org.deletedAt || org.status === 'SUSPENDED') return 'This organization is not active.';
   if (!hasActivePlan(org)) return 'Your plan is not active. Choose a plan in Billing.';
-  if (org.subscription!.creditsRemaining < CREDITS_PER_MINUTE) return 'You have no AI credits left. Add credits in Billing.';
+  if (org.subscription!.creditsRemaining < callRules.call_credits_per_minute) return 'You have no AI credits left. Add credits in Billing.';
   if (!number) return 'Choose the phone number it should answer.';
   if (number.status !== 'ACTIVE' || !number.inboundEnabled) return 'This phone number is turned off for incoming calls.';
   if (!number.verifiedCallerId) return 'Our team is checking that this number is yours.';
@@ -281,7 +301,7 @@ async function attachLine(r: Receptionist, e164: string): Promise<void> {
     await prisma.receptionist.update({ where: { id: r.id }, data: { lineNumber: e164 } });
   } catch (err) {
     if ((err as { code?: string }).code === 'P2002') {
-      throw new AppError(409, 'NUMBER_IN_USE', 'Another receptionist already answers this number.');
+      throw new AppError(409, 'NUMBER_IN_USE', 'This number already answers calls for another setup.');
     }
     throw err;
   }
@@ -336,9 +356,9 @@ export async function syncReceptionist(id: string): Promise<void> {
       workspaceId: r.workspaceId,
       permission: 'agents:activate',
       type: 'PROBLEM',
-      title: 'Your AI receptionist stopped answering',
+      title: 'Your inbound calls are not being answered',
       body: problem,
-      linkUrl: '/app/receptionist',
+      linkUrl: '/app/inbound-calls',
       dedupeKey: `receptionist_${id}`,
     });
   } else if (!problem) {
@@ -350,14 +370,14 @@ export async function syncReceptionist(id: string): Promise<void> {
 async function warnLowCredits({ organizationId, workspaceId, organization }: WithState): Promise<void> {
   const left = organization.subscription!.creditsRemaining;
   const dedupeKey = `low_credits_${organizationId}`;
-  if (left >= LOW_CREDITS) return resolveNotifications(dedupeKey);
+  if (left >= callRules.low_credit_warning) return resolveNotifications(dedupeKey);
   await notifyMembers({
     organizationId,
     workspaceId,
     permission: 'org:billing',
     type: 'PROBLEM',
     title: 'Your AI credits are almost used up',
-    body: `${left} credits are left, about ${Math.floor(left / CREDITS_PER_MINUTE)} minutes of calls. After that the AI stops answering. Add credits in Billing.`,
+    body: `${left} credits are left, about ${Math.floor(left / callRules.call_credits_per_minute)} minutes of calls. After that the AI stops answering. Add credits in Billing.`,
     linkUrl: '/app/billing',
     dedupeKey,
   });
@@ -394,14 +414,14 @@ export async function answerForAI(call: { From: string; To: string; CallUUID: st
       title: `${r.name} could not take a call`,
       body: forwardTo
         ? `The call from ${from ?? 'a hidden number'} was sent to ${forwardTo}. If nobody picked up, call back.`
-        : `${from ? `${from} was` : 'A hidden number was'} asked to try again later. Call back, and add a backup phone to your receptionist.`,
-      linkUrl: '/app/receptionist',
+        : `${from ? `${from} was` : 'A hidden number was'} asked to try again later. Call back, and add a backup phone under Inbound Calls.`,
+      linkUrl: '/app/inbound-calls',
       dedupeKey: `not_taken_${call.CallUUID}`,
     });
   }
   return `<?xml version="1.0" encoding="UTF-8"?><Response>${
     forwardTo
-      ? `${say('One moment please, I am connecting you.')}<Dial callerId="${line}" timeout="30" timeLimit="${MAX_CALL_SECONDS}"><Number>${forwardTo}</Number></Dial>`
+      ? `${say('One moment please, I am connecting you.')}<Dial callerId="${line}" timeout="30" timeLimit="${maxCallSeconds()}"><Number>${forwardTo}</Number></Dial>`
       : `${say('Sorry, we cannot take your call right now. Please try again later.')}<Hangup/>`
   }</Response>`;
 }
@@ -419,8 +439,8 @@ export async function reportVoiceCheck(ok: boolean): Promise<void> {
         permission: 'agents:activate',
         type: 'PROBLEM',
         title: `${r.name} can’t speak right now`,
-        body: `The AI voice failed our regular test. ${r.fallbackNumber ? `Calls it can’t take ring ${r.fallbackNumber}.` : 'Add a backup phone to your receptionist, so that callers reach you.'}`,
-        linkUrl: '/app/receptionist',
+        body: `The AI voice failed our regular test. ${r.fallbackNumber ? `Calls it can’t take ring ${r.fallbackNumber}.` : 'Add a backup phone under Inbound Calls, so that callers reach you.'}`,
+        linkUrl: '/app/inbound-calls',
         dedupeKey,
       });
   }
@@ -433,6 +453,11 @@ export async function syncAllReceptionists(): Promise<void> {
     select: { id: true },
   });
   for (const { id } of rows) await syncReceptionist(id);
+}
+
+/** Gives every receptionist the current call rules, also the ones that didn't change themselves. */
+export async function republishReceptionists(where: Prisma.ReceptionistWhereInput = {}): Promise<void> {
+  await prisma.receptionist.updateMany({ where: { ...where, published: true }, data: { published: false } });
 }
 
 /** After a phone number was approved, changed or refused. */
@@ -511,6 +536,9 @@ export async function recordInboundCall(r: Receptionist, runId: number): Promise
   // The AI fills this in, and a missed emergency is worse than a tolerated spelling
   const urgent = String(said.urgent).toLowerCase() === 'true';
   const details = text(said.callback_details, 300);
+  const saidDepartment = text(said.department, 120)?.toLowerCase();
+  const department = r.departments.map(departmentName).find((d) => d.toLowerCase() === saidDepartment);
+  const answers = r.callerDetails.length ? text(said.caller_details, 1000) : null;
   // Without these the call might be an emergency that nobody was told about
   const unread = Object.keys(said).length === 0;
 
@@ -559,7 +587,9 @@ export async function recordInboundCall(r: Receptionist, runId: number): Promise
   const summaryText = text(said.summary, 2000) ?? (urgent ? 'Urgent call. Read what was said.' : null);
   if (summaryText) {
     const summary = {
-      summaryText: details ? `${summaryText}\nCall back: ${details}` : summaryText,
+      summaryText: [department && `Department: ${department}`, summaryText, answers && `Details: ${answers}`, details && `Call back: ${details}`]
+        .filter(Boolean)
+        .join('\n'),
       callbackRequested: wantsCallback,
       detectedIntent: urgent ? 'URGENT' : wantsCallback ? 'CALLBACK_REQUEST' : 'INFORMATION',
     };
@@ -585,10 +615,10 @@ export async function recordInboundCall(r: Receptionist, runId: number): Promise
       permission: 'inbox:reply',
       type: 'CALL',
       title: urgent ? `URGENT: ${who} called` : unread ? `Check this call: ${who} called` : wantsCallback ? `${who} wants a call back` : `${who} called`,
-      body: [urgent && from && `Call ${from}`, summaryText ?? (unread ? 'We could not tell if this was urgent. Read what was said.' : 'Open the call to read what was said.'), details && `Call back: ${details}`]
+      body: [urgent && from && `Call ${from}`, department && `Department: ${department}`, summaryText ?? (unread ? 'We could not tell if this was urgent. Read what was said.' : 'Open the call to read what was said.'), details && `Call back: ${details}`]
         .filter(Boolean)
         .join('\n'),
-      linkUrl: '/app/receptionist',
+      linkUrl: '/app/inbound-calls',
       dedupeKey: `call_${call.id}`,
     });
   }
@@ -597,7 +627,7 @@ export async function recordInboundCall(r: Receptionist, runId: number): Promise
 
 const DAY = 24 * 60 * 60 * 1000;
 /** The longest call has ended by then, and the voice server has sent its own report. */
-const REPORT_OVERDUE = 2 * MAX_CALL_SECONDS * 1000;
+const reportOverdue = () => 2 * maxCallSeconds() * 1000;
 
 /**
  * The voice server gives up on a report after about 8 minutes. This files the calls it could not report,
@@ -631,7 +661,7 @@ async function unreportedRuns(r: Receptionist): Promise<number[]> {
     const startedAt = (run: DograhWorkflowRunDTO) => new Date(run.created_at).getTime();
     for (const run of runs) {
       if (run.call_type !== 'inbound' || !run.is_completed) continue;
-      if (startedAt(run) > oldest && startedAt(run) < Date.now() - REPORT_OVERDUE) due.push(run.id);
+      if (startedAt(run) > oldest && startedAt(run) < Date.now() - reportOverdue()) due.push(run.id);
     }
     if (!runs.length || page >= total_pages || startedAt(runs[runs.length - 1]) < oldest) break;
   }
@@ -644,7 +674,7 @@ async function unreportedRuns(r: Receptionist): Promise<number[]> {
 }
 
 async function chargeCall(r: Receptionist, callSessionId: string, seconds: number): Promise<void> {
-  const credits = Math.ceil(seconds / 60) * CREDITS_PER_MINUTE;
+  const credits = Math.ceil(seconds / 60) * callRules.call_credits_per_minute;
   if (!credits) return;
   try {
     await prisma.$transaction(async (tx) => {

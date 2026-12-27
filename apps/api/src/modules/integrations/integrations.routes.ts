@@ -92,7 +92,7 @@ async function resolveWorkspaceId(req: AuthenticatedRequest): Promise<string> {
 }
 
 /** One address for every provider; the saved state says which one is answering. */
-function oauthRedirectUri(provider: string): string {
+export function oauthRedirectUri(provider: string): string {
   const legacy =
     OAUTH_PROVIDERS[provider]?.clientIdEnv === 'GOOGLE_CLIENT_ID'
       ? process.env.GOOGLE_REDIRECT_URI

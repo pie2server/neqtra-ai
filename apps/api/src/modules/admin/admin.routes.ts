@@ -36,6 +36,7 @@ import { getBullMQQueueMetrics } from '../../workers/queues.js';
 import { getWorkerTelemetry } from '../../workers/scheduler.js';
 import { adminOperationsRouter } from './admin-operations.routes.js';
 import { adminGovernanceRouter } from './admin-governance.routes.js';
+import { adminServicesRouter } from './admin-services.routes.js';
 import { adminStudioRouter } from './admin-studio.routes.js';
 import { adminTelephonyRouter } from './admin-telephony.routes.js';
 import { applyLedgeredCreditChange } from '../../lib/credit-ledger.js';
@@ -2349,5 +2350,6 @@ adminRouter.get('/audit-logs', requireAdminPermission('admin:security:read'), as
 
 adminRouter.use(adminOperationsRouter);
 adminRouter.use(adminGovernanceRouter);
+adminRouter.use('/services', adminServicesRouter);
 adminRouter.use(adminStudioRouter);
 adminRouter.use('/telephony', adminTelephonyRouter);

@@ -88,6 +88,7 @@ const TEXT = {
   businessInfo: 'Open Monday to Saturday, 9 to 6. A check-up costs 500 rupees.',
   enabled: true,
 };
+const PLAIN = { speakingStyle: 'friendly', openingHours: '', departments: [] as string[], callerDetails: [] as string[] };
 let owner: Person;
 let numberId: string;
 let id: string;
@@ -117,7 +118,7 @@ describe('what callers hear', () => {
   const build = (change = {}) =>
     JSON.stringify(
       buildReceptionistWorkflow(
-        { id: 'x', language: 'Hindi', instructions: '', urgentInfo: '', useKnowledge: false, ...TEXT, ...change },
+        { id: 'x', language: 'Hindi', instructions: '', urgentInfo: '', useKnowledge: false, ...PLAIN, ...TEXT, ...change },
         { credentialUuid: 'c', toolUuid: null }
       )
     );
@@ -126,16 +127,31 @@ describe('what callers hear', () => {
   });
   it('knows what the customer calls urgent, while talking and when it reports the call', () => {
     const [node, goodbye] = buildReceptionistWorkflow(
-      { id: 'x', language: 'Hindi', instructions: '', urgentInfo: 'A burst pipe.', useKnowledge: false, ...TEXT },
+      { id: 'x', language: 'Hindi', instructions: '', urgentInfo: 'A burst pipe.', useKnowledge: false, ...PLAIN, ...TEXT },
       { credentialUuid: 'c', toolUuid: null }
     ).nodes;
     expect(node.data.prompt).toContain('A burst pipe.');
     expect(node.data.extraction_variables?.find((v) => v.name === 'urgent')?.prompt).toContain('A burst pipe.');
     expect(goodbye.data.extraction_variables).toEqual(node.data.extraction_variables);
   });
+  it('follows the business options, and says nothing about them when they are empty', () => {
+    const without = build();
+    for (const word of ['formally', 'Opening hours:', 'Departments.', 'current_time', 'caller_details']) expect(without).not.toContain(word);
+    const text = build({
+      speakingStyle: 'corporate',
+      openingHours: 'Monday to Friday, 9 to 18. {{secret}}',
+      departments: ['Sales: quotes', 'Accounts'],
+      callerDetails: ['Order number'],
+    });
+    expect(text).toContain('Speak formally');
+    expect(text).toContain('{{current_time_Asia/Kolkata}}');
+    expect(text).not.toContain('{{secret}}');
+    expect(text).toContain('by its exact name: Sales, Accounts');
+    expect(text).toContain('Order number');
+  });
   it('keeps customer text out of the template language of the voice server', () => {
     const [node] = buildReceptionistWorkflow(
-      { id: 'x', language: 'Hindi', instructions: '{% for %}', urgentInfo: '{{x}}', useKnowledge: false, ...TEXT, businessInfo: 'A {{secret}} {{{x}}}' },
+      { id: 'x', language: 'Hindi', instructions: '{% for %}', urgentInfo: '{{x}}', useKnowledge: false, ...PLAIN, ...TEXT, businessInfo: 'A {{secret}} {{{x}}}' },
       { credentialUuid: 'c', toolUuid: null }
     ).nodes;
     expect(node.data.prompt).not.toMatch(/\{[{%#]/);
@@ -204,12 +220,68 @@ describe('answering', () => {
     await approve(numberId, true).expect(200);
     expect(server.line).not.toBeNull();
   });
+
+  it('can be controlled by an admin, for one customer and for all', async () => {
+    const admin = await register('boss');
+    await request(app).get('/api/v1/admin/telephony/receptionists').set(admin.headers).expect(403);
+    await prisma.user.updateMany({
+      where: { email: `boss-${runId}@neqtra-test.com` },
+      data: { isPlatformAdmin: true, adminPermissions: ['*'] },
+    });
+    const mine = async () =>
+      (await request(app).get('/api/v1/admin/telephony/receptionists').set(admin.headers).expect(200)).body.data.find(
+        (r: { id: string }) => r.id === id
+      );
+    const change = (body: object) =>
+      request(app).patch(`/api/v1/admin/telephony/receptionists/${id}`).set(admin.headers).send(body).expect(200);
+    const set = (key: string, value: unknown) =>
+      request(app).put('/api/v1/admin/settings').set(admin.headers).send({ key, value });
+
+    expect(await mine()).toMatchObject({ enabled: true, problem: null, calls7d: 0 });
+    await change({ enabled: false });
+    expect(server.line).toBeNull();
+    await change({ enabled: true });
+    await change({});
+    expect(await mine()).toMatchObject({ enabled: true, problem: null });
+
+    await set('call_credits_per_minute', 0).expect(400);
+    await set('inbound_calls_paused', true).expect(200);
+    await vi.waitFor(() => expect(server.line).toBeNull());
+    expect((await list())[0]).toMatchObject({ answering: false, problem: expect.stringContaining('Paused') });
+    await set('inbound_calls_paused', false).expect(200);
+    await vi.waitFor(() => expect(server.line).not.toBeNull());
+
+    await set('call_max_minutes', 20).expect(200);
+    const sent = () => vi.mocked(fetch).mock.calls.map(([, init]) => String(init?.body));
+    await vi.waitFor(() => expect(sent().some((b) => b.includes('"max_call_duration":1200'))).toBe(true));
+    await vi.waitFor(async () => expect(await mine()).toMatchObject({ problem: null }));
+    await set('call_max_minutes', 15).expect(200);
+    await vi.waitFor(async () => expect(await mine()).toMatchObject({ problem: null }));
+  });
 });
 
 describe('after a call', () => {
   const caller = `+9198${String(Date.now()).slice(-8)}`;
   const credits = async () =>
     (await prisma.subscription.findUniqueOrThrow({ where: { organizationId: owner.orgId } })).creditsRemaining;
+
+  it('is filed under a department the customer has, with the details asked for', async () => {
+    const options = { departments: ['Sales: quotes', '', ' Accounts '], callerDetails: ['Order number'] };
+    const save = (more: object) => request(app).put(`/api/v1/receptionists/${id}`).set(owner.headers).send({ ...TEXT, phoneNumberId: numberId, ...more });
+    expect((await save(options).expect(200)).body.data).toMatchObject({ departments: ['Sales: quotes', 'Accounts'], speakingStyle: 'friendly' });
+    const said = async (run: number, department: string) => {
+      server.run = {
+        id: run, call_type: 'inbound', is_completed: true, created_at: new Date().toISOString(),
+        cost_info: { call_duration_seconds: 1 }, initial_context: { called_number: NUMBER },
+        gathered_context: { extracted_variables: { summary: 'Asked for a quote.', department, caller_details: 'Order number: 12' } },
+      };
+      const res = await request(app).post(`/api/v1/receptionist-hooks/${id}/call-ended`).set('Authorization', `Bearer ${hookToken(id)}`).send({ run_id: String(run) }).expect(200);
+      return (await prisma.callSummary.findUniqueOrThrow({ where: { callSessionId: res.body.data.callSessionId } })).summaryText;
+    };
+    expect(await said(901, 'sales')).toBe('Department: Sales\nAsked for a quote.\nDetails: Order number: 12');
+    expect(await said(902, 'Made up')).not.toContain('Department');
+    await save({}).expect(200);
+  });
 
   it('is filed once and charged once, however often it is reported', async () => {
     server.run = {
@@ -338,7 +410,7 @@ describe('after a call', () => {
     expect(server.line).toBeNull();
     expect((await list())[0].problem).toContain('no AI credits');
     expect(
-      await prisma.notification.count({ where: { organizationId: owner.orgId, title: { contains: 'stopped answering' }, body: { contains: 'no AI credits' } } })
+      await prisma.notification.count({ where: { organizationId: owner.orgId, title: { contains: 'are not being answered' }, body: { contains: 'no AI credits' } } })
     ).toBe(1);
     await setCredits(50);
     await syncAllReceptionists();
@@ -420,10 +492,10 @@ describe('when the AI fails', () => {
     server.down = true;
     await syncAllReceptionists();
     await syncAllReceptionists();
-    expect(await alerts('stopped answering')).toBe(1);
+    expect(await alerts('are not being answered')).toBe(1);
     server.down = false;
     await syncAllReceptionists();
-    expect(await alerts('stopped answering')).toBe(0);
+    expect(await alerts('are not being answered')).toBe(0);
     server.line = null;
     await syncAllReceptionists();
     expect(server.line).not.toBeNull();
