@@ -1,5 +1,26 @@
 # Neqtra and Dograh on two plain servers
 
+## A new Neqtra server, with the setup page
+
+You need Ubuntu with Docker, and a domain that points at the server. Copy the code to `/opt/neqtra`, then in that folder:
+
+```bash
+printf 'COMPOSE_FILE=docker-compose.install.yml\nAPP_DOMAIN=app.example.com\n' > .env
+docker compose up -d --build
+docker compose logs api
+```
+
+The log shows an address with a one-time code. Open it, choose the database, and create your admin account.
+All other keys (email, payments, voice server) are set in the admin console, under **Service Keys**.
+
+- The page works once. Afterwards nobody can open it again, and it refuses a database that already holds data.
+- Restarting before you are done gives a new code.
+- **Keep the recovery key** that is shown at the end. The keys are in the volume `neqtra_config`: never delete that volume.
+- Backups run every day, also for a database on another server, if that runs PostgreSQL 16 or older.
+
+The rest of this page is for the servers that were set up by hand.
+
+
 Ubuntu with Docker, no Coolify. Caddy gets the HTTPS certificates. Each server has a `.env` next to its compose file
 (mode 600, never in git) that starts with:
 

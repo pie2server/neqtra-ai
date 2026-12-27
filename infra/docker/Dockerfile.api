@@ -51,6 +51,5 @@ EXPOSE 4000
 HEALTHCHECK --interval=15s --timeout=5s --retries=5 --start-period=30s \
   CMD curl -sf http://127.0.0.1:4000/api/v1/health >/dev/null || exit 1
 
-# Run Prisma migrations automatically on startup, then boot API
-# exec: without it the shell swallows the stop signal and jobs are cut off mid-run
-CMD ["sh", "-c", "npx --workspace=@neqtra/database prisma migrate deploy && exec node apps/api/dist/index.js"]
+# Runs the Prisma migrations, then boots the API. On a new server it first shows the setup page.
+CMD ["node", "apps/api/dist/start.js"]

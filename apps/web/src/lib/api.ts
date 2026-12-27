@@ -103,6 +103,8 @@ function errorOf(
   res: Response,
   json: { error?: { code?: string; message?: string; details?: unknown } } | null
 ): ApiClientError {
+  // A new server: whatever was opened, only the setup page works
+  if (json?.error?.code === 'SETUP_REQUIRED' && window.location.pathname !== '/setup') window.location.replace('/setup');
   return new ApiClientError(
     res.status,
     json?.error?.code ?? 'REQUEST_FAILED',

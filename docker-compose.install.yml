@@ -1,0 +1,106 @@
+# Neqtra on a new server, set up in the browser. How to use it: infra/vultr/README.md
+# Nothing secret has to be typed here: passwords and keys are made on the first start and kept in neqtra_config.
+name: neqtra
+
+services:
+  # Makes the password of the built-in database, once
+  init:
+    image: postgres:16-alpine
+    network_mode: none
+    volumes: ["neqtra_config:/config"]
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        umask 077
+        [ -s /config/postgres-password ] || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /config/postgres-password
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      init: { condition: service_completed_successfully }
+    environment:
+      POSTGRES_USER: neqtra
+      POSTGRES_PASSWORD_FILE: /config/postgres-password
+    volumes:
+      - neqtra_config:/config:ro
+      - neqtra_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Over the network: while it prepares itself for the first time, it only answers locally
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U neqtra"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: ["neqtra_redisdata:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  api:
+    build: { context: ., dockerfile: infra/docker/Dockerfile.api }
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      SETUP_DIR: /config
+      SETUP_DB_HOST: postgres
+      APP_URL: https://${APP_DOMAIN:?Set APP_DOMAIN}
+      API_URL: https://${APP_DOMAIN}
+      CORS_ORIGINS: https://${APP_DOMAIN}
+      REDIS_URL: redis://redis:6379
+    volumes: ["neqtra_config:/config"]
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.web
+      args: { VITE_API_URL: /api/v1 }
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_healthy }
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      APP_DOMAINS: ${APP_DOMAIN}
+    volumes:
+      - ./infra/vultr/Caddyfile.app:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [web]
+
+  # Daily database backup, see docs/BACKUPS_AND_ALERTS.md. Starts when the setup is done.
+  backup:
+    build: { context: ./infra/backup, args: { PG_VERSION: "16" } }
+    restart: unless-stopped
+    command: ["sh", "-c", "until [ -s /config/settings.json ]; do sleep 10; done; . /config/database.sh; exec backup.sh --daily"]
+    environment:
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:-}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      BACKUP_S3_REGION: ${BACKUP_S3_REGION:-us-east-1}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_ACCESS_KEY: ${BACKUP_S3_ACCESS_KEY:-}
+      BACKUP_S3_SECRET_KEY: ${BACKUP_S3_SECRET_KEY:-}
+      BACKUP_HEARTBEAT_URL: ${BACKUP_HEARTBEAT_URL:-}
+    volumes:
+      - neqtra_config:/config:ro
+      - neqtra_backups:/backups
+
+volumes:
+  neqtra_config:
+  neqtra_pgdata:
+  neqtra_redisdata:
+  neqtra_backups:
+  caddy_data:

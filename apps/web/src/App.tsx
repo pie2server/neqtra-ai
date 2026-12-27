@@ -43,6 +43,7 @@ const AppShell = lazyNamed(() => import('./layouts/AppShell'), 'AppShell');
 const OverviewPage = lazyNamed(() => import('./pages/app/OverviewPage'), 'OverviewPage');
 const OpenLinkPage = lazyNamed(() => import('./pages/app/OpenLinkPage'), 'OpenLinkPage');
 const PhoneAppPage = lazyNamed(() => import('./pages/app/PhoneAppPage'), 'PhoneAppPage');
+const SetupPage = lazyNamed(() => import('./pages/public/SetupPage'), 'SetupPage');
 const ReceptionistPage = lazyNamed(() => import('./pages/app/ReceptionistPage'), 'ReceptionistPage');
 const OAuthCallbackPage = lazyNamed(() => import('./pages/app/OAuthCallbackPage'), 'OAuthCallbackPage');
 const SettingsPage = lazyNamed(() => import('./pages/app/SettingsPage'), 'SettingsPage');
@@ -204,6 +205,8 @@ export function App() {
           <Route path="/login" element={null} />
           <Route path="/register" element={null} />
         </Route>
+
+        <Route path="/setup" element={<SetupPage />} />
 
         {/* Customers book here without an account */}
         <Route path="/get-app" element={<GetAppPage />} />

@@ -64,11 +64,16 @@ export function getDograhConfig(): DograhConfig {
  * Never embeds Dograh UI or exposes Dograh credentials to customer browsers.
  */
 export class DograhAdapter {
-  private readonly config: DograhConfig;
+  private readonly fixed?: Partial<DograhConfig>;
   private readonly fetchImpl: typeof fetch;
 
+  /** Read for every request: an admin can change the address and the key while this runs. */
+  private get config(): DograhConfig {
+    return { ...getDograhConfig(), ...this.fixed };
+  }
+
   constructor(config?: Partial<DograhConfig>, fetchImpl: typeof fetch = (...args) => fetch(...args)) {
-    this.config = { ...getDograhConfig(), ...config };
+    this.fixed = config;
     this.fetchImpl = async (...args) => {
       try {
         return await fetchImpl(...args);
