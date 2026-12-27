@@ -1190,6 +1190,7 @@ export function InboxPage() {
                 <button
                   type="button"
                   role="switch"
+                  aria-label="Auto-reply"
                   aria-checked={Boolean(autoReply && autoReply.mode !== 'OFF')}
                   disabled={!autoReply || autoReplyMutation.isPending}
                   onClick={() =>

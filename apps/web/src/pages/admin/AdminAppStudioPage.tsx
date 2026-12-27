@@ -357,7 +357,7 @@ export function AdminAppStudioPage() {
                       >
                         {a.isActive ? 'Pause' : 'Activate'}
                       </Button>
-                      <Button size="sm" variant="ghost" onClick={() => deleteAnnouncementMutation.mutate(a.id)}>
+                      <Button size="sm" variant="ghost" aria-label="Delete announcement" onClick={() => deleteAnnouncementMutation.mutate(a.id)}>
                         <Trash2 className="h-3.5 w-3.5 text-rose-600" />
                       </Button>
                     </div>
@@ -469,6 +469,7 @@ export function AdminAppStudioPage() {
                     </button>
                     <button
                       type="button"
+                      aria-label={w.visible ? 'Hide' : 'Show'}
                       onClick={() => {
                         const copy = [...expDraft.dashboard.widgets];
                         copy[idx] = { ...w, visible: !w.visible };

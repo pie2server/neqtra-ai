@@ -84,7 +84,7 @@ services:
   backup:
     build: { context: ./infra/backup, args: { PG_VERSION: "16" } }
     restart: unless-stopped
-    command: ["sh", "-c", "until [ -s /config/settings.json ]; do sleep 10; done; . /config/database.sh; exec backup.sh --daily"]
+    command: ["sh", "-c", "until [ -s /config/settings.json ]; do sleep 10; done; exec backup.sh --daily"]
     environment:
       BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:-}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}

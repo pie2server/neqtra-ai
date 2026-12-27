@@ -124,7 +124,7 @@ function InstallCard() {
                   aria-label="Phone app URL"
                   className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-line bg-surface text-[11px] font-mono text-ink2 focus:outline-none focus:border-emerald-500"
                 />
-                <Button size="sm" variant="secondary" onClick={handleCopy} className="h-8 px-2.5 shrink-0">
+                <Button size="sm" variant="secondary" aria-label="Copy the address" onClick={handleCopy} className="h-8 px-2.5 shrink-0">
                   {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
                 </Button>
               </div>

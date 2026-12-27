@@ -16,6 +16,16 @@ All other keys (email, payments, voice server) are set in the admin console, und
 - The page works once. Afterwards nobody can open it again, and it refuses a database that already holds data.
 - Restarting before you are done gives a new code.
 - **Keep the recovery key** that is shown at the end. The keys are in the volume `neqtra_config`: never delete that volume.
+- **To move to a new server**, copy the backup file there. Set the server up with the recovery key of the old one, then:
+
+  ```bash
+  docker compose stop api
+  docker compose cp neqtra_ai_20261225_020000.dump backup:/backups/
+  docker compose exec backup restore.sh neqtra_ai_20261225_020000.dump --replace
+  docker compose start api
+  ```
+
+  From then on, you sign in with the accounts of the old server.
 - Backups run every day, also for a database on another server, if that runs PostgreSQL 16 or older.
 
 The rest of this page is for the servers that were set up by hand.

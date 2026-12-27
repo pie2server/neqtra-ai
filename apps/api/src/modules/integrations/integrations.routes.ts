@@ -245,7 +245,8 @@ integrationsRouter.get('/inbound/whatsapp_business', (req, res) => {
   const expectedToken = process.env.WHATSAPP_VERIFY_TOKEN || 'neqtra-whatsapp-verify';
 
   if (mode === 'subscribe' && token === expectedToken && typeof challenge === 'string') {
-    res.status(200).send(challenge);
+    // As plain text: it comes from the link, and as a web page it could show anything under our address
+    res.type('text/plain').send(challenge);
     return;
   }
   res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'Invalid verify token' } });

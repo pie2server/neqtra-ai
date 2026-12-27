@@ -43,6 +43,15 @@ const adminSchema = z
     if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password'], message: problem });
   });
 
+/** From the server that a backup comes from. Without it that backup's saved keys can't be read. */
+const recoveryKeySchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[0-9a-f]{64}$/, 'The recovery key has 64 letters and numbers. Leave it empty if you don’t have one.')
+  .nullable()
+  .default(null);
+
 export interface SetupOptions {
   dir: string;
   code: string;
@@ -136,7 +145,9 @@ export function createSetupApp({ dir, code, builtIn }: SetupOptions, onDone: () 
     if (busy) return next(new AppError(409, 'SETUP_RUNNING', 'The setup is already running. Wait a moment.'));
     busy = true;
     try {
-      const { database, admin } = z.object({ database: databaseSchema, admin: adminSchema }).parse(req.body);
+      const { database, admin, recoveryKey } = z
+        .object({ database: databaseSchema, admin: adminSchema, recoveryKey: recoveryKeySchema })
+        .parse(req.body);
       const connection = connectionOf(database, builtIn);
       await inspect(connection.url);
       // Creates the database too, if it does not exist
@@ -153,7 +164,7 @@ export function createSetupApp({ dir, code, builtIn }: SetupOptions, onDone: () 
         DATABASE_URL: connection.url,
         JWT_SECRET: secret(),
         JWT_REFRESH_SECRET: secret(),
-        ENCRYPTION_KEY: secret(),
+        ENCRYPTION_KEY: recoveryKey ?? secret(),
       };
       // For the daily backup, which is a shell script
       const { host, port, user, password, name, encrypted } = connection;
