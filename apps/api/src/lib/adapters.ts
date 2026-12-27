@@ -1,6 +1,6 @@
 import { prisma, type IntegrationProvider, type Prisma } from '@neqtra/database';
 import { AppError, decryptSecret } from '@neqtra/shared';
-import { getProviderAdapter, GMAIL_MODIFY_SCOPE, GMAIL_SEND_SCOPE, type SendEmailInput } from '@neqtra/integrations';
+import { getProviderAdapter, gmailMaySend, type SendEmailInput } from '@neqtra/integrations';
 import { env } from '../config/env.js';
 import { getAccessToken } from './integration-auth.js';
 import { logger } from './logger.js';
@@ -310,8 +310,7 @@ class BaseChannelAdapter implements MessagingProviderAdapter {
     }
 
     // S-3: a read-only Gmail grant cannot send; fail before any token refresh or Google call.
-    const grantedScope = active.oauthTokens[0]?.scope;
-    if (active.provider === 'GMAIL' && grantedScope && !grantedScope.split(/\s+/).some((s) => s === GMAIL_SEND_SCOPE || s === GMAIL_MODIFY_SCOPE)) {
+    if (active.provider === 'GMAIL' && !gmailMaySend(active.oauthTokens[0]?.scope)) {
       return {
         delivered: false,
         requiresConnection: false,
@@ -319,7 +318,7 @@ class BaseChannelAdapter implements MessagingProviderAdapter {
         deliveryStatus: 'FAILED',
         retryable: false,
         failureCode: 'SEND_SCOPE_NOT_GRANTED',
-        errorMessage: 'This Gmail connection is read-only. Sending needs Gmail send permission, which has not been granted.',
+        errorMessage: `${active.displayName} is connected for reading only. Click "Allow sending" in Unified Inbox and sign in to Google again.`,
       };
     }
 

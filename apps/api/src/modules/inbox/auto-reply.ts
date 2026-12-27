@@ -1,5 +1,6 @@
 import { prisma, type Meeting } from '@neqtra/database';
 import { detectEscalationKeyword } from '@neqtra/ai-engine';
+import { gmailMaySend } from '@neqtra/integrations';
 import { AppError } from '@neqtra/shared';
 import { getChannelAdapter, recipientOf } from '../../lib/adapters.js';
 import { recordActivityEvent } from '../../lib/activity.js';
@@ -39,7 +40,7 @@ export async function getAutoReplyStatus(workspaceId: string) {
     }),
     prisma.integration.findMany({
       where: { workspaceId, provider: { in: INBOX_PROVIDERS }, status: 'CONNECTED' },
-      select: { displayName: true, provider: true },
+      select: { displayName: true, provider: true, oauthTokens: { select: { scope: true }, orderBy: { createdAt: 'desc' }, take: 1 } },
       orderBy: { createdAt: 'asc' },
     }),
   ]);
@@ -58,6 +59,8 @@ export async function getAutoReplyStatus(workspaceId: string) {
     mode: workspace.autoReplyMode,
     since: workspace.autoReplySince,
     mailbox: accounts.map((a) => a.displayName).join(', ') || null,
+    /** False when every connected account is a Gmail that only allowed reading. */
+    mailboxMaySend: accounts.some((a) => a.provider !== 'GMAIL' || gmailMaySend(a.oauthTokens[0]?.scope)),
     agent: agent?.name ?? null,
     /** The agent's own setting: only "Send automatically" lets replies go out unreviewed. */
     agentMaySend: agent?.executionMode === 'AUTONOMOUS',

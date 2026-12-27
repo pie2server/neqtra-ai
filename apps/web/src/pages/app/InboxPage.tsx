@@ -58,7 +58,7 @@ import { proposalTime, type MeetingProposal } from '../../lib/bookings';
 import { BookMeetingDialog } from '../../components/bookings/BookMeetingDialog';
 import { SavedViews } from '../../components/inbox/SavedViews';
 import { SlashSnippetsMenu } from '../../components/inbox/SlashSnippetsMenu';
-import { LiveStatus, useMailboxes } from '../../components/inbox/LiveStatus';
+import { AllowSending, LiveStatus, useMailboxes } from '../../components/inbox/LiveStatus';
 import { Button } from '../../components/ui/Button';
 import { DialogOverlay } from '../../components/ui/Modal';
 import { ToggleSwitchGlass } from '../../components/ui/toggle-switch-glass';
@@ -151,6 +151,7 @@ const PAGE_SIZE = 30;
 interface AutoReplyStatus {
   mode: 'OFF' | 'DRAFT' | 'SEND';
   mailbox: string | null;
+  mailboxMaySend: boolean;
   agent: string | null;
   agentMaySend: boolean;
   aiReady: boolean;
@@ -1174,7 +1175,7 @@ export function InboxPage() {
                   aria-label="Folder"
                   value={folder}
                   onChange={(e) => openFolder(e.target.value as InboxFolder)}
-                  className="md:hidden h-8 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/85 px-3 text-xs font-semibold text-[var(--cb-text,#14202a)] max-w-[140px] truncate"
+                  className="md:hidden min-w-0 h-8 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/85 px-3 text-xs font-semibold text-[var(--cb-text,#14202a)] max-w-[140px] truncate"
                 >
                   {[...PRIMARY_FOLDERS, ...SECONDARY_FOLDERS].map(({ id, label }) => (
                     <option key={id} value={id}>
@@ -1224,6 +1225,7 @@ export function InboxPage() {
                 </button>
               </div>
             </div>
+            <AllowSending className="flex sm:hidden justify-center" />
 
             {/* Left side on xl+ (full width on < xl): Search + Live pills */}
             <div className="flex items-center gap-2 flex-1 min-w-0">
@@ -2618,6 +2620,12 @@ export function InboxPage() {
                 </li>
               ))}
             </ul>
+            {autoReply.mailbox && !autoReply.mailboxMaySend && (
+              <p className="text-xs text-amber-800">
+                {autoReply.mailbox} is connected for reading only. Close this window and click
+                &ldquo;Allow sending&rdquo; at the top of the inbox first.
+              </p>
+            )}
             {autoReply.agent && !autoReply.agentMaySend && (
               <p className="text-xs text-amber-800">
                 {autoReply.agent} is set to wait for your review. To send automatically,{' '}
@@ -2640,7 +2648,7 @@ export function InboxPage() {
                     mode: 'SEND',
                     title: 'Send replies automatically',
                     text: 'Customers get a reply without you checking it first. Complaints, unclear messages and the types you chose for the agent still wait for you.',
-                    ready: Boolean(autoReply.mailbox && autoReply.agentMaySend) && autoReply.aiReady,
+                    ready: Boolean(autoReply.mailbox && autoReply.mailboxMaySend && autoReply.agentMaySend) && autoReply.aiReady,
                   },
                 ] as const
               ).map((opt) => (

@@ -157,6 +157,16 @@ describe('Auto-reply and deleting', () => {
     await setAgentMode('APPROVAL_REQUIRED');
     expect((await setMode('SEND')).body.error.message).toMatch(/Send automatically/);
     await setAgentMode('AUTONOMOUS');
+    // Nor can it send through a Gmail that only allowed reading
+    const setScope = (scope: string | null) =>
+      prisma.oAuthToken.updateMany({ where: { integrationId: integration.id }, data: { scope } });
+    const maySend = async () =>
+      (await as(request(app).get('/api/v1/conversations/mailboxes'))).body.data[0].maySend;
+    await setScope('openid https://www.googleapis.com/auth/gmail.readonly');
+    expect((await setMode('SEND')).body.error.message).toContain(`permission to send from ${OWN}`);
+    expect(await maySend()).toBe(false);
+    await setScope('openid https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send');
+    expect(await maySend()).toBe(true);
     expect((await setMode('SEND')).status).toBe(200);
     await setAgentMode('APPROVAL_REQUIRED');
     expect(await autoReplyTo(await mail())).toBe('needs_approval');

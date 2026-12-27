@@ -10,6 +10,7 @@ export interface Mailbox {
   name: string;
   provider: 'GMAIL' | 'OUTLOOK';
   twoWay: boolean;
+  maySend: boolean;
   state: 'live' | 'delayed' | 'signed_out';
 }
 
@@ -23,16 +24,33 @@ export function useMailboxes() {
   });
 }
 
-/** Tells whether new mail is arriving by itself right now. */
-export function LiveStatus() {
-  const online = useLiveConnection((s) => s.online);
+/** For a Gmail that was connected for reading only: replies can't go out until it is allowed. */
+export function AllowSending({ className }: { className: string }) {
   const pushToast = useToastStore((s) => s.push);
-  const { data } = useMailboxes();
+  const readOnly = useMailboxes().data?.find((m) => m.state !== 'signed_out' && !m.maySend);
   const reconnect = useMutation({
     mutationFn: () => startOneClickConnect('GMAIL'),
     onError: (err) =>
       pushToast({ title: 'Could not open Google', description: err.message, variant: 'error' }),
   });
+  if (!readOnly) return null;
+  return (
+    <button
+      type="button"
+      disabled={reconnect.isPending}
+      onClick={() => reconnect.mutate()}
+      title={`${readOnly.name} is connected for reading only. Sign in to Google again and allow sending, so that replies can go out.`}
+      className={`${className} items-center h-7 px-3 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/85 hover:bg-surface text-[11px] font-semibold text-[var(--cb-primary-ink,#1d5578)] whitespace-nowrap shrink-0 transition-colors`}
+    >
+      Allow sending
+    </button>
+  );
+}
+
+/** Tells whether new mail is arriving by itself right now. */
+export function LiveStatus() {
+  const online = useLiveConnection((s) => s.online);
+  const { data } = useMailboxes();
   if (!data?.length) return null;
 
   const signedOut = data.find((m) => m.state === 'signed_out');
@@ -44,7 +62,6 @@ export function LiveStatus() {
     );
   }
   const live = online && data.every((m) => m.state === 'live');
-  const oneWay = data.find((m) => m.provider === 'GMAIL' && !m.twoWay);
   return (
     <>
     <span
@@ -63,17 +80,7 @@ export function LiveStatus() {
       <span className={`h-1.5 w-1.5 rounded-full ${live ? 'bg-emerald-500' : 'bg-amber-500'}`} />
       {live ? 'Live' : 'Reconnecting…'}
     </span>
-    {oneWay && (
-      <button
-        type="button"
-        disabled={reconnect.isPending}
-        onClick={() => reconnect.mutate()}
-        title={`Sign in to ${oneWay.name} again, so that reading, archiving and deleting here also happens in Gmail`}
-        className="hidden sm:inline-flex items-center h-7 px-3 rounded-full border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface/85 hover:bg-surface text-[11px] font-semibold text-[var(--cb-primary-ink,#1d5578)] whitespace-nowrap shrink-0 transition-colors"
-      >
-        Enable 2-way sync
-      </button>
-    )}
+    <AllowSending className="hidden sm:inline-flex" />
     </>
   );
 }

@@ -5,7 +5,7 @@ export const PROVIDER_CATALOG: ProviderCapabilityMeta[] = [
     provider: 'GMAIL',
     name: 'Gmail / Google Workspace',
     category: 'email',
-    description: 'Connect Google Workspace or Gmail via OAuth 2.0 + PKCE for read-only, thread-preserving sync.',
+    description: 'Connect Google Workspace or Gmail via OAuth 2.0 + PKCE to read incoming mail and send replies in the same thread.',
     authMethod: 'oauth2',
     requiredEnvVars: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REDIRECT_URI'],
     capabilities: { syncMessages: true, sendMessages: true, webhooks: true },
