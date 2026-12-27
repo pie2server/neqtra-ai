@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Neqtra API documentation</title>
+    <meta name="description" content="Use Neqtra from your own website, CRM or script." />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-green-192.png" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" />
+    <style>
+      body { margin: 0; }
+      .docs-bar {
+        position: sticky; top: 0; z-index: 20; box-sizing: border-box; height: 56px; padding: 0 16px;
+        display: flex; align-items: center; gap: 4px;
+        font: 500 14px Geist, system-ui, sans-serif;
+        background: #060814; color: #eef0ff; border-bottom: 1px solid #1f2747;
+      }
+      .docs-bar a, .docs-bar button {
+        display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border: 0; border-radius: 8px;
+        background: none; color: inherit; font: inherit; text-decoration: none; white-space: nowrap; cursor: pointer;
+      }
+      .docs-bar a:hover, .docs-bar button:hover { background: #141a35; }
+      .docs-bar :focus-visible { outline: 2px solid #8c97ff; outline-offset: 2px; }
+      .docs-bar .docs-home { gap: 10px; margin-right: auto; padding-left: 0; font-weight: 600; }
+      .docs-bar img { height: 24px; }
+      .docs-bar #copy { background: #4c5bff; color: #fff; }
+      .docs-bar #copy:hover { background: #6270ff; }
+      @media (max-width: 600px) { .docs-bar .docs-wide { display: none; } }
+    </style>
+  </head>
+  <body>
+    <header class="docs-bar">
+      <a class="docs-home" href="/"><img src="/icons/icon-green-192.png" alt="" />Neqtra API</a>
+      <a class="docs-wide" href="/api/docs/llms.txt">llms.txt</a>
+      <a class="docs-wide" href="/api/docs.json">OpenAPI</a>
+      <a class="docs-wide" href="/app/api-keys">API keys</a>
+      <button id="copy" type="button">Copy for AI</button>
+    </header>
+    <main id="docs"></main>
+    <noscript>This page needs JavaScript. The same text is at <a href="/api/docs/llms.txt">llms.txt</a>.</noscript>
+    <script src="/assets/scalar-1.89.0.js"></script>
+    <script src="/docs.js"></script>
+  </body>
+</html>

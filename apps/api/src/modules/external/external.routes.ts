@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import crypto from 'node:crypto';
-import { prisma, type Prisma } from '@neqtra/database';
+import { ApprovalStatus, prisma, type Prisma } from '@neqtra/database';
 import { NotFoundError, decryptSecret } from '@neqtra/shared';
 import { getProviderAdapter } from '@neqtra/integrations';
 import { requireApiKey, requireApiKeyScope, type ApiKeyRequest } from '../../middleware/api-key.js';
 import { env } from '../../config/env.js';
+import { enumFilter } from '../../lib/enum-filter.js';
 import {
   executeMeteredAICall,
   getAIEngine,
@@ -202,11 +203,11 @@ externalRouter.get(
   async (req: ApiKeyRequest, res, next) => {
     try {
       const { page, limit, skip } = parsePagination(req.query);
-      const status = typeof req.query.status === 'string' ? req.query.status.toUpperCase() : undefined;
+      const status = enumFilter('status', ApprovalStatus, String(req.query.status ?? '').toUpperCase());
       const where = {
         organizationId: req.apiKeyContext!.organizationId,
         ...(req.apiKeyContext!.workspaceId ? { workspaceId: req.apiKeyContext!.workspaceId } : {}),
-        ...(status && status !== 'ALL' ? { status: status as 'PENDING' | 'APPROVED' | 'REJECTED' } : {}),
+        ...(status ? { status } : {}),
       };
       const [items, total] = await Promise.all([
         prisma.approvalRequest.findMany({

@@ -21,7 +21,7 @@ startReminders();
 const server = app.listen(env.PORT, () => {
   logger.info(
     { port: env.PORT, env: env.NODE_ENV },
-    `Neqtra AI API listening on http://localhost:${env.PORT} (Docs: /api/docs)`
+    `Neqtra AI API listening on http://localhost:${env.PORT} (Docs: ${env.APP_URL}/docs.html)`
   );
   registerDistributedRateLimiter();
   void realtimeBus.initRedisPubSub();

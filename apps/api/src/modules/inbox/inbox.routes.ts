@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma, ConversationStatus, type Prisma } from '@neqtra/database';
 import { enumFilter } from '../../lib/enum-filter.js';
+import { gmailMaySend } from '@neqtra/integrations';
 import { AppError, ConflictError, NotFoundError, ValidationError } from '@neqtra/shared';
 import { INBOX_FOLDERS, parseInboxQuery, type InboxFolder } from '@neqtra/types';
 import {
@@ -164,6 +165,9 @@ inboxRouter.put(
         const status = await getAutoReplyStatus(workspaceId);
         const missing = [
           ...(status.mailbox ? [] : ['a connected mailbox (Gmail, Outlook) or HeyReach account']),
+          ...(mode === 'SEND' && status.mailbox && !status.mailboxMaySend
+            ? [`permission to send from ${status.mailbox}`]
+            : []),
           ...(status.aiReady ? [] : ['an AI provider key']),
           ...(mode === 'SEND' && !status.agent ? ['an active AI agent'] : []),
           ...(mode === 'SEND' && status.agent && !status.agentMaySend
@@ -370,7 +374,7 @@ inboxRouter.get(
           provider: true,
           status: true,
           lastSyncedAt: true,
-          oauthTokens: { select: { scope: true } },
+          oauthTokens: { select: { scope: true }, orderBy: { createdAt: 'desc' } },
         },
       });
       res.json({
@@ -381,6 +385,7 @@ inboxRouter.get(
           provider: m.provider,
           /** Changes made here are repeated in the mailbox. */
           twoWay: m.provider === 'GMAIL' && allowsChanges(m.oauthTokens),
+          maySend: m.provider !== 'GMAIL' || gmailMaySend(m.oauthTokens[0]?.scope),
           state:
             m.status === 'REQUIRES_REAUTH'
               ? 'signed_out'

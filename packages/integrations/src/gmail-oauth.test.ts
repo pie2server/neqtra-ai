@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setOutboundTransportForTests, type OutboundTransport } from './core/secure-fetch.js';
 import { buildAuthorizationUrl, exchangeOAuthCode, OAUTH_PROVIDERS } from './core/oauth.js';
-import { GMAIL_SCOPES, revokeGoogleToken } from './providers/gmail.js';
+import { GMAIL_SCOPES, gmailMaySend, revokeGoogleToken } from './providers/gmail.js';
 
 const calls: Array<{ url: string; body: string }> = [];
 function respond(status: number, body: unknown): OutboundTransport {
@@ -21,17 +21,23 @@ afterEach(() => {
   calls.length = 0;
 });
 
-const READ_ONLY = ['openid', 'https://www.googleapis.com/auth/userinfo.email', 'https://www.googleapis.com/auth/gmail.readonly'];
+const READ_AND_SEND = ['openid', 'https://www.googleapis.com/auth/userinfo.email', 'https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.send'];
 
-describe('S-3 Gmail requests read-only scopes', () => {
-  it('the default and sign-in scopes are exactly openid, userinfo.email and gmail.readonly', () => {
-    expect(GMAIL_SCOPES).toEqual(READ_ONLY);
-    expect(OAUTH_PROVIDERS.GMAIL.scopes).toEqual(READ_ONLY);
+describe('S-3 Gmail asks only to read and send', () => {
+  it('the default and sign-in scopes are exactly identity, gmail.readonly and gmail.send', () => {
+    expect(GMAIL_SCOPES).toEqual(READ_AND_SEND);
+    expect(OAUTH_PROVIDERS.GMAIL.scopes).toEqual(READ_AND_SEND);
   });
-  it('the authorization URL carries no send scope', () => {
+  it('the authorization URL does not ask to change or delete mail', () => {
     const url = new URL(buildAuthorizationUrl('GMAIL', { redirectUri: 'http://localhost:4000/cb', state: 's', codeChallenge: 'x' }));
-    expect(url.searchParams.get('scope')!.split(' ')).toEqual(READ_ONLY);
-    expect(url.searchParams.get('scope')).not.toMatch(/gmail\.(send|modify)/);
+    expect(url.searchParams.get('scope')!.split(' ')).toEqual(READ_AND_SEND);
+    expect(url.searchParams.get('scope')).not.toMatch(/gmail\.modify|mail\.google\.com/);
+  });
+  it('knows which grants may send', () => {
+    expect(gmailMaySend(READ_AND_SEND.join(' '))).toBe(true);
+    expect(gmailMaySend('openid https://www.googleapis.com/auth/gmail.modify')).toBe(true);
+    expect(gmailMaySend('openid https://www.googleapis.com/auth/gmail.readonly')).toBe(false);
+    expect(gmailMaySend(null)).toBe(true);
   });
 });
 

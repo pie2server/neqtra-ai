@@ -132,14 +132,15 @@ afterAll(async () => {
   expect(g.googleFetches).toBe(0);
 });
 
-describe('S-3 read-only scopes at connect', () => {
-  it('the authorization URL asks for exactly openid, userinfo.email and gmail.readonly', async () => {
+describe('S-3 scopes at connect', () => {
+  it('the authorization URL asks for exactly identity, gmail.readonly and gmail.send', async () => {
     const { url } = await startConnect(A);
     expect(url.origin).toBe('https://accounts.google.com');
     expect(url.searchParams.get('scope')!.split(' ')).toEqual([
       'openid',
       'https://www.googleapis.com/auth/userinfo.email',
       'https://www.googleapis.com/auth/gmail.readonly',
+      'https://www.googleapis.com/auth/gmail.send',
     ]);
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
   });

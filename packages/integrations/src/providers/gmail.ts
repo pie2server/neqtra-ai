@@ -3,15 +3,20 @@ import { secureFetch } from '../core/secure-fetch.js';
 import type { ConnectionTestResult, NormalizedEmailMessage, SendEmailInput } from '../core/types.js';
 import { firstAddress, readMailHeaders } from '../core/types.js';
 
-/** Phase A: read-only. Sending needs a separate, explicitly approved incremental consent (Phase B). */
+export const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
+/** Read and send. Moving or deleting mail in Gmail is not asked for. */
 export const GMAIL_SCOPES = [
   'openid',
   'https://www.googleapis.com/auth/userinfo.email',
   'https://www.googleapis.com/auth/gmail.readonly',
+  GMAIL_SEND_SCOPE,
 ];
 /** Read, send and file. Grants from before the merge may hold it. */
 export const GMAIL_MODIFY_SCOPE = 'https://www.googleapis.com/auth/gmail.modify';
-export const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
+
+/** Some connections could only read. Without a saved scope it is unknown, and Gmail itself decides. */
+export const gmailMaySend = (scope: string | null | undefined): boolean =>
+  !scope || scope.split(/\s+/).some((s) => s === GMAIL_SEND_SCOPE || s === GMAIL_MODIFY_SCOPE);
 
 /** Google's short OAuth error code (e.g. `invalid_grant`) from an error body, never the body itself. */
 async function googleErrorCode(res: Response): Promise<string> {

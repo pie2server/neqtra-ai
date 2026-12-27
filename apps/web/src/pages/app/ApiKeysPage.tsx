@@ -9,6 +9,13 @@ import { Input } from '../../components/ui/Input';
 import { Badge, Card } from '../../components/ui/Primitives';
 import { Modal } from '../../components/ui/Modal';
 
+const AREAS = ['agents', 'analytics', 'inbox', 'integrations', 'knowledge', 'leads', 'meetings', 'workflows', 'workspaces'];
+const ACCESS = {
+  leads: ['leads:read', 'leads:write'],
+  read: AREAS.map((area) => `${area}:read`),
+  all: ['*'],
+};
+
 export function ApiKeysPage() {
   const queryClient = useQueryClient();
   const { activeOrgId } = useAuthStore();
@@ -16,6 +23,7 @@ export function ApiKeysPage() {
 
   const [name, setName] = useState('');
   const [expiresInDays, setExpiresInDays] = useState('');
+  const [access, setAccess] = useState<keyof typeof ACCESS>('leads');
   const [newKey, setNewKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [pendingRevoke, setPendingRevoke] = useState<{ id: string; name: string } | null>(null);
@@ -30,7 +38,11 @@ export function ApiKeysPage() {
   });
 
   const createMutation = useMutation({
-    mutationFn: () => api.post<{ plaintextKey: string }>('/api-keys', { name, expiresInDays: expiresInDays ? Number(expiresInDays) : null }),
+    mutationFn: () => api.post<{ plaintextKey: string }>('/api-keys', {
+        name,
+        scopes: ACCESS[access],
+        expiresInDays: expiresInDays ? Number(expiresInDays) : null,
+      }),
     onSuccess: (res) => {
       setName('');
       setNewKey(res.plaintextKey);
@@ -60,7 +72,10 @@ export function ApiKeysPage() {
       <div>
         <h1 className="text-xl font-display font-bold text-ink">API Keys</h1>
         <p className="text-xs text-ink3 mt-0.5">
-          Keys are hashed with SHA-256 server-side and displayed only once upon creation.
+          Keys are hashed with SHA-256 server-side and displayed only once upon creation.{' '}
+          <a href="/docs.html" target="_blank" rel="noreferrer" className="font-semibold text-ink underline">
+            Read the API docs
+          </a>
         </p>
       </div>
 
@@ -74,6 +89,18 @@ export function ApiKeysPage() {
               onChange={(e) => setName(e.target.value)}
             />
           </div>
+          <label className="text-xs font-semibold text-[var(--cb-text,#14202a)] space-y-1.5">
+            <span className="block">May do</span>
+            <select
+              value={access}
+              onChange={(e) => setAccess(e.target.value as keyof typeof ACCESS)}
+              className="h-9 px-3 rounded-xl border border-[var(--cb-line-2,rgba(20,32,42,0.14))] bg-surface text-sm font-normal"
+            >
+              <option value="leads">Read and add leads</option>
+              <option value="read">Read everything</option>
+              <option value="all">Everything, also send messages</option>
+            </select>
+          </label>
           <label className="text-xs font-semibold text-[var(--cb-text,#14202a)] space-y-1.5">
             <span className="block">Stops working</span>
             <select
@@ -130,7 +157,9 @@ export function ApiKeysPage() {
                   {new Date(k.expiresAt) < new Date() ? 'Expired' : 'Until'} {new Date(k.expiresAt).toLocaleDateString()}
                 </Badge>
               )}
-              <Badge variant="neutral">{k.scopes.length} scopes</Badge>
+              <Badge variant="neutral">
+                {k.scopes.includes('*') ? 'Everything' : `${k.scopes.length} scopes`}
+              </Badge>
               <button
                 onClick={() => setPendingRevoke({ id: k.id, name: k.name })}
                 className="p-1.5 text-ink4 hover:text-red-600"
